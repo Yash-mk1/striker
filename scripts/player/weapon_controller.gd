@@ -1,0 +1,343 @@
+class_name WeaponController
+extends Node3D
+## Carried weapons, firing, recoil, spread, reload, switching and the first-person viewmodel.
+
+signal weapon_changed(state: WeaponState)
+signal ammo_changed(state: WeaponState)
+signal fired(state: WeaponState)
+signal reload_started(state: WeaponState)
+
+const SLOT_NAMES := ["primary", "sidearm", "melee"]
+# Viewmodels are real-scale models placed in a root shrunk toward the camera:
+# identical on-screen look, but they stay inside the player's collision capsule
+# so the gun never pokes through walls. Positions below are in model (1:1) units.
+const VM_SCALE := 0.4
+const HIP_POS := Vector3(0.23, -0.25, -0.6)
+const HIP_ROT := Vector3(0.0, 4.0, 0.0)
+const ADS_Z := -0.64
+const MELEE_POS := Vector3(0.24, -0.26, -0.5)
+# Height of each model's sight line above its origin, used to centre it when aiming.
+const SIGHT_Y := {
+	"pistol_light": 0.057, "pistol_suppressed": 0.057, "revolver": 0.062,
+	"smg": 0.084, "rifle_heavy": 0.098, "rifle_suppressed": 0.098, "sniper": 0.11,
+}
+
+var player: Player
+var vm_root: Node3D
+var slots: Array = [null, null, null]     # WeaponState per slot
+var current := 0
+var equip_left := 0.0
+var ads := false
+var rng := RandomNumberGenerator.new()
+
+var _models: Dictionary = {}               # weapon id -> Node3D viewmodel
+var _recoil_punch := Vector2.ZERO          # visual camera punch in degrees (yaw, pitch)
+var _kick := 0.0                           # viewmodel kickback 0..1
+var _bob_t := 0.0
+var _sway := Vector2.ZERO
+var _land_dip := 0.0
+var _reload_anim := 0.0
+var _equip_anim := 0.0
+var _last_spread := 0.0
+
+
+func setup(p: Player) -> void:
+	player = p
+	position = Vector3.ZERO
+	vm_root = Node3D.new()
+	vm_root.name = "Viewmodel"
+	vm_root.scale = Vector3.ONE * VM_SCALE
+	add_child(vm_root)
+	give("vandal")
+	give("classic")
+	give("knife")
+	equip(0, true)
+
+
+func give(weapon_id: String) -> void:
+	var def := GameData.weapon(weapon_id)
+	if def.is_empty():
+		return
+	var idx := SLOT_NAMES.find(def["slot"])
+	if idx < 0:
+		return
+	slots[idx] = WeaponState.new(def)
+	if not _models.has(weapon_id):
+		var m := ModelFactory.weapon_model(def.get("model", ""))
+		m.visible = false
+		vm_root.add_child(m)
+		_models[weapon_id] = m
+	if idx == current:
+		equip(idx, true)
+
+
+func state() -> WeaponState:
+	return slots[current]
+
+
+func equip(idx: int, instant: bool = false) -> void:
+	if idx < 0 or idx >= slots.size() or slots[idx] == null:
+		return
+	var prev: WeaponState = slots[current]
+	if prev and prev.reloading:
+		prev.cancel_reload()
+	current = idx
+	var s: WeaponState = slots[idx]
+	equip_left = 0.0 if instant else float(s.def.get("equip_time", 0.75))
+	_equip_anim = 0.0 if instant else 1.0
+	ads = false
+	PlayerInput.ads_active = false
+	for id in _models:
+		_models[id].visible = (id == s.def["id"])
+	if not instant:
+		Sfx.play("equip", -8.0)
+	weapon_changed.emit(s)
+	ammo_changed.emit(s)
+
+
+func cycle() -> void:
+	for step in range(1, slots.size() + 1):
+		var idx := (current + step) % slots.size()
+		if slots[idx] != null:
+			equip(idx)
+			return
+
+
+func move_multiplier() -> float:
+	var s := state()
+	if s and ads:
+		return float(s.def.get("ads", {}).get("move_mult", 1.0))
+	return 1.0
+
+
+func is_scoped() -> bool:
+	var s := state()
+	return s != null and ads and bool(s.def.get("ads", {}).get("scoped", false)) and equip_left <= 0.0
+
+
+func current_spread() -> float:
+	return _last_spread
+
+
+func tick(dt: float) -> void:
+	var s := state()
+	if s == null:
+		return
+
+	# Switching
+	var want_slot := PlayerInput.consume_switch()
+	if want_slot >= 0 and want_slot != current:
+		equip(want_slot)
+	if PlayerInput.consume_cycle():
+		cycle()
+		s = state()
+
+	for st in slots:
+		if st == null:
+			continue
+		if st == s:
+			if st.tick(dt):
+				ammo_changed.emit(st)
+		else:
+			st.cooldown = maxf(st.cooldown - dt, 0.0)
+
+	equip_left = maxf(equip_left - dt, 0.0)
+
+	# ADS
+	var can_ads := not s.is_melee() and not s.reloading and equip_left <= 0.0
+	ads = PlayerInput.ads_active and can_ads
+	var zoom := float(s.def.get("ads", {}).get("fov_zoom", 1.0)) if ads else 1.0
+	var target_fov := Player.BASE_FOV / zoom
+	player.camera.fov = lerpf(player.camera.fov, target_fov, clampf(dt * 18.0, 0.0, 1.0))
+
+	# Reload
+	if PlayerInput.consume_reload() and s.start_reload():
+		_begin_reload_fx(s)
+	if not s.is_melee() and s.ammo <= 0 and s.reserve > 0 and not s.reloading and s.cooldown <= 0.0:
+		if s.start_reload():
+			_begin_reload_fx(s)
+
+	# Spread is always computed so the HUD crosshair can show it.
+	_last_spread = Ballistics.spread_deg(s.def, player.horizontal_speed(), player.is_on_floor(),
+		player.crouched, ads, s.spray, GameData.p("walk_speed", 3.8), GameData.p("run_speed", 6.75))
+
+	# Fire
+	if not PlayerInput.fire_held:
+		s.trigger_released = true
+	var wants_fire := PlayerInput.fire_held and (s.is_auto() or s.trigger_released)
+	if wants_fire and equip_left <= 0.0:
+		if s.can_fire():
+			_fire(s)
+		elif not s.is_melee() and s.ammo <= 0 and s.trigger_released and s.cooldown <= 0.0:
+			Sfx.play("dry_fire", -6.0)
+			s.trigger_released = false
+
+	_animate(dt, s)
+
+
+func _begin_reload_fx(s: WeaponState) -> void:
+	_reload_anim = 0.0
+	ads = false
+	PlayerInput.ads_active = false
+	Sfx.play("reload", -4.0)
+	reload_started.emit(s)
+
+
+func _fire(s: WeaponState) -> void:
+	var shot_idx := s.consume_shot()
+	var spread := _last_spread
+	var origin := player.eye_position()
+	var basis := player.aim_basis()
+	var forward := -basis.z
+
+	if s.is_melee():
+		_melee(s, origin, forward)
+		return
+
+	# Recoil: bullets follow the full pattern, the camera shows part of it.
+	var rec := Ballistics.recoil_offset(s.def, shot_idx + 1, rng)
+	var dir := forward.rotated(basis.x, deg_to_rad(rec.y)).rotated(Vector3.UP, deg_to_rad(-rec.x))
+	dir = Ballistics.apply_spread(dir, spread, rng)
+	_recoil_punch = Vector2(rec.x, rec.y) * 0.45
+	_kick = 1.0
+
+	var space := player.get_world_3d().direct_space_state
+	var res := Ballistics.trace(space, origin, dir, 250.0, s.def.get("penetration", "low"),
+		GameData.penetration, player.hitbox_rids())
+
+	var muzzle := _muzzle_position()
+	var mz := _muzzle_node()
+	if mz:
+		Effects.muzzle_flash(mz, Vector3.ZERO, s.def.get("sound", "") in ["pistol_suppressed", "rifle_suppressed"], 1.0 / VM_SCALE)
+	Effects.tracer(player.get_parent(), muzzle, res.position)
+	for imp in res.impacts:
+		Effects.impact(player.get_parent(), imp.position, imp.normal)
+	Sfx.play("shot_" + str(s.def.get("sound", "rifle")), -2.0)
+
+	if res.hitbox:
+		_apply_hit(s, res)
+	fired.emit(s)
+	ammo_changed.emit(s)
+
+
+func _melee(s: WeaponState, origin: Vector3, forward: Vector3) -> void:
+	_kick = 1.0
+	Sfx.play("shot_knife", -4.0)
+	var space := player.get_world_3d().direct_space_state
+	var reach := float(s.def.get("melee_range", 2.2))
+	var res := Ballistics.trace(space, origin, forward, reach, "none", {}, player.hitbox_rids())
+	if res.hitbox:
+		_apply_hit(s, res)
+	elif res.hit:
+		Effects.impact(player.get_parent(), res.position, res.normal)
+	fired.emit(s)
+
+
+func _apply_hit(s: WeaponState, res: Dictionary) -> void:
+	var hb: Hitbox = res.hitbox
+	var ent := hb.entity
+	if ent == null or not ("health" in ent):
+		return
+	var hc: HealthComponent = ent.health
+	if not hc.alive:
+		return
+	var base := DamageModel.damage_for(s.def, hb.zone, res.distance)
+	var amount := int(round(base * float(res.damage_mult)))
+	var out := hc.take_hit({
+		"amount": amount, "zone": hb.zone, "attacker": player.display_name,
+		"weapon": s.def.get("name", ""), "distance": res.distance,
+		"penetrated": float(res.damage_mult) < 0.999, "position": res.position,
+	})
+	if out.is_empty():
+		return
+	Effects.blood_puff(player.get_parent(), res.position, res.normal)
+	Events.player_hit_confirmed.emit(out)
+	if hb.zone == "head":
+		Sfx.play("hit_head", -3.0)
+	else:
+		Sfx.play("hit_body", -5.0)
+	if out.get("lethal", false):
+		Sfx.play("kill_confirm", -3.0)
+
+
+func _muzzle_node() -> Node3D:
+	var s := state()
+	if s == null:
+		return null
+	var m: Node3D = _models.get(s.def["id"])
+	if m == null:
+		return null
+	return m.find_child("Muzzle", true, false) as Node3D
+
+
+func _muzzle_position() -> Vector3:
+	var mz := _muzzle_node()
+	return mz.global_position if mz else global_position + -global_transform.basis.z * 0.3
+
+
+# --- Viewmodel animation --------------------------------------------------------
+
+func add_landing_dip() -> void:
+	_land_dip = 1.0
+
+
+func _animate(dt: float, s: WeaponState) -> void:
+	var m: Node3D = _models.get(s.def["id"])
+	if m == null:
+		return
+	m.visible = not is_scoped()
+
+	# Recoil punch recovers smoothly.
+	_recoil_punch = _recoil_punch.lerp(Vector2.ZERO, clampf(dt * 9.0, 0.0, 1.0))
+	player.recoil_pivot.rotation_degrees = Vector3(_recoil_punch.y, -_recoil_punch.x, 0.0)
+
+	_kick = move_toward(_kick, 0.0, dt * 9.0)
+	_land_dip = move_toward(_land_dip, 0.0, dt * 4.0)
+	_equip_anim = move_toward(_equip_anim, 0.0, dt / maxf(float(s.def.get("equip_time", 0.75)), 0.1))
+
+	var speed := player.horizontal_speed()
+	if player.is_on_floor() and speed > 0.5:
+		_bob_t += dt * speed * 1.6
+	var bob_amt := clampf(speed / 6.75, 0.0, 1.0) * (0.25 if ads else 1.0)
+	var bob := Vector3(sin(_bob_t) * 0.009, -absf(cos(_bob_t)) * 0.007, 0.0) * bob_amt
+
+	_sway = _sway.lerp(Vector2.ZERO, clampf(dt * 6.0, 0.0, 1.0))
+	var base_pos := HIP_POS
+	if ads:
+		base_pos = Vector3(0.0, -float(SIGHT_Y.get(s.def.get("model", ""), 0.08)), ADS_Z)
+	if s.is_melee():
+		base_pos = MELEE_POS
+
+	var pos := base_pos + bob
+	pos.z += _kick * 0.045
+	pos.y += _kick * 0.008 - _land_dip * 0.03
+	var rot := (Vector3.ZERO if ads else HIP_ROT) + Vector3(_kick * 4.0, 0.0, 0.0)
+
+	if s.reloading:
+		var rt := float(s.def.get("reload_time", 1.0))
+		var t := 1.0 - s.reload_left / maxf(rt, 0.01)
+		var dip := sin(clampf(t, 0.0, 1.0) * PI)
+		pos.y -= dip * 0.09
+		rot += Vector3(-dip * 18.0, 0.0, dip * 28.0)
+	if _equip_anim > 0.0:
+		pos.y -= _equip_anim * 0.25
+		rot.x -= _equip_anim * 35.0
+	if s.is_melee() and _kick > 0.0:
+		rot += Vector3(-_kick * 30.0, _kick * 40.0, 0.0)
+		pos.x -= _kick * 0.12
+
+	m.position = m.position.lerp(pos, clampf(dt * 20.0, 0.0, 1.0))
+	m.rotation_degrees = m.rotation_degrees.lerp(rot, clampf(dt * 20.0, 0.0, 1.0))
+
+
+func on_owner_died() -> void:
+	PlayerInput.fire_held = false
+	for id in _models:
+		_models[id].visible = false
+
+
+func refill_all() -> void:
+	for st in slots:
+		if st:
+			st.refill()
+	equip(0, true)

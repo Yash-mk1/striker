@@ -1,0 +1,223 @@
+class_name Hud
+extends Control
+## In-game HUD: health/armor, ammo, weapon, dynamic crosshair, hit markers,
+## damage-direction indicator, kill feed, scope overlay, death screen, FPS.
+
+var player: Player
+var _font: Font
+var _hit_t := 0.0
+var _hit_color := Color.WHITE
+var _hit_kill := false
+var _dmg_dirs: Array = []       # [{angle, t}]
+var _feed: Array = []           # [{text, t, mine}]
+var _toast := ""
+var _toast_t := 0.0
+var _flash_t := 0.0
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_font = ThemeDB.fallback_font
+	Events.player_hit_confirmed.connect(_on_hit_confirmed)
+	Events.player_damaged.connect(_on_player_damaged)
+	Events.kill.connect(_on_kill)
+	Events.toast.connect(func(t): _toast = t; _toast_t = 2.2)
+
+
+func _on_hit_confirmed(info: Dictionary) -> void:
+	_hit_t = 0.22
+	_hit_kill = info.get("lethal", false)
+	if _hit_kill:
+		_hit_color = Color(1.0, 0.3, 0.3)
+	elif info.get("zone", "") == "head":
+		_hit_color = Color(1.0, 0.85, 0.25)
+	else:
+		_hit_color = Color.WHITE
+
+
+func _on_player_damaged(info: Dictionary) -> void:
+	_flash_t = 0.35
+	if info.has("from") and player:
+		var to_src: Vector3 = info["from"] - player.global_position
+		var fwd := -player.global_transform.basis.z
+		var right := player.global_transform.basis.x
+		var ang := atan2(to_src.dot(right), to_src.dot(fwd))
+		_dmg_dirs.append({"angle": ang, "t": 1.4})
+
+
+func _on_kill(info: Dictionary) -> void:
+	var weapon := str(info.get("weapon", ""))
+	var tags := ""
+	if info.get("headshot", false):
+		tags += "  [HS]"
+	if info.get("penetrated", false):
+		tags += "  [WALL]"
+	var text := "%s  [%s]  %s%s" % [info.get("attacker", "?"), weapon, info.get("victim", "?"), tags]
+	var mine: bool = player != null and (info.get("attacker") == player.display_name or info.get("victim") == player.display_name)
+	_feed.push_front({"text": text, "t": 5.0, "mine": mine, "death": info.get("victim_is_player", false)})
+	if _feed.size() > 5:
+		_feed.pop_back()
+
+
+func _process(dt: float) -> void:
+	_hit_t = maxf(_hit_t - dt, 0.0)
+	_toast_t = maxf(_toast_t - dt, 0.0)
+	_flash_t = maxf(_flash_t - dt, 0.0)
+	for d in _dmg_dirs:
+		d.t -= dt
+	_dmg_dirs = _dmg_dirs.filter(func(d): return d.t > 0.0)
+	for f in _feed:
+		f.t -= dt
+	_feed = _feed.filter(func(f): return f.t > 0.0)
+	queue_redraw()
+
+
+func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
+	draw_string_outline(_font, pos, s, align, width, size, maxi(size / 6, 2), Color(0, 0, 0, 0.7 * col.a))
+	draw_string(_font, pos, s, align, width, size, col)
+
+
+func _draw() -> void:
+	if player == null:
+		return
+	var sz := get_viewport_rect().size
+	var u := sz.y / 720.0
+	var c := sz * 0.5
+	var w := player.weapons
+	var st := w.state()
+
+	# Damage flash on screen edges.
+	if _flash_t > 0.0:
+		var a := _flash_t / 0.35 * 0.35
+		var edge := 60.0 * u
+		draw_rect(Rect2(0, 0, sz.x, edge), Color(0.8, 0.05, 0.05, a))
+		draw_rect(Rect2(0, sz.y - edge, sz.x, edge), Color(0.8, 0.05, 0.05, a))
+
+	if not player.health.alive:
+		_draw_death(sz, u)
+		_draw_feed(sz, u)
+		return
+
+	# Scope overlay
+	if w.is_scoped():
+		var rad := sz.y * 0.47
+		var col := Color(0, 0, 0, 1)
+		draw_rect(Rect2(0, 0, c.x - rad, sz.y), col)
+		draw_rect(Rect2(c.x + rad, 0, sz.x - c.x - rad, sz.y), col)
+		var ring_w := rad * 0.6
+		draw_arc(c, rad + ring_w * 0.5, 0, TAU, 96, col, ring_w, true)
+		draw_line(Vector2(c.x - rad, c.y), Vector2(c.x + rad, c.y), Color(0, 0, 0, 0.9), 1.5 * u)
+		draw_line(Vector2(c.x, c.y - rad), Vector2(c.x, c.y + rad), Color(0, 0, 0, 0.9), 1.5 * u)
+		draw_circle(c, 2.0 * u, Color(1, 0.2, 0.2))
+	else:
+		_draw_crosshair(c, u, sz)
+
+	# Hit marker
+	if _hit_t > 0.0:
+		var k := _hit_t / 0.22
+		var s := (9.0 + (6.0 if _hit_kill else 0.0)) * u
+		var g := 5.0 * u
+		var col2 := Color(_hit_color, k)
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			draw_line(c + d * g, c + d * (g + s), col2, 2.4 * u, true)
+
+	# Damage direction indicators
+	for d in _dmg_dirs:
+		var ang: float = d.angle - PI * 0.5
+		var alpha := clampf(d.t / 1.4, 0.0, 1.0)
+		draw_arc(c, 120.0 * u, ang - 0.3, ang + 0.3, 16, Color(1, 0.15, 0.1, 0.75 * alpha), 7.0 * u, true)
+
+	# --- Bottom-left: health & armor --------------------------------------------
+	var hp := player.health.health
+	var ar := player.health.armor
+	var base := Vector2(28 * u, sz.y - 34 * u)
+	_text(base, str(hp), int(46 * u), Color(1, 1, 1) if hp > 30 else Color(1, 0.35, 0.3))
+	var bar_x := base.x + 88 * u
+	var bar_w := 160.0 * u
+	draw_rect(Rect2(bar_x, base.y - 22 * u, bar_w, 9 * u), Color(0, 0, 0, 0.45))
+	draw_rect(Rect2(bar_x, base.y - 22 * u, bar_w * hp / float(player.health.max_health), 9 * u), Color(0.92, 0.95, 0.97))
+	if player.health.max_armor > 0 or ar > 0:
+		var maxa := maxf(player.health.max_armor, 1.0)
+		draw_rect(Rect2(bar_x, base.y - 8 * u, bar_w, 6 * u), Color(0, 0, 0, 0.45))
+		draw_rect(Rect2(bar_x, base.y - 8 * u, bar_w * ar / maxa, 6 * u), Color(0.35, 0.85, 1.0))
+		_text(Vector2(bar_x + bar_w + 10 * u, base.y - 4 * u), "%d" % ar, int(18 * u), Color(0.5, 0.88, 1.0))
+
+	# --- Bottom-centre: weapon & ammo -------------------------------------------
+	if st:
+		var ammo_text := "" if st.is_melee() else "%d" % st.ammo
+		var res_text := "" if st.is_melee() else " / %d" % st.reserve
+		var wpos := Vector2(c.x - 140 * u, sz.y - 30 * u)
+		var low := not st.is_melee() and st.ammo <= int(st.def.get("mag", 1)) * 0.25
+		_text(wpos, ammo_text, int(40 * u), Color(1, 0.4, 0.3) if low else Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 140 * u)
+		_text(wpos + Vector2(142 * u, 0), res_text, int(22 * u), Color(1, 1, 1, 0.7))
+		_text(Vector2(c.x - 150 * u, sz.y - 72 * u), st.def.get("name", "").to_upper(), int(16 * u),
+			Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 300 * u)
+		if st.reloading:
+			var t := 1.0 - st.reload_left / maxf(float(st.def.get("reload_time", 1.0)), 0.01)
+			draw_arc(c, 26 * u, -PI * 0.5, -PI * 0.5 + TAU * t, 40, Color(1, 1, 1, 0.85), 3.0 * u, true)
+			_text(c + Vector2(-60 * u, 52 * u), "RELOADING", int(14 * u), Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 120 * u)
+
+	# Weapon slots (top-centre)
+	var slot_names := ["1  PRIMARY", "2  SIDEARM", "3  MELEE"]
+	for i in 3:
+		var s2: WeaponState = w.slots[i]
+		if s2 == null:
+			continue
+		var x := c.x + (i - 1) * 150 * u
+		var col3 := Color(1, 1, 1, 0.95) if i == w.current else Color(1, 1, 1, 0.4)
+		_text(Vector2(x - 70 * u, 26 * u), s2.def.get("name", ""), int(15 * u), col3, HORIZONTAL_ALIGNMENT_CENTER, 140 * u)
+		if i == w.current:
+			draw_rect(Rect2(x - 40 * u, 32 * u, 80 * u, 2.5 * u), Color(1, 0.35, 0.3))
+
+	_draw_feed(sz, u)
+
+	if _toast_t > 0.0:
+		_text(Vector2(0, sz.y * 0.22), _toast, int(22 * u), Color(1, 1, 1, minf(_toast_t, 1.0)), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+
+	if Settings.show_fps:
+		_text(Vector2(12 * u, 22 * u), "%d FPS" % Engine.get_frames_per_second(), int(14 * u), Color(0.6, 1, 0.6, 0.8))
+
+
+func _draw_crosshair(c: Vector2, u: float, sz: Vector2) -> void:
+	var st := player.weapons.state()
+	if st == null or st.is_melee():
+		draw_circle(c, 2.0 * u, Color(1, 1, 1, 0.9))
+		return
+	# Convert spread angle to screen pixels so the crosshair shows real accuracy.
+	var spread := player.weapons.current_spread()
+	var fov := deg_to_rad(player.camera.fov)
+	var px := tan(deg_to_rad(spread)) / tan(fov * 0.5) * sz.y * 0.5
+	var gap := clampf(px, 4.0 * u, 140.0 * u)
+	var len := 7.0 * u
+	var th := 2.0 * u
+	var col := Color(0.4, 1.0, 0.75, 0.95)
+	var out := Color(0, 0, 0, 0.6)
+	for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		var a: Vector2 = c + d * gap
+		var b: Vector2 = c + d * (gap + len)
+		draw_line(a, b, out, th + 2.0 * u)
+		draw_line(a, b, col, th)
+	draw_circle(c, 1.4 * u, col)
+
+
+func _draw_feed(sz: Vector2, u: float) -> void:
+	var y := 70.0 * u
+	for f in _feed:
+		var a := clampf(f.t, 0.0, 1.0)
+		var fs := int(15 * u)
+		var tw := _font.get_string_size(f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var x := sz.x - tw - 90 * u
+		var bg := Color(0.75, 0.12, 0.12, 0.55 * a) if f.death else (Color(0.1, 0.1, 0.12, 0.55 * a))
+		draw_rect(Rect2(x - 10 * u, y - 18 * u, tw + 20 * u, 26 * u), bg)
+		if f.mine and not f.death:
+			draw_rect(Rect2(x - 10 * u, y - 18 * u, 3 * u, 26 * u), Color(1, 0.85, 0.3, a))
+		_text(Vector2(x, y), f.text, fs, Color(1, 1, 1, a))
+		y += 32 * u
+
+
+func _draw_death(sz: Vector2, u: float) -> void:
+	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.25, 0.0, 0.0, 0.35))
+	_text(Vector2(0, sz.y * 0.42), "ELIMINATED", int(48 * u), Color(1, 0.35, 0.3), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+	_text(Vector2(0, sz.y * 0.5), "Respawning in %.1f" % player.respawn_seconds_left(), int(22 * u),
+		Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_CENTER, sz.x)

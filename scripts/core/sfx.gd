@@ -1,0 +1,64 @@
+extends Node
+## Sound effect player with pooled 2D and 3D voices. Autoloaded as `Sfx`.
+## Sounds live in res://audio/sfx/<name>.wav. Swap the files to change the sound.
+
+const DIR := "res://audio/sfx/"
+const POOL_2D := 12
+const POOL_3D := 16
+
+var _streams: Dictionary = {}
+var _p2d: Array[AudioStreamPlayer] = []
+var _p3d: Array[AudioStreamPlayer3D] = []
+var _i2d := 0
+var _i3d := 0
+
+
+func _ready() -> void:
+	for i in POOL_2D:
+		var p := AudioStreamPlayer.new()
+		p.bus = "Master"
+		add_child(p)
+		_p2d.append(p)
+	for i in POOL_3D:
+		var p3 := AudioStreamPlayer3D.new()
+		p3.unit_size = 6.0
+		p3.max_distance = 80.0
+		p3.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		add_child(p3)
+		_p3d.append(p3)
+
+
+func _stream(sound: String) -> AudioStream:
+	if _streams.has(sound):
+		return _streams[sound]
+	var path := DIR + sound + ".wav"
+	var s: AudioStream = load(path) if ResourceLoader.exists(path) else null
+	_streams[sound] = s
+	return s
+
+
+func play(sound: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
+	var s := _stream(sound)
+	if s == null:
+		return
+	var p := _p2d[_i2d]
+	_i2d = (_i2d + 1) % POOL_2D
+	p.stream = s
+	p.volume_db = volume_db
+	p.pitch_scale = pitch * randf_range(0.97, 1.03)
+	p.play()
+
+
+func play_at(sound: String, pos: Vector3, volume_db: float = 0.0, pitch: float = 1.0) -> void:
+	var s := _stream(sound)
+	if s == null:
+		return
+	var p := _p3d[_i3d]
+	_i3d = (_i3d + 1) % POOL_3D
+	if not p.is_inside_tree():
+		return
+	p.global_position = pos
+	p.stream = s
+	p.volume_db = volume_db
+	p.pitch_scale = pitch * randf_range(0.95, 1.05)
+	p.play()

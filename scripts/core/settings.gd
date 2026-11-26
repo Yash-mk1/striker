@@ -1,0 +1,62 @@
+extends Node
+## Player settings, saved to user://settings.cfg. Autoloaded as `Settings`.
+
+signal changed
+
+const PATH := "user://settings.cfg"
+
+var look_sensitivity: float = 1.0      # touch: degrees per screen-height of drag = 180 * this
+var ads_sensitivity: float = 0.8
+var mouse_sensitivity: float = 0.12    # desktop testing: degrees per pixel
+var quality: int = 1                   # 0 low, 1 medium, 2 high
+var show_fps: bool = true
+var controls_opacity: float = 0.55
+var button_scale: float = 1.0
+var force_touch_ui: bool = false        # show touch controls on desktop for testing
+
+
+func _ready() -> void:
+	load_settings()
+
+
+func load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(PATH) != OK:
+		return
+	look_sensitivity = cfg.get_value("controls", "look_sensitivity", look_sensitivity)
+	ads_sensitivity = cfg.get_value("controls", "ads_sensitivity", ads_sensitivity)
+	mouse_sensitivity = cfg.get_value("controls", "mouse_sensitivity", mouse_sensitivity)
+	controls_opacity = cfg.get_value("controls", "opacity", controls_opacity)
+	button_scale = cfg.get_value("controls", "button_scale", button_scale)
+	quality = cfg.get_value("video", "quality", quality)
+	show_fps = cfg.get_value("video", "show_fps", show_fps)
+
+
+func save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("controls", "look_sensitivity", look_sensitivity)
+	cfg.set_value("controls", "ads_sensitivity", ads_sensitivity)
+	cfg.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
+	cfg.set_value("controls", "opacity", controls_opacity)
+	cfg.set_value("controls", "button_scale", button_scale)
+	cfg.set_value("video", "quality", quality)
+	cfg.set_value("video", "show_fps", show_fps)
+	cfg.save(PATH)
+	changed.emit()
+
+
+func use_touch_ui() -> bool:
+	return force_touch_ui or DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") \
+		or OS.get_cmdline_user_args().has("--touch")
+
+
+## Applies render scale / shadow quality to a viewport and sun light.
+func apply_quality(vp: Viewport, sun: DirectionalLight3D) -> void:
+	var scales := [0.6, 0.8, 1.0]
+	vp.scaling_3d_scale = scales[clampi(quality, 0, 2)]
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.msaa_3d = Viewport.MSAA_DISABLED if quality == 0 else Viewport.MSAA_2X
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if quality < 2 else Viewport.SCREEN_SPACE_AA_DISABLED
+	if sun:
+		sun.shadow_enabled = quality > 0
+		sun.directional_shadow_max_distance = 40.0 if quality == 1 else 70.0

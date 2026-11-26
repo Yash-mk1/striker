@@ -1,0 +1,226 @@
+class_name RangeMenu
+extends Control
+## Pause menu for the practice range: weapon selection (Armory), range options and settings.
+
+signal closed
+
+var player: Player
+var range_ctl: Node     # main scene, exposes set_bot_armor / set_bots_strafe / set_duel_bot
+var _panel: PanelContainer
+var _tabs: TabContainer
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.05, 0.72)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+
+	_panel = PanelContainer.new()
+	_panel.set_anchors_preset(Control.PRESET_CENTER)
+	add_child(_panel)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.09, 0.1, 0.13, 0.97)
+	sb.set_corner_radius_all(14)
+	sb.set_content_margin_all(18)
+	sb.border_color = Color(1, 0.35, 0.3, 0.6)
+	sb.border_width_top = 3
+	_panel.add_theme_stylebox_override("panel", sb)
+
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 12)
+	_panel.add_child(root)
+
+	var header := HBoxContainer.new()
+	root.add_child(header)
+	var title := Label.new()
+	title.text = "PRACTICE RANGE"
+	title.add_theme_font_size_override("font_size", 26)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	var resume := _button("RESUME", func(): close())
+	resume.custom_minimum_size = Vector2(170, 56)
+	header.add_child(resume)
+
+	_tabs = TabContainer.new()
+	_tabs.custom_minimum_size = Vector2(900, 470)
+	_tabs.add_theme_font_size_override("font_size", 20)
+	root.add_child(_tabs)
+	_tabs.add_child(_build_armory())
+	_tabs.add_child(_build_range())
+	_tabs.add_child(_build_settings())
+	resized.connect(_fit)
+
+
+func _fit() -> void:
+	var sz := get_viewport_rect().size
+	var s := minf(sz.x / 1000.0, sz.y / 640.0)
+	_panel.scale = Vector2(s, s)
+	_panel.pivot_offset = _panel.size * 0.5
+	_panel.position = sz * 0.5 - _panel.size * 0.5
+
+
+func open() -> void:
+	visible = true
+	PlayerInput.enabled = false
+	PlayerInput.reset()
+	PlayerInput.release_mouse()
+	_fit()
+
+
+func close() -> void:
+	visible = false
+	PlayerInput.enabled = true
+	closed.emit()
+
+
+func _button(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, 56)
+	b.add_theme_font_size_override("font_size", 20)
+	b.pressed.connect(cb)
+	return b
+
+
+func _section(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 18)
+	l.add_theme_color_override("font_color", Color(1, 0.55, 0.5))
+	return l
+
+
+func _build_armory() -> Control:
+	var scroll := ScrollContainer.new()
+	scroll.name = "Armory"
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 10)
+	scroll.add_child(v)
+	for slot in ["primary", "sidearm"]:
+		v.add_child(_section("PRIMARY WEAPONS" if slot == "primary" else "SIDEARMS"))
+		var grid := GridContainer.new()
+		grid.columns = 4
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 10)
+		v.add_child(grid)
+		for def in GameData.weapons_for_slot(slot):
+			var id: String = def["id"]
+			var b := _button("%s\n%s  •  %d" % [def["name"], def["category"], int(def["price"])], func():
+				player.weapons.give(id)
+				player.weapons.equip(0 if slot == "primary" else 1, true)
+				Events.toast.emit("%s equipped" % def["name"]))
+			b.custom_minimum_size = Vector2(205, 78)
+			grid.add_child(b)
+	v.add_child(_section("YOUR ARMOR"))
+	var arow := HBoxContainer.new()
+	v.add_child(arow)
+	for kind in ["none", "light", "heavy"]:
+		var k: String = kind
+		var b := _button(k.capitalize() + " (%d)" % GameData.armor_value(k), func():
+			player.set_armor_kind(k)
+			Events.toast.emit("Armor: %s" % k))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		arow.add_child(b)
+	return scroll
+
+
+func _build_range() -> Control:
+	var v := VBoxContainer.new()
+	v.name = "Range"
+	v.add_theme_constant_override("separation", 12)
+	v.add_child(_section("TARGET ARMOR"))
+	var row := HBoxContainer.new()
+	v.add_child(row)
+	for kind in ["none", "light", "heavy"]:
+		var k: String = kind
+		var b := _button(k.capitalize(), func():
+			range_ctl.set_bot_armor(k)
+			Events.toast.emit("Targets: %s armor" % k))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+	v.add_child(_section("TARGET MOVEMENT"))
+	var strafe := CheckButton.new()
+	strafe.text = "Strafing targets in lanes"
+	strafe.add_theme_font_size_override("font_size", 20)
+	strafe.button_pressed = true
+	strafe.toggled.connect(func(on): range_ctl.set_bots_strafe(on))
+	v.add_child(strafe)
+	v.add_child(_section("DUEL BOT"))
+	var duel := CheckButton.new()
+	duel.text = "Red duel bot shoots back (arena on the right)"
+	duel.add_theme_font_size_override("font_size", 20)
+	duel.button_pressed = true
+	duel.toggled.connect(func(on): range_ctl.set_duel_bot(on))
+	v.add_child(duel)
+	v.add_child(_button("RESET POSITION", func():
+		player.respawn()
+		close()))
+	return v
+
+
+func _slider(label: String, min_v: float, max_v: float, step: float, value: float, cb: Callable) -> Control:
+	var h := HBoxContainer.new()
+	var l := Label.new()
+	l.text = label
+	l.custom_minimum_size = Vector2(280, 0)
+	l.add_theme_font_size_override("font_size", 19)
+	h.add_child(l)
+	var s := HSlider.new()
+	s.min_value = min_v
+	s.max_value = max_v
+	s.step = step
+	s.value = value
+	s.custom_minimum_size = Vector2(420, 44)
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(s)
+	var val := Label.new()
+	val.text = "%.2f" % value
+	val.custom_minimum_size = Vector2(70, 0)
+	val.add_theme_font_size_override("font_size", 19)
+	h.add_child(val)
+	s.value_changed.connect(func(x):
+		val.text = "%.2f" % x
+		cb.call(x)
+		Settings.save_settings())
+	return h
+
+
+func _build_settings() -> Control:
+	var v := VBoxContainer.new()
+	v.name = "Settings"
+	v.add_theme_constant_override("separation", 10)
+	v.add_child(_slider("Look sensitivity", 0.2, 3.0, 0.05, Settings.look_sensitivity, func(x): Settings.look_sensitivity = x))
+	v.add_child(_slider("Aim (ADS) sensitivity", 0.2, 1.5, 0.05, Settings.ads_sensitivity, func(x): Settings.ads_sensitivity = x))
+	v.add_child(_slider("Button size", 0.7, 1.4, 0.05, Settings.button_scale, func(x): Settings.button_scale = x))
+	v.add_child(_slider("Controls opacity", 0.2, 1.0, 0.05, Settings.controls_opacity, func(x): Settings.controls_opacity = x))
+	var q := HBoxContainer.new()
+	var ql := Label.new()
+	ql.text = "Graphics quality"
+	ql.custom_minimum_size = Vector2(280, 0)
+	ql.add_theme_font_size_override("font_size", 19)
+	q.add_child(ql)
+	for i in 3:
+		var idx := i
+		var b := _button(["Low", "Medium", "High"][i], func():
+			Settings.quality = idx
+			Settings.save_settings()
+			range_ctl.apply_quality()
+			Events.toast.emit("Graphics: %s" % ["Low", "Medium", "High"][idx]))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		q.add_child(b)
+	v.add_child(q)
+	var fps := CheckButton.new()
+	fps.text = "Show FPS"
+	fps.add_theme_font_size_override("font_size", 19)
+	fps.button_pressed = Settings.show_fps
+	fps.toggled.connect(func(on):
+		Settings.show_fps = on
+		Settings.save_settings())
+	v.add_child(fps)
+	return v
