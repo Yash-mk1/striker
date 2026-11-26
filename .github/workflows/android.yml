@@ -5,6 +5,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write   # needed to create releases
+
 env:
   GODOT_VERSION: "4.7.2"
 
@@ -57,3 +60,14 @@ jobs:
         with:
           name: StrikeFive-apk
           path: build/StrikeFive.apk
+
+      # Publish every successful build on main as a GitHub Release with the APK attached.
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: StrikeFive build ${{ github.run_number }}
+          body: "Debug APK built from ${{ github.sha }}. Download StrikeFive.apk below and install it on your phone."
+          prerelease: true
+          files: build/StrikeFive.apk

@@ -4,15 +4,6 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
 Milestone 1 is a single-player **practice range**: movement, touch controls,
 shooting, recoil, spread, health/armor, damage, death and respawn, plus 8 weapons.
 
-## Open and play on your PC
-1. Install **Godot 4.7.2** (standard build, not .NET).
-2. Godot → Import → pick this folder's `project.godot` → **Run (F5)**.
-3. Desktop test controls: click to capture the mouse, **WASD** move, **Shift** walk,
-   **Ctrl/C** crouch, **Space** jump, **LMB** fire, **RMB** aim, **R** reload,
-   **1/2/3** or **Q/wheel** switch, **Tab** menu, **Esc** release mouse.
-   To try the phone controls on PC: Project → Project Settings → Run → Main Run Args: `--touch`
-   and enable *Input Devices → Pointing → Emulate Touch From Mouse*.
-
 ## Phone controls
 - Left side: floating joystick. A light push walks (accurate, silent); a full push runs.
 - Right side: drag anywhere to aim. Dragging from the big **FIRE** button aims while shooting.
@@ -20,19 +11,6 @@ shooting, recoil, spread, health/armor, damage, death and respawn, plus 8 weapon
 - Menu → **Armory** (pick any gun, your armor), **Range** (target armor, strafing, duel bot), **Settings**
   (sensitivity, ADS sensitivity, button size, opacity, graphics Low/Medium/High, FPS counter).
 
-## Build the APK
-**Option A: GitHub Actions (no Android SDK needed).** Push this folder to a GitHub repo.
-`.github/workflows/android.yml` runs the tests, builds a debug APK and attaches it to the run
-as an artifact: Actions → latest run → *StrikeFive-apk*.
-
-**Option B: on your PC.**
-1. In Godot: Editor → Manage Export Templates → Download and Install.
-2. Install Android Studio (gives the SDK) and JDK 17.
-3. Editor → Editor Settings → Export → Android: set the *Android SDK Path* and *Java SDK Path*.
-   Godot creates a debug keystore automatically.
-4. Project → Export → Android → **Export Project** → `StrikeFive.apk` → copy to your phone and install
-   (allow "install unknown apps"). Or plug the phone in with USB debugging and press the Android
-   "Remote Debug" button at the top right of the editor.
 
 ## Run the tests
 ```
