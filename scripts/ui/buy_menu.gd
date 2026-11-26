@@ -1,0 +1,191 @@
+class_name BuyMenu
+extends Control
+## Touch-friendly buy menu for the buy phase. Tap to buy; tap an item bought
+## this round again to sell it back for a full refund.
+
+var manager: MatchManager
+var _grid_box: VBoxContainer
+var _credits: Label
+var _timer: Label
+var _buttons: Array = []   # [{button, kind, id}]
+var _panel: PanelContainer
+var _refresh_t := 0.0
+var _ability_label: Label
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.05, 0.6)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+
+	_panel = PanelContainer.new()
+	add_child(_panel)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.09, 0.12, 0.96)
+	sb.set_corner_radius_all(14)
+	sb.set_content_margin_all(16)
+	sb.border_color = Color(1, 0.8, 0.3, 0.7)
+	sb.border_width_top = 3
+	_panel.add_theme_stylebox_override("panel", sb)
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 10)
+	_panel.add_child(root)
+
+	var header := HBoxContainer.new()
+	root.add_child(header)
+	var t := Label.new()
+	t.text = "BUY"
+	t.add_theme_font_size_override("font_size", 28)
+	header.add_child(t)
+	_credits = Label.new()
+	_credits.add_theme_font_size_override("font_size", 26)
+	_credits.add_theme_color_override("font_color", Color(0.45, 1.0, 0.65))
+	_credits.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_credits.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	header.add_child(_credits)
+	_timer = Label.new()
+	_timer.add_theme_font_size_override("font_size", 20)
+	header.add_child(_timer)
+	var close := Button.new()
+	close.text = "DONE"
+	close.custom_minimum_size = Vector2(150, 54)
+	close.add_theme_font_size_override("font_size", 20)
+	close.pressed.connect(func(): visible = false)
+	header.add_child(close)
+
+	_grid_box = VBoxContainer.new()
+	_grid_box.add_theme_constant_override("separation", 8)
+	root.add_child(_grid_box)
+	var cats := [
+		["SIDEARMS", ["classic", "ghost", "sheriff"]],
+		["SMG / RIFLES / SNIPER", ["spectre", "phantom", "vandal", "operator"]],
+	]
+	for c in cats:
+		var lbl := Label.new()
+		lbl.text = c[0]
+		lbl.add_theme_font_size_override("font_size", 16)
+		lbl.add_theme_color_override("font_color", Color(1, 0.65, 0.5))
+		_grid_box.add_child(lbl)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		_grid_box.add_child(row)
+		for id in c[1]:
+			row.add_child(_item_button("weapon", id))
+	var al := Label.new()
+	al.text = "SHIELDS"
+	al.add_theme_font_size_override("font_size", 16)
+	al.add_theme_color_override("font_color", Color(1, 0.65, 0.5))
+	_grid_box.add_child(al)
+	var arow := HBoxContainer.new()
+	arow.add_theme_constant_override("separation", 8)
+	_grid_box.add_child(arow)
+	arow.add_child(_item_button("armor", "light"))
+	arow.add_child(_item_button("armor", "heavy"))
+	_ability_label = Label.new()
+	_ability_label.add_theme_font_size_override("font_size", 16)
+	_ability_label.add_theme_color_override("font_color", Color(1, 0.65, 0.5))
+	_grid_box.add_child(_ability_label)
+	var abrow := HBoxContainer.new()
+	abrow.add_theme_constant_override("separation", 8)
+	_grid_box.add_child(abrow)
+	for slot in ["C", "Q", "E"]:
+		abrow.add_child(_item_button("ability", slot))
+	var hint := Label.new()
+	hint.text = "Tap an item you bought this round again to sell it back."
+	hint.add_theme_font_size_override("font_size", 14)
+	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
+	root.add_child(hint)
+	resized.connect(_fit)
+
+
+func _item_button(kind: String, id: String) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(210, 74)
+	b.add_theme_font_size_override("font_size", 18)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(_on_item.bind(kind, id))
+	_buttons.append({"button": b, "kind": kind, "id": id})
+	return b
+
+
+func _fit() -> void:
+	var sz := get_viewport_rect().size
+	var s := minf(sz.x / 1050.0, sz.y / 620.0)
+	_panel.scale = Vector2.ONE * s
+	_panel.position = sz * 0.5 - _panel.size * s * 0.5
+
+
+func open() -> void:
+	visible = true
+	refresh()
+	_fit.call_deferred()
+
+
+func _on_item(kind: String, id: String) -> void:
+	var st := manager.human_stats
+	var owned_this_round := false
+	for e in st.buy_refunds:
+		if e.kind == kind and (e.id == id):
+			owned_this_round = true
+	if owned_this_round:
+		var slot := id if kind == "armor" else str(GameData.weapon(id).get("slot", ""))
+		manager.human_sell(kind, slot)
+	else:
+		if not manager.human_buy(kind, id):
+			Sfx.play("dry_fire", -6.0)
+	refresh()
+
+
+func _process(dt: float) -> void:
+	if not visible:
+		return
+	if not manager.human_can_buy():
+		visible = false
+		return
+	_timer.text = "%ds" % ceili(manager.time_left)
+	_refresh_t -= dt
+	if _refresh_t <= 0.0:
+		_refresh_t = 0.25
+		refresh()
+
+
+func refresh() -> void:
+	var st := manager.human_stats
+	_credits.text = "%d CREDITS" % st.credits
+	var kit := st.kit
+	if kit:
+		_ability_label.text = "ABILITIES  •  %s (%s)" % [kit.agent.get("name", ""), kit.agent.get("role", "")]
+	for e in _buttons:
+		var b: Button = e.button
+		var price := 0
+		var name := ""
+		var owned := false
+		if e.kind == "ability":
+			if kit == null:
+				b.visible = false
+				continue
+			var ab := kit.ability(e.id)
+			price = kit.price(e.id)
+			var n := int(kit.charges[e.id])
+			var cap := kit.max_charges(e.id)
+			b.text = "[%s] %s\n%s   %d/%d" % [e.id, ab.get("name", ""), "FREE" if price == 0 else str(price), n, cap]
+			b.disabled = not kit.can_buy(e.id) or price > st.credits
+			b.modulate = Color(0.55, 1.0, 0.7) if n >= cap else Color.WHITE
+			continue
+		if e.kind == "weapon":
+			var def := GameData.weapon(e.id)
+			price = int(def.get("price", 0))
+			name = def.get("name", e.id)
+			owned = st.primary == e.id or st.sidearm == e.id
+		else:
+			var a: Dictionary = GameData.armor.get("types", {}).get(e.id, {})
+			price = int(a.get("price", 0))
+			name = "%s Shield (%d)" % [e.id.capitalize(), int(a.get("value", 0))]
+			owned = st.armor >= int(a.get("value", 0))
+		b.text = "%s\n%s" % [name, "OWNED" if owned else str(price)]
+		b.disabled = not owned and price > st.credits
+		b.modulate = Color(0.55, 1.0, 0.7) if owned else Color.WHITE

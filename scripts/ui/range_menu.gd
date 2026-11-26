@@ -38,7 +38,7 @@ func _ready() -> void:
 	var header := HBoxContainer.new()
 	root.add_child(header)
 	var title := Label.new()
-	title.text = "PRACTICE RANGE"
+	title.text = "TRAINING   •   CREDITS: MAX"
 	title.add_theme_font_size_override("font_size", 26)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
@@ -50,6 +50,7 @@ func _ready() -> void:
 	_tabs.custom_minimum_size = Vector2(900, 470)
 	_tabs.add_theme_font_size_override("font_size", 20)
 	root.add_child(_tabs)
+	_tabs.add_child(_build_agents())
 	_tabs.add_child(_build_armory())
 	_tabs.add_child(_build_range())
 	_tabs.add_child(_build_settings())
@@ -95,6 +96,33 @@ func _section(text: String) -> Label:
 	return l
 
 
+func _build_agents() -> Control:
+	var scroll := ScrollContainer.new()
+	scroll.name = "Agents"
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 10)
+	scroll.add_child(v)
+	v.add_child(_section("PICK AN AGENT  •  abilities are free and refill here, ultimate always ready"))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	v.add_child(grid)
+	for id in GameData.agent_order:
+		var a := GameData.agent(id)
+		var abil := []
+		for slot in ["C", "Q", "E", "X"]:
+			abil.append("%s %s" % [slot, a.abilities[slot].name])
+		var b := _button("%s  —  %s\n%s" % [a.name, a.role, "   ".join(abil)], func():
+			range_ctl.set_agent(id)
+			close())
+		b.custom_minimum_size = Vector2(430, 90)
+		b.add_theme_font_size_override("font_size", 17)
+		grid.add_child(b)
+	return scroll
+
+
 func _build_armory() -> Control:
 	var scroll := ScrollContainer.new()
 	scroll.name = "Armory"
@@ -102,6 +130,11 @@ func _build_armory() -> Control:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 10)
 	scroll.add_child(v)
+	var free := Label.new()
+	free.text = "Training has unlimited credits: every weapon and shield is free."
+	free.add_theme_font_size_override("font_size", 17)
+	free.add_theme_color_override("font_color", Color(0.45, 1.0, 0.65))
+	v.add_child(free)
 	for slot in ["primary", "sidearm"]:
 		v.add_child(_section("PRIMARY WEAPONS" if slot == "primary" else "SIDEARMS"))
 		var grid := GridContainer.new()
@@ -111,7 +144,7 @@ func _build_armory() -> Control:
 		v.add_child(grid)
 		for def in GameData.weapons_for_slot(slot):
 			var id: String = def["id"]
-			var b := _button("%s\n%s  •  %d" % [def["name"], def["category"], int(def["price"])], func():
+			var b := _button("%s\n%s  •  FREE" % [def["name"], def["category"]], func():
 				player.weapons.give(id)
 				player.weapons.equip(0 if slot == "primary" else 1, true)
 				Events.toast.emit("%s equipped" % def["name"]))
@@ -161,6 +194,9 @@ func _build_range() -> Control:
 	v.add_child(_button("RESET POSITION", func():
 		player.respawn()
 		close()))
+	v.add_child(_button("QUIT TO MAIN MENU", func():
+		PlayerInput.enabled = true
+		get_tree().change_scene_to_file("res://scenes/main.tscn")))
 	return v
 
 

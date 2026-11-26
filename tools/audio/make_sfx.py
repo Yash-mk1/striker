@@ -147,6 +147,18 @@ def main():
     tt = t(0.6)
     bot = np.sign(np.sin(2 * np.pi * (520 - 400 * tt) * tt)) * env(len(tt), 0.005, 0.18) * 0.5
     write("bot_down", norm(lowpass(bot, 3000), 0.5))
+    # --- Match sounds (Milestone 2)
+    write("spike_beep", norm(tone(1800, 0.09, 0.03, 1.0, (1.0, 0.0, 0.2)), 0.5))
+    write("spike_plant", norm(place(0.9, (0.0, click(2000, 0.05, 0.8)), (0.1, tone(600, 0.4, 0.15, 0.8)),
+                                     (0.35, tone(900, 0.4, 0.15, 0.8))), 0.7))
+    write("spike_defuse", norm(place(1.0, (0.0, tone(1200, 0.5, 0.2, 0.8)), (0.25, tone(800, 0.6, 0.25, 0.8))), 0.7))
+    n = int(SR * 2.5)
+    boom = lowpass(rng.standard_normal(n), 300) * env(n, 0.005, 0.6) * 1.4 + np.sin(2 * np.pi * 45 * t(2.5)) * env(n, 0.01, 0.5)
+    write("spike_explode", norm(reverb(np.tanh(boom * 2.0), 0.6, 1.0, 0.4), 0.95))
+    write("round_start", norm(place(0.6, (0.0, tone(660, 0.2, 0.08, 0.7)), (0.15, tone(990, 0.35, 0.12, 0.7))), 0.55))
+    write("round_win", norm(place(1.0, (0.0, tone(523, 0.3, 0.15)), (0.15, tone(659, 0.3, 0.15)), (0.3, tone(784, 0.6, 0.3))), 0.6))
+    write("round_lose", norm(place(1.0, (0.0, tone(440, 0.4, 0.2)), (0.2, tone(349, 0.4, 0.2)), (0.4, tone(262, 0.6, 0.3))), 0.6))
+    write("buy", norm(place(0.25, (0.0, click(3000, 0.03, 0.6)), (0.05, tone(1500, 0.15, 0.05, 0.5))), 0.5))
     print("wrote sfx to", OUT, sorted(os.listdir(OUT)))
 
 

@@ -2,8 +2,6 @@ class_name Player
 extends CharacterBody3D
 ## First-person player: movement, crouch, jump, look, hitboxes, health, death and respawn.
 
-signal state_changed
-
 var health: HealthComponent
 var head: Node3D
 var recoil_pivot: Node3D
@@ -12,6 +10,19 @@ var weapons: WeaponController
 var display_name := "You"
 var armor_kind := "heavy"
 var spawn_transform := Transform3D.IDENTITY
+# Match mode (Milestone 2)
+var team := -1
+var stats: CombatantStats = null
+var match_mode := false
+var interacting := false         # set by MatchManager while planting/defusing
+var wants_interact := false
+# Agents (Milestone 4)
+var agent_id := ""
+var kit: AbilityKit = null
+var status: StatusEffects
+var drone: Node3D = null         # active Owl Drone (camera follows it)
+var _dash_t := 0.0
+var _dash_vel := Vector3.ZERO
 
 var crouched := false
 var _crouch_t := 0.0
@@ -61,6 +72,11 @@ func _ready() -> void:
 	add_child(health)
 	health.died.connect(_on_died)
 	health.damaged.connect(func(info): Events.player_damaged.emit(info))
+	status = StatusEffects.new()
+	status.name = "Status"
+	status.body = self
+	status.authority = not Net.is_client()
+	add_child(status)
 
 	_build_hitboxes()
 
@@ -101,7 +117,7 @@ func horizontal_speed() -> float:
 
 
 func eye_position() -> Vector3:
-	return camera.global_position
+	return head.global_position
 
 
 func aim_basis() -> Basis:
@@ -113,6 +129,8 @@ func _physics_process(dt: float) -> void:
 	if not health.alive:
 		_process_dead(dt)
 		return
+
+	wants_interact = PlayerInput.interact_held
 
 	# --- Look ---------------------------------------------------------------
 	var look := PlayerInput.consume_look()
@@ -134,7 +152,8 @@ func _physics_process(dt: float) -> void:
 	_update_hitbox_heights()
 
 	# --- Move ---------------------------------------------------------------
-	var input := PlayerInput.move
+	var flying_drone := drone != null and is_instance_valid(drone)
+	var input := PlayerInput.move if not (interacting or flying_drone) else Vector2.ZERO
 	var mag := clampf(input.length(), 0.0, 1.0)
 	var wish := (transform.basis * Vector3(input.x, 0.0, -input.y))
 	wish.y = 0.0
@@ -147,7 +166,7 @@ func _physics_process(dt: float) -> void:
 		target_speed = GameData.p("crouch_speed", 2.6)
 	elif walking:
 		target_speed = GameData.p("walk_speed", 3.8)
-	target_speed *= weapons.move_multiplier()
+	target_speed *= weapons.move_multiplier() * status.speed_mult()
 
 	var on_floor := is_on_floor()
 	var hv := Vector3(velocity.x, 0.0, velocity.z)
@@ -167,6 +186,10 @@ func _physics_process(dt: float) -> void:
 
 	velocity.x = hv.x
 	velocity.z = hv.z
+	if _dash_t > 0.0:
+		_dash_t -= dt
+		velocity.x = _dash_vel.x
+		velocity.z = _dash_vel.z
 	move_and_slide()
 
 	# Landing + footsteps (running is audible, walking/crouching is silent).
@@ -182,7 +205,7 @@ func _physics_process(dt: float) -> void:
 
 	weapons.tick(dt)
 
-	if global_position.y < -30.0:
+	if global_position.y < -30.0 and not Net.is_client():
 		health.take_hit({"amount": 999, "zone": "body", "attacker": "World", "weapon": "Fall"})
 
 
@@ -213,16 +236,19 @@ func _can_stand() -> bool:
 func _on_died(info: Dictionary) -> void:
 	_respawn_left = GameData.p("respawn_time", 3.0)
 	weapons.on_owner_died()
+	interacting = false
 	for hb in _hitboxes:
 		hb.set_deferred("monitorable", false)
 		hb.set_deferred("collision_layer", 0)
 	Events.player_died.emit(info)
+	Sfx.play("death", -2.0)
+	if match_mode:
+		return   # MatchManager handles kill feed, spectating and the next round
 	Events.kill.emit({
 		"attacker": info.get("attacker", "?"), "victim": display_name,
 		"weapon": info.get("weapon", ""), "headshot": info.get("headshot", false),
 		"victim_is_player": true,
 	})
-	Sfx.play("death", -2.0)
 
 
 func _process_dead(dt: float) -> void:
@@ -233,6 +259,8 @@ func _process_dead(dt: float) -> void:
 	velocity.z = move_toward(velocity.z, 0, dt * 20)
 	velocity.y -= GameData.p("gravity", 16.0) * dt
 	move_and_slide()
+	if match_mode:
+		return
 	_respawn_left -= dt
 	if _respawn_left <= 0.0:
 		respawn()
@@ -254,9 +282,93 @@ func respawn() -> void:
 	health.reset(GameData.armor_value(armor_kind))
 	weapons.refill_all()
 	PlayerInput.reset()
-	Events.player_respawned.emit()
 
 
 func set_armor_kind(kind: String) -> void:
 	armor_kind = kind
 	health.reset(GameData.armor_value(armor_kind))
+
+
+## Called by MatchManager at the start of every round.
+func match_spawn(xform: Transform3D, primary: String, sidearm: String, armor: int) -> void:
+	global_transform = xform
+	spawn_transform = xform
+	velocity = Vector3.ZERO
+	_pitch = 0.0
+	head.rotation_degrees = Vector3.ZERO
+	head.position.y = GameData.p("eye_height", 1.62)
+	crouched = false
+	interacting = false
+	for hb in _hitboxes:
+		hb.monitorable = true
+		hb.collision_layer = Ballistics.MASK_HITBOX
+	health.reset(armor)
+	weapons.set_loadout(primary, sidearm)
+	PlayerInput.reset()
+	camera.current = true
+
+
+func loadout() -> Dictionary:
+	return weapons.loadout()
+
+
+func drop_primary() -> String:
+	return weapons.drop_primary()
+
+
+
+func on_floor() -> bool:
+	return is_on_floor()
+
+
+func current_weapon_id() -> String:
+	var st := weapons.state()
+	return st.def["id"] if st else ""
+
+
+
+# --- Agents & abilities -------------------------------------------------------------
+
+func set_agent(id: String, training := false) -> void:
+	agent_id = id
+	kit = AbilityKit.new(GameData.agent(id))
+	if training:
+		kit.fill_for_training()
+	weapons.set_agent(GameData.agent(id))
+
+
+## Horizontal direction the player is trying to move (world space), for dashes.
+func move_direction() -> Vector3:
+	var input := PlayerInput.move
+	var wish := transform.basis * Vector3(input.x, 0.0, -input.y)
+	wish.y = 0.0
+	return wish
+
+
+func aim_direction() -> Vector3:
+	return -head.global_transform.basis.z
+
+
+## kind "up": vertical launch; "dash": horizontal burst for `duration` seconds.
+func apply_impulse(kind: String, vec: Vector3, duration: float) -> void:
+	if kind == "up":
+		velocity.y = vec.y
+	elif kind == "dash":
+		_dash_vel = vec
+		_dash_t = duration
+
+
+func equip_ult_weapon(id: String) -> void:
+	weapons.equip_ult(id)
+
+
+func _process(_dt: float) -> void:
+	_update_drone_camera()
+
+
+func _update_drone_camera() -> void:
+	if drone != null and is_instance_valid(drone):
+		camera.global_transform = drone.global_transform
+	elif camera.transform != Transform3D.IDENTITY:
+		camera.transform = Transform3D.IDENTITY
+		drone = null

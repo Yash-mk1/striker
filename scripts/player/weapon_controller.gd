@@ -2,12 +2,7 @@ class_name WeaponController
 extends Node3D
 ## Carried weapons, firing, recoil, spread, reload, switching and the first-person viewmodel.
 
-signal weapon_changed(state: WeaponState)
-signal ammo_changed(state: WeaponState)
-signal fired(state: WeaponState)
-signal reload_started(state: WeaponState)
-
-const SLOT_NAMES := ["primary", "sidearm", "melee"]
+const SLOT_NAMES := ["primary", "sidearm", "melee", "ult"]
 # Viewmodels are real-scale models placed in a root shrunk toward the camera:
 # identical on-screen look, but they stay inside the player's collision capsule
 # so the gun never pokes through walls. Positions below are in model (1:1) units.
@@ -24,7 +19,8 @@ const SIGHT_Y := {
 
 var player: Player
 var vm_root: Node3D
-var slots: Array = [null, null, null]     # WeaponState per slot
+var slots: Array = [null, null, null, null]   # WeaponState per slot (3 = ultimate weapon)
+var arms: ViewArms
 var current := 0
 var equip_left := 0.0
 var ads := false
@@ -34,9 +30,7 @@ var _models: Dictionary = {}               # weapon id -> Node3D viewmodel
 var _recoil_punch := Vector2.ZERO          # visual camera punch in degrees (yaw, pitch)
 var _kick := 0.0                           # viewmodel kickback 0..1
 var _bob_t := 0.0
-var _sway := Vector2.ZERO
 var _land_dip := 0.0
-var _reload_anim := 0.0
 var _equip_anim := 0.0
 var _last_spread := 0.0
 
@@ -48,10 +42,53 @@ func setup(p: Player) -> void:
 	vm_root.name = "Viewmodel"
 	vm_root.scale = Vector3.ONE * VM_SCALE
 	add_child(vm_root)
+	arms = ViewArms.new()
+	arms.name = "Arms"
+	vm_root.add_child(arms)
 	give("vandal")
 	give("classic")
 	give("knife")
 	equip(0, true)
+
+
+## Replaces all carried weapons (used at round start in matches).
+func set_agent(agent_def: Dictionary) -> void:
+	arms.set_agent(agent_def)
+
+
+## Ultimate weapon (Blade Storm): takes slot 3 until its ammo runs out.
+func equip_ult(id: String) -> void:
+	give(id)
+	equip(3)
+
+
+func _drop_ult() -> void:
+	slots[3] = null
+	equip(0 if slots[0] else 1, true)
+
+
+func set_loadout(primary: String, sidearm: String) -> void:
+	slots = [null, null, null, null]
+	if primary != "":
+		give(primary)
+	give(sidearm if sidearm != "" else "classic")
+	give("knife")
+	equip(0 if slots[0] != null else 1, true)
+
+
+func loadout() -> Dictionary:
+	return {
+		"primary": slots[0].def["id"] if slots[0] else "",
+		"sidearm": slots[1].def["id"] if slots[1] else "classic",
+	}
+
+
+func drop_primary() -> String:
+	var id: String = slots[0].def["id"] if slots[0] else ""
+	slots[0] = null
+	if current == 0:
+		equip(1, true)
+	return id
 
 
 func give(weapon_id: String) -> void:
@@ -78,7 +115,7 @@ func state() -> WeaponState:
 func equip(idx: int, instant: bool = false) -> void:
 	if idx < 0 or idx >= slots.size() or slots[idx] == null:
 		return
-	var prev: WeaponState = slots[current]
+	var prev: WeaponState = slots[current] if current < slots.size() else null
 	if prev and prev.reloading:
 		prev.cancel_reload()
 	current = idx
@@ -91,8 +128,6 @@ func equip(idx: int, instant: bool = false) -> void:
 		_models[id].visible = (id == s.def["id"])
 	if not instant:
 		Sfx.play("equip", -8.0)
-	weapon_changed.emit(s)
-	ammo_changed.emit(s)
 
 
 func cycle() -> void:
@@ -123,6 +158,9 @@ func tick(dt: float) -> void:
 	var s := state()
 	if s == null:
 		return
+	if player.drone != null and is_instance_valid(player.drone):
+		_animate(dt, s)
+		return
 
 	# Switching
 	var want_slot := PlayerInput.consume_switch()
@@ -136,8 +174,7 @@ func tick(dt: float) -> void:
 		if st == null:
 			continue
 		if st == s:
-			if st.tick(dt):
-				ammo_changed.emit(st)
+			st.tick(dt)
 		else:
 			st.cooldown = maxf(st.cooldown - dt, 0.0)
 
@@ -164,7 +201,7 @@ func tick(dt: float) -> void:
 	# Fire
 	if not PlayerInput.fire_held:
 		s.trigger_released = true
-	var wants_fire := PlayerInput.fire_held and (s.is_auto() or s.trigger_released)
+	var wants_fire := PlayerInput.fire_held and (s.is_auto() or s.trigger_released) and not player.interacting
 	if wants_fire and equip_left <= 0.0:
 		if s.can_fire():
 			_fire(s)
@@ -176,15 +213,14 @@ func tick(dt: float) -> void:
 
 
 func _begin_reload_fx(s: WeaponState) -> void:
-	_reload_anim = 0.0
 	ads = false
 	PlayerInput.ads_active = false
 	Sfx.play("reload", -4.0)
-	reload_started.emit(s)
 
 
 func _fire(s: WeaponState) -> void:
 	var shot_idx := s.consume_shot()
+	s.cooldown /= player.status.fire_rate_mult()   # stim beacon: faster fire
 	var spread := _last_spread
 	var origin := player.eye_position()
 	var basis := player.aim_basis()
@@ -203,7 +239,7 @@ func _fire(s: WeaponState) -> void:
 
 	var space := player.get_world_3d().direct_space_state
 	var res := Ballistics.trace(space, origin, dir, 250.0, s.def.get("penetration", "low"),
-		GameData.penetration, player.hitbox_rids())
+		GameData.penetration, player.hitbox_rids(), player.team)
 
 	var muzzle := _muzzle_position()
 	var mz := _muzzle_node()
@@ -214,10 +250,17 @@ func _fire(s: WeaponState) -> void:
 		Effects.impact(player.get_parent(), imp.position, imp.normal)
 	Sfx.play("shot_" + str(s.def.get("sound", "rifle")), -2.0)
 
-	if res.hitbox:
-		_apply_hit(s, res)
-	fired.emit(s)
-	ammo_changed.emit(s)
+	if Net.is_client():
+		# The host resolves damage; it confirms hits back to us.
+		Net.send_fire(s.def["id"], origin, dir)
+	else:
+		Net.broadcast_fx(muzzle, res.position, "shot_" + str(s.def.get("sound", "rifle")))
+		if res.hitbox:
+			_apply_hit(s, res)
+		else:
+			AbilityWorld.damage_wall(res, DamageModel.damage_for(s.def, "body", res.distance))
+	if s.def.get("slot") == "ult" and s.ammo <= 0:
+		_drop_ult()
 
 
 func _melee(s: WeaponState, origin: Vector3, forward: Vector3) -> void:
@@ -225,12 +268,13 @@ func _melee(s: WeaponState, origin: Vector3, forward: Vector3) -> void:
 	Sfx.play("shot_knife", -4.0)
 	var space := player.get_world_3d().direct_space_state
 	var reach := float(s.def.get("melee_range", 2.2))
-	var res := Ballistics.trace(space, origin, forward, reach, "none", {}, player.hitbox_rids())
-	if res.hitbox:
+	var res := Ballistics.trace(space, origin, forward, reach, "none", {}, player.hitbox_rids(), player.team)
+	if Net.is_client():
+		Net.send_fire(s.def["id"], origin, forward)
+	elif res.hitbox:
 		_apply_hit(s, res)
 	elif res.hit:
 		Effects.impact(player.get_parent(), res.position, res.normal)
-	fired.emit(s)
 
 
 func _apply_hit(s: WeaponState, res: Dictionary) -> void:
@@ -244,7 +288,7 @@ func _apply_hit(s: WeaponState, res: Dictionary) -> void:
 	var base := DamageModel.damage_for(s.def, hb.zone, res.distance)
 	var amount := int(round(base * float(res.damage_mult)))
 	var out := hc.take_hit({
-		"amount": amount, "zone": hb.zone, "attacker": player.display_name,
+		"amount": amount, "zone": hb.zone, "attacker": player.display_name, "attacker_node": player,
 		"weapon": s.def.get("name", ""), "distance": res.distance,
 		"penetrated": float(res.damage_mult) < 0.999, "position": res.position,
 	})
@@ -258,6 +302,8 @@ func _apply_hit(s: WeaponState, res: Dictionary) -> void:
 		Sfx.play("hit_body", -5.0)
 	if out.get("lethal", false):
 		Sfx.play("kill_confirm", -3.0)
+		if s.def.get("slot") == "ult":
+			s.ammo = int(s.def.get("mag", 0))   # Blade Storm: kills refill the knives
 
 
 func _muzzle_node() -> Node3D:
@@ -301,7 +347,6 @@ func _animate(dt: float, s: WeaponState) -> void:
 	var bob_amt := clampf(speed / 6.75, 0.0, 1.0) * (0.25 if ads else 1.0)
 	var bob := Vector3(sin(_bob_t) * 0.009, -absf(cos(_bob_t)) * 0.007, 0.0) * bob_amt
 
-	_sway = _sway.lerp(Vector2.ZERO, clampf(dt * 6.0, 0.0, 1.0))
 	var base_pos := HIP_POS
 	if ads:
 		base_pos = Vector3(0.0, -float(SIGHT_Y.get(s.def.get("model", ""), 0.08)), ADS_Z)
@@ -328,12 +373,18 @@ func _animate(dt: float, s: WeaponState) -> void:
 
 	m.position = m.position.lerp(pos, clampf(dt * 20.0, 0.0, 1.0))
 	m.rotation_degrees = m.rotation_degrees.lerp(rot, clampf(dt * 20.0, 0.0, 1.0))
+	var reload_t := -1.0
+	if s.reloading:
+		reload_t = 1.0 - s.reload_left / maxf(float(s.def.get("reload_time", 1.0)), 0.01)
+	arms.pose(m, reload_t, s.is_melee() or s.def.get("slot") == "ult")
 
 
 func on_owner_died() -> void:
 	PlayerInput.fire_held = false
+	slots[3] = null
 	for id in _models:
 		_models[id].visible = false
+	arms.visible = false
 
 
 func refill_all() -> void:

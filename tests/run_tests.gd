@@ -55,7 +55,7 @@ func _unit_tests() -> void:
 	var sheriff: Dictionary = G.weapon("sheriff")
 
 	section("Weapon data")
-	check(G.weapon_order.size() == 8, "8 weapons loaded (got %d)" % G.weapon_order.size())
+	check(G.weapon_order.size() == 9, "9 weapons loaded incl. the Blade Storm knives (got %d)" % G.weapon_order.size())
 	for id in G.weapon_order:
 		var w: Dictionary = G.weapon(id)
 		for key in ["name", "slot", "fire_mode", "fire_rate", "damage", "spread", "recoil", "ads"]:
@@ -123,14 +123,33 @@ func _unit_tests() -> void:
 		max_dev = maxf(max_dev, rad_to_deg(fwd.angle_to(d)))
 	check(max_dev <= 2.001 and max_dev > 1.5, "spread cone stays within half-angle (max %.2f)" % max_dev)
 
-	section("Recoil pattern")
+	section("Recoil pattern: up, then left, then right (every gun)")
 	rng.seed = 2
-	var r1 := Ballistics.recoil_offset(vandal, 1, rng)
-	var r5 := Ballistics.recoil_offset(vandal, 5, rng)
-	var r12 := Ballistics.recoil_offset(vandal, 12, rng)
 	check(Ballistics.recoil_offset(vandal, 0, rng) == Vector2.ZERO, "first bullet has no recoil")
-	check(r5.y > r1.y and r12.y > r5.y, "recoil climbs during spray")
-	check(absf(r12.x) > absf(r1.x) or absf(r12.x) > 0.1, "recoil sways sideways late in spray")
+	var signatures := {}
+	for id in ["classic", "ghost", "sheriff", "spectre", "phantom", "vandal"]:
+		var w: Dictionary = G.weapon(id)
+		var rc: Dictionary = w.recoil
+		var climb := int(rc.climb_shots)
+		var lft := int(rc.left_shots)
+		var rgt := int(rc.right_shots)
+		var top := Ballistics.recoil_path_point(w, climb)
+		var left_end := Ballistics.recoil_path_point(w, climb + lft)
+		var right_end := Ballistics.recoil_path_point(w, climb + lft + rgt)
+		var up_ok := top.y > Ballistics.recoil_path_point(w, 1).y and absf(top.x) < 0.001
+		check(up_ok, "%s: climbs straight up for %d shots" % [id, climb])
+		check(left_end.x < -0.1, "%s: then swings left (%.2f deg)" % [id, left_end.x])
+		check(right_end.x > left_end.x + 0.5 and right_end.x > 0.0, "%s: then swings right (%.2f deg)" % [id, right_end.x])
+		signatures[id] = [top, left_end, right_end]
+	var unique := true
+	var ids := signatures.keys()
+	for i in ids.size():
+		for j in range(i + 1, ids.size()):
+			if signatures[ids[i]] == signatures[ids[j]]:
+				unique = false
+	check(unique, "every gun has its own spray pattern")
+	var long_spray := Ballistics.recoil_path_point(vandal, 25)
+	check(long_spray.x > -2.5 and long_spray.x < 2.0, "long sprays keep sweeping inside the left/right range (%.2f)" % long_spray.x)
 
 	section("Weapon state: ammo, fire rate, reload")
 	var st := WeaponState.new(vandal)
@@ -173,7 +192,7 @@ func _scene_tests() -> void:
 	section("Scene: range loads")
 	# Drive the player through the same input path the touch controls use.
 	get_tree().root.get_node("Settings").force_touch_ui = true
-	var packed: PackedScene = load("res://scenes/main.tscn")
+	var packed: PackedScene = load("res://scenes/range.tscn")
 	var main := packed.instantiate()
 	get_tree().root.add_child.call_deferred(main)
 	await get_tree().process_frame

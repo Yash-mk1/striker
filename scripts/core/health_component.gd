@@ -38,3 +38,38 @@ func take_hit(info: Dictionary) -> Dictionary:
 		alive = false
 		died.emit(out)
 	return out
+
+
+## Client: apply authoritative values sent by the host for the local player.
+func apply_remote(new_health: int, new_armor: int, info: Dictionary) -> void:
+	if not alive:
+		return
+	var out := info.duplicate()
+	out["health_dealt"] = health - new_health
+	out["armor_dealt"] = armor - new_armor
+	var hurt := new_health < health or new_armor < armor
+	health = new_health
+	armor = new_armor
+	out["headshot"] = info.get("zone", "") == "head"
+	if hurt:
+		damaged.emit(out)
+	changed.emit(health, armor)
+	if health <= 0:
+		alive = false
+		died.emit(out)
+
+var _heal_accum := 0.0
+
+
+## Heal by `amount` (fractions accumulate), capped at max health. Returns HP restored.
+func heal(amount: float) -> int:
+	if not alive:
+		return 0
+	_heal_accum += amount
+	var whole := int(_heal_accum)
+	if whole <= 0:
+		return 0
+	_heal_accum -= whole
+	var before := health
+	health = mini(health + whole, max_health)
+	return health - before

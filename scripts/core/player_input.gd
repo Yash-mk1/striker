@@ -12,6 +12,10 @@ var jump_requested := false
 var reload_requested := false
 var switch_slot := -1             # 0 primary, 1 sidearm, 2 melee
 var cycle_requested := false
+var interact_held := false       # hold to plant / defuse
+var buy_requested := false
+var scoreboard_held := false
+var ability_slot := ""            # "C" / "Q" / "E" / "X" pressed this frame
 var enabled := true
 
 var _mouse_captured := false
@@ -55,6 +59,7 @@ func reset() -> void:
 	crouch_held = false
 	jump_requested = false
 	reload_requested = false
+	interact_held = false
 
 
 # --- Desktop keyboard & mouse (for testing in the editor) -------------------
@@ -66,6 +71,8 @@ func _process(_dt: float) -> void:
 	move = v
 	walk_held = Input.is_key_pressed(KEY_SHIFT)
 	crouch_held = Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_C)
+	interact_held = Input.is_key_pressed(KEY_F)
+	scoreboard_held = Input.is_key_pressed(KEY_TAB)
 	if _mouse_captured:
 		fire_held = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
@@ -94,6 +101,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_2: switch_slot = 1
 			KEY_3: switch_slot = 2
 			KEY_Q: cycle_requested = true
+			KEY_B: buy_requested = true
+			KEY_Z: ability_slot = "C"
+			KEY_X: ability_slot = "Q"
+			KEY_E: ability_slot = "E"
+			KEY_V: ability_slot = "X"
 			KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				_mouse_captured = false
@@ -102,3 +114,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func release_mouse() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_mouse_captured = false
+
+
+func consume_ability() -> String:
+	var a := ability_slot
+	ability_slot = ""
+	return a
+
+
+func consume_buy() -> bool:
+	var b := buy_requested
+	buy_requested = false
+	return b

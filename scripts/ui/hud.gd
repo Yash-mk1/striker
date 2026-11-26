@@ -4,6 +4,7 @@ extends Control
 ## damage-direction indicator, kill feed, scope overlay, death screen, FPS.
 
 var player: Player
+var world: AbilityWorld
 var _font: Font
 var _hit_t := 0.0
 var _hit_color := Color.WHITE
@@ -56,6 +57,8 @@ func _on_kill(info: Dictionary) -> void:
 	var text := "%s  [%s]  %s%s" % [info.get("attacker", "?"), weapon, info.get("victim", "?"), tags]
 	var mine: bool = player != null and (info.get("attacker") == player.display_name or info.get("victim") == player.display_name)
 	_feed.push_front({"text": text, "t": 5.0, "mine": mine, "death": info.get("victim_is_player", false)})
+	if info.has("victim_team") and player and player.match_mode:
+		_feed[0]["enemy_kill"] = info.get("attacker_team", -1) == player.team
 	if _feed.size() > 5:
 		_feed.pop_back()
 
@@ -93,6 +96,10 @@ func _draw() -> void:
 		var edge := 60.0 * u
 		draw_rect(Rect2(0, 0, sz.x, edge), Color(0.8, 0.05, 0.05, a))
 		draw_rect(Rect2(0, sz.y - edge, sz.x, edge), Color(0.8, 0.05, 0.05, a))
+
+	# Inside a smoke: the view is mostly blocked.
+	if world and world.point_in_smoke(player.camera.global_position):
+		draw_rect(Rect2(Vector2.ZERO, sz), Color(0.5, 0.54, 0.6, 0.88))
 
 	if not player.health.alive:
 		_draw_death(sz, u)
@@ -143,6 +150,24 @@ func _draw() -> void:
 		draw_rect(Rect2(bar_x, base.y - 8 * u, bar_w * ar / maxa, 6 * u), Color(0.35, 0.85, 1.0))
 		_text(Vector2(bar_x + bar_w + 10 * u, base.y - 4 * u), "%d" % ar, int(18 * u), Color(0.5, 0.88, 1.0))
 
+	# Status effects
+	var tags := []
+	if player.status.has("slow"):
+		tags.append(["SLOWED", Color(0.6, 0.8, 1.0)])
+	if player.status.has("stim"):
+		tags.append(["STIM", Color(0.4, 1.0, 0.6)])
+	if player.status.has("heal"):
+		tags.append(["HEALING", Color(0.5, 1.0, 0.7)])
+	if player.drone != null and is_instance_valid(player.drone):
+		tags.append(["DRONE — aim to steer, FIRE to tag", Color(1.0, 0.75, 0.35)])
+	for i in tags.size():
+		_text(Vector2(28 * u, sz.y - 84 * u - i * 20 * u), tags[i][0], int(15 * u), tags[i][1])
+	if player.kit and not Settings.use_touch_ui():
+		var k := player.kit
+		var line := "%s   C:%d  Q:%d  E:%d  X:%s   (keys Z X E V)" % [k.agent.get("name", ""), k.charges.C, k.charges.Q, k.charges.E,
+			"READY" if k.ult_ready() else "%d/%d" % [k.ult_points, k.ult_needed()]]
+		_text(Vector2(28 * u, sz.y - 70 * u - tags.size() * 20 * u), line, int(14 * u), Color(1, 1, 1, 0.8))
+
 	# --- Bottom-centre: weapon & ammo -------------------------------------------
 	if st:
 		var ammo_text := "" if st.is_melee() else "%d" % st.ammo
@@ -158,9 +183,8 @@ func _draw() -> void:
 			draw_arc(c, 26 * u, -PI * 0.5, -PI * 0.5 + TAU * t, 40, Color(1, 1, 1, 0.85), 3.0 * u, true)
 			_text(c + Vector2(-60 * u, 52 * u), "RELOADING", int(14 * u), Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 120 * u)
 
-	# Weapon slots (top-centre)
-	var slot_names := ["1  PRIMARY", "2  SIDEARM", "3  MELEE"]
-	for i in 3:
+	# Weapon slots (top-centre) — hidden in matches, where the round timer lives there.
+	for i in (0 if player.match_mode else 3):
 		var s2: WeaponState = w.slots[i]
 		if s2 == null:
 			continue
@@ -177,6 +201,8 @@ func _draw() -> void:
 
 	if Settings.show_fps:
 		_text(Vector2(12 * u, 22 * u), "%d FPS" % Engine.get_frames_per_second(), int(14 * u), Color(0.6, 1, 0.6, 0.8))
+	if not player.match_mode:
+		_text(Vector2(12 * u, 44 * u), "TRAINING  •  CREDITS: MAX", int(14 * u), Color(0.45, 1.0, 0.65, 0.85))
 
 
 func _draw_crosshair(c: Vector2, u: float, sz: Vector2) -> void:
@@ -208,7 +234,11 @@ func _draw_feed(sz: Vector2, u: float) -> void:
 		var fs := int(15 * u)
 		var tw := _font.get_string_size(f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var x := sz.x - tw - 90 * u
-		var bg := Color(0.75, 0.12, 0.12, 0.55 * a) if f.death else (Color(0.1, 0.1, 0.12, 0.55 * a))
+		var bg := Color(0.1, 0.1, 0.12, 0.55 * a)
+		if f.death:
+			bg = Color(0.75, 0.12, 0.12, 0.55 * a)
+		elif f.has("enemy_kill"):
+			bg = Color(0.1, 0.3, 0.45, 0.55 * a) if f.enemy_kill else Color(0.45, 0.12, 0.1, 0.5 * a)
 		draw_rect(Rect2(x - 10 * u, y - 18 * u, tw + 20 * u, 26 * u), bg)
 		if f.mine and not f.death:
 			draw_rect(Rect2(x - 10 * u, y - 18 * u, 3 * u, 26 * u), Color(1, 0.85, 0.3, a))
@@ -217,6 +247,9 @@ func _draw_feed(sz: Vector2, u: float) -> void:
 
 
 func _draw_death(sz: Vector2, u: float) -> void:
+	if player.match_mode:
+		_text(Vector2(0, sz.y * 0.2), "ELIMINATED", int(30 * u), Color(1, 0.35, 0.3, 0.85), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+		return
 	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.25, 0.0, 0.0, 0.35))
 	_text(Vector2(0, sz.y * 0.42), "ELIMINATED", int(48 * u), Color(1, 0.35, 0.3), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 	_text(Vector2(0, sz.y * 0.5), "Respawning in %.1f" % player.respawn_seconds_left(), int(22 * u),

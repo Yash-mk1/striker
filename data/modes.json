@@ -1,0 +1,62 @@
+{
+  "_note": "Match rules per mode. Times in seconds, money in credits. Edit freely; no code changes needed.",
+  "standard": {
+    "name": "Standard",
+    "description": "First to 13 rounds. Sides swap after 12. Overtime at 12-12 (win by 2).",
+    "team_size": 5,
+    "rounds_to_win": 13,
+    "swap_after": 12,
+    "overtime": "win_by_two",
+    "max_rounds": 40,
+    "buy_time": 30.0,
+    "round_time": 100.0,
+    "round_end_time": 7.0,
+    "match_end_time": 12.0,
+    "spike_timer": 45.0,
+    "plant_time": 4.0,
+    "defuse_time": 7.0,
+    "defuse_checkpoint": 0.5,
+    "detonation_radius": 14.0,
+    "economy": {
+      "start": 800,
+      "win": 3000,
+      "loss": [1900, 2400, 2900],
+      "kill": 200,
+      "plant": 300,
+      "cap": 9000,
+      "overtime_credits": 5000
+    }
+  },
+  "swiftplay": {
+    "name": "Swiftplay",
+    "description": "Quick match: first to 5 rounds. Sides swap after 4. Sudden-death round at 4-4.",
+    "team_size": 5,
+    "rounds_to_win": 5,
+    "swap_after": 4,
+    "overtime": "sudden_death",
+    "max_rounds": 9,
+    "buy_time": 25.0,
+    "round_time": 100.0,
+    "round_end_time": 6.0,
+    "match_end_time": 12.0,
+    "spike_timer": 45.0,
+    "plant_time": 4.0,
+    "defuse_time": 7.0,
+    "defuse_checkpoint": 0.5,
+    "detonation_radius": 14.0,
+    "economy": {
+      "start": 800,
+      "win": 3000,
+      "loss": [1900, 2400, 2900],
+      "kill": 200,
+      "plant": 300,
+      "cap": 9000,
+      "overtime_credits": 5000
+    }
+  },
+  "bot_difficulty": {
+    "easy":   { "reaction": 0.75, "aim_error": 3.2, "headshot": 0.08, "turn_speed": 220.0, "spot_range": 45.0 },
+    "normal": { "reaction": 0.45, "aim_error": 1.8, "headshot": 0.18, "turn_speed": 360.0, "spot_range": 60.0 },
+    "hard":   { "reaction": 0.28, "aim_error": 1.0, "headshot": 0.32, "turn_speed": 540.0, "spot_range": 75.0 }
+  }
+}

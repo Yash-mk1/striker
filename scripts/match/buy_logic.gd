@@ -1,0 +1,158 @@
+class_name BuyLogic
+extends RefCounted
+## Buying, selling and refunds during the buy phase. Pure functions over CombatantStats,
+## so the server can validate every purchase.
+
+
+## Attempts a purchase. kind: "weapon" | "armor". Returns true on success.
+static func buy(stats: CombatantStats, kind: String, item_id: String) -> bool:
+	if kind == "weapon":
+		var def := GameData.weapon(item_id)
+		if def.is_empty() or def.get("slot") == "melee":
+			return false
+		var price := int(def.get("price", 0))
+		var slot: String = def["slot"]
+		var current: String = stats.primary if slot == "primary" else stats.sidearm
+		if current == item_id:
+			return false
+		# Selling back what was bought this round gives the money back first.
+		var refund := _refund_for_slot(stats, slot)
+		if stats.credits + refund < price:
+			return false
+		stats.credits += refund
+		stats.credits -= price
+		if slot == "primary":
+			stats.primary = item_id
+		else:
+			stats.sidearm = item_id
+		if price > 0:
+			stats.buy_refunds.append({"kind": "weapon", "slot": slot, "id": item_id, "price": price, "previous": current})
+		return true
+	if kind == "ability":
+		var kit := stats.kit
+		if kit == null or not kit.can_buy(item_id):
+			return false
+		var p := kit.price(item_id)
+		if stats.credits < p:
+			return false
+		stats.credits -= p
+		kit.charges[item_id] += 1
+		stats.buy_refunds.append({"kind": "ability", "id": item_id, "price": p})
+		return true
+	if kind == "armor":
+		var types: Dictionary = GameData.armor.get("types", {})
+		if not types.has(item_id):
+			return false
+		var value := int(types[item_id]["value"])
+		var price := int(types[item_id]["price"])
+		if stats.armor >= value:
+			return false
+		var refund := _refund_armor(stats)
+		if stats.credits + refund < price:
+			return false
+		stats.credits += refund
+		stats.credits -= price
+		stats.armor = value
+		stats.buy_refunds.append({"kind": "armor", "id": item_id, "price": price, "previous_armor": 0})
+		return true
+	return false
+
+
+## Sells an item bought this round (full refund). Returns true on success.
+static func sell(stats: CombatantStats, kind: String, slot_or_id: String) -> bool:
+	if kind == "weapon":
+		var refund := _refund_for_slot(stats, slot_or_id)
+		if refund <= 0:
+			return false
+		stats.credits += refund
+		return true
+	if kind == "ability":
+		for i in range(stats.buy_refunds.size() - 1, -1, -1):
+			var e: Dictionary = stats.buy_refunds[i]
+			if e.kind == "ability" and e.id == slot_or_id and stats.kit and stats.kit.charges[slot_or_id] > 0:
+				stats.buy_refunds.remove_at(i)
+				stats.kit.charges[slot_or_id] -= 1
+				stats.credits += int(e.price)
+				return true
+		return false
+	if kind == "armor":
+		var r := _refund_armor(stats)
+		if r <= 0:
+			return false
+		stats.credits += r
+		return true
+	return false
+
+
+static func _refund_for_slot(stats: CombatantStats, slot: String) -> int:
+	for i in range(stats.buy_refunds.size() - 1, -1, -1):
+		var e: Dictionary = stats.buy_refunds[i]
+		if e.kind == "weapon" and e.slot == slot:
+			stats.buy_refunds.remove_at(i)
+			if slot == "primary":
+				stats.primary = e.previous
+			else:
+				stats.sidearm = e.previous
+			return int(e.price)
+	return 0
+
+
+static func _refund_armor(stats: CombatantStats) -> int:
+	for i in range(stats.buy_refunds.size() - 1, -1, -1):
+		var e: Dictionary = stats.buy_refunds[i]
+		if e.kind == "armor":
+			stats.buy_refunds.remove_at(i)
+			stats.armor = int(e.previous_armor)
+			return int(e.price)
+	return 0
+
+
+## Simple bot buying strategy, team-aware via `team_avg` (average team credits).
+## Returns a list of [kind, id] purchases (already applied to stats).
+static func bot_buy(stats: CombatantStats, team_avg: int, pistol_round: bool, rng: RandomNumberGenerator) -> Array:
+	var bought := []
+	if pistol_round:
+		var r := rng.randf()
+		if r < 0.35 and buy(stats, "armor", "light"):
+			bought.append(["armor", "light"])
+		elif r < 0.7 and buy(stats, "weapon", "ghost"):
+			bought.append(["weapon", "ghost"])
+		elif buy(stats, "weapon", "sheriff"):
+			bought.append(["weapon", "sheriff"])
+		return bought
+	var rifle := "vandal" if rng.randf() < 0.55 else "phantom"
+	var full_buy := stats.credits >= 3900 and team_avg >= 3400
+	if stats.primary in ["vandal", "phantom", "operator"]:
+		if stats.armor < 50 and buy(stats, "armor", "heavy"):
+			bought.append(["armor", "heavy"])
+		return bought
+	if full_buy:
+		if stats.credits >= 5700 and rng.randf() < 0.15:
+			rifle = "operator"
+		if buy(stats, "weapon", rifle):
+			bought.append(["weapon", rifle])
+		if buy(stats, "armor", "heavy"):
+			bought.append(["armor", "heavy"])
+		elif buy(stats, "armor", "light"):
+			bought.append(["armor", "light"])
+	elif stats.credits >= 2400 and team_avg >= 2000:
+		# Half buy / force
+		if buy(stats, "weapon", "spectre"):
+			bought.append(["weapon", "spectre"])
+		if buy(stats, "armor", "light"):
+			bought.append(["armor", "light"])
+	elif stats.credits >= 1300 and team_avg < 2000:
+		# Eco: save most, maybe a cheap pistol
+		if rng.randf() < 0.4 and buy(stats, "weapon", "sheriff"):
+			bought.append(["weapon", "sheriff"])
+	return bought
+
+
+
+## Bots spend what is left on abilities after weapons and shields.
+static func bot_buy_abilities(stats: CombatantStats) -> void:
+	if stats.kit == null:
+		return
+	for slot in ["C", "Q", "C", "Q", "C"]:
+		if stats.kit.can_buy(slot) and stats.credits >= stats.kit.price(slot) + 200:
+			buy(stats, "ability", slot)

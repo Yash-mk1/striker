@@ -85,6 +85,16 @@ def muzzle(y, z):
     bpy.context.active_object.name = "Muzzle"
 
 
+def hands(grip_r, grip_l=None, mag=None):
+    """Hand anchor points for the first-person arms (GripR = trigger hand,
+    GripL = support hand, Mag = where the support hand goes during a reload)."""
+    for name, loc in (("GripR", grip_r), ("GripL", grip_l), ("Mag", mag)):
+        if loc is None:
+            continue
+        bpy.ops.object.empty_add(type="PLAIN_AXES", location=loc)
+        bpy.context.active_object.name = name
+
+
 def export(name, out_dir=None):
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     bpy.ops.object.select_all(action="DESELECT")
@@ -153,6 +163,7 @@ def pistol(name, suppressed=False, accent="accent_red"):
             cyl((0, tip + 0.03 + i * 0.04, 0.03), 0.0165, 0.006, P["polymer"], verts=20, bevel=0.0)
         tip += 0.15
     muzzle(tip + 0.005, 0.03)
+    hands((0, -0.012, -0.03), (-0.022, -0.004, -0.06), (0, -0.03, -0.11))
     export(name)
 
 
@@ -170,6 +181,7 @@ def revolver(name):
     box((0, 0.005, 0.045), (0.006, 0.02, 0.012), P["gunmetal"], 0.002, rot=(math.radians(30), 0, 0))  # hammer
     trigger_guard(P, 0.03, -0.0)
     muzzle(0.235, 0.04)
+    hands((0, -0.018, -0.03), (-0.022, -0.01, -0.06), (0, 0.05, 0.026))
     export(name)
 
 
@@ -187,6 +199,7 @@ def smg(name):
     box((0, 0.0, 0.075), (0.02, 0.02, 0.018), P["gunmetal"], 0.002)        # rear sight
     box((0, 0.19, 0.075), (0.006, 0.01, 0.016), P["gunmetal"], 0.001)
     muzzle(0.315, 0.035)
+    hands((0, 0.022, -0.03), (0, 0.2, 0.002), (0, 0.11, -0.08))
     export(name)
 
 
@@ -220,6 +233,7 @@ def rifle(name, suppressed=False):
         cyl((0, tip + 0.035, 0.03), 0.014, 0.05, P["gunmetal"], verts=8, bevel=0.002)  # brake
         tip += 0.06
     muzzle(tip, 0.03)
+    hands((0, 0.022, -0.03), (0, 0.36, 0.0), (0, 0.14, -0.09))
     export(name)
 
 
@@ -243,6 +257,7 @@ def sniper(name):
     cyl((0, 0.66, 0.035), 0.011, 0.46, P["gunmetal"], verts=16)
     cyl((0, 0.9, 0.035), 0.018, 0.06, P["gunmetal"], verts=8, bevel=0.002)
     muzzle(0.935, 0.035)
+    hands((0, 0.022, -0.035), (0, 0.35, 0.0), (0, 0.11, -0.05))
     export(name)
 
 
@@ -256,6 +271,7 @@ def knife(name):
     box((0, 0.11, 0.004), (0.004, 0.14, 0.032), P["steel"], 0.0015)
     box((0, 0.19, 0.012), (0.004, 0.035, 0.016), P["steel"], 0.0015, rot=(math.radians(-30), 0, 0))
     muzzle(0.21, 0.0)
+    hands((0, -0.02, 0.0))
     export(name)
 
 

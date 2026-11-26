@@ -28,6 +28,7 @@ func build() -> void:
 		_box(w[0], w[1], "wall")
 
 	_spawn_area()
+	_spray_wall()
 	_lanes()
 	_penetration_section()
 	_duel_arena()
@@ -168,6 +169,15 @@ func _spawn_area() -> void:
 	# Weapon bench (visual)
 	_box(Vector3(-3.4, 0.5, 6.2), Vector3(1.2, 1.0, 2.4), "metal")
 	_box(Vector3(3.4, 0.5, 6.2), Vector3(1.2, 1.0, 2.4), "metal")
+
+
+func _spray_wall() -> void:
+	# Plain wall 10 m from spawn: hold FIRE and the bullet holes show each gun's spray pattern.
+	var z := -6.0
+	_box(Vector3(10.0, 1.75, z), Vector3(4.5, 3.5, 0.3), "wall")
+	_box(Vector3(10.0, 1.6, z + 0.16), Vector3(0.08, 0.08, 0.02), "accent")
+	_label("SPRAY WALL  10 m", Vector3(10.0, 3.8, z + 0.2), 56, Color(1, 0.85, 0.4), false)
+	_label("aim at the red dot, hold fire", Vector3(10.0, 0.03, z + 2.0), 40, Color(1, 1, 1, 0.8))
 
 
 func _lanes() -> void:

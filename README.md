@@ -1,8 +1,60 @@
-# StrikeFive: Milestone 1 (core gunplay)
+# StrikeFive: Milestone 4, batch 1 (agents & abilities)
 
 A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer).
-Milestone 1 is a single-player **practice range**: movement, touch controls,
-shooting, recoil, spread, health/armor, damage, death and respawn, plus 8 weapons.
+
+- **Bot Match** (main menu): full 5v5 on the original two-site map *Foundry*, against bots and with bot teammates.
+  Swiftplay (first to 5) or Standard (first to 13, side swap at 12, overtime win-by-2).
+  Buy phase with spawn barriers, credits economy (win/loss streak/kill/plant bonuses, 9000 cap),
+  Spike carry/drop/plant (4 s) / defuse (7 s, half-way checkpoint) / detonation, weapon drops,
+  spectating teammates after death, minimap, scoreboard, end screen.
+- **Play with friends** (same Wi-Fi or the host phone's hotspot): one phone hosts a room with a
+  4-letter code; friends join with the code (found automatically on the network), by tapping the room, or by IP.
+  The host picks teams, mode and bot difficulty; empty slots become bots. If a friend disconnects, a bot takes over.
+  After the match the host can bring everyone back to the room.
+- **Agents** (batch 1, one per role): Jett (Duelist), Brimstone (Controller), Sova (Initiator), Sage (Sentinel),
+  each with C / Q / E (signature) / X (ultimate). Pick your agent in Training (switch any time), in the main menu for bot
+  matches, and in the friends lobby (one of each per team). Every agent has the same height and hitboxes.
+  Abilities are bought in the buy phase, the signature is free each round, and ultimates charge from kills, deaths,
+  plants, defuses and the two ultimate orbs in mid. Bots use abilities too.
+- **Training**: unlimited credits (every gun free), targets, strafing bots, wall-penetration test, spray wall, duel bot.
+
+## Open and play on your PC
+1. Install **Godot 4.7.2** (standard build, not .NET).
+2. Godot → Import → pick this folder's `project.godot` → **Run (F5)**.
+3. Desktop test controls: click to capture the mouse, **WASD** move, **Shift** walk,
+   **Ctrl/C** crouch, **Space** jump, **LMB** fire, **RMB** aim, **R** reload,
+   **1/2/3** or **Q/wheel** switch, **Tab** menu, **Esc** release mouse.
+   To try the phone controls on PC: Project → Project Settings → Run → Main Run Args: `--touch`
+   and enable *Input Devices → Pointing → Emulate Touch From Mouse*.
+
+## Match controls
+- **BUY** (bottom-left, buy phase only) opens the buy menu. It also opens automatically each round. Tap an item to buy it; tap it again to sell it back.
+- **USE** (yellow, appears when possible): hold it to plant on a site with the Spike, or to defuse near a planted Spike.
+- **TAB**: hold to see the scoreboard. **SWAP** while dead switches which teammate you spectate.
+- Desktop: **B** buy, **F** hold to plant/defuse, **Tab** scoreboard, **P** pause.
+- Match rules live in `data/modes.json`, and bot difficulty (reaction, aim, headshot rate) is tuned there too.
+
+## Playing with friends
+1. Everyone connects to the same Wi-Fi, or turns on the host phone's hotspot and joins it.
+2. Host: **PLAY WITH FRIENDS → HOST A ROOM**. The room code and the host's IP appear on screen.
+3. Friends: **PLAY WITH FRIENDS → JOIN A ROOM**, then type the code (or tap the room under "Rooms nearby").
+   If the room doesn't show up (some routers block discovery), type the host's IP instead.
+4. Host: tap names to swap teams, choose the mode, then **START MATCH**.
+- The host phone runs the match (the bots too), so keep it plugged in and don't switch apps on it:
+  if the host leaves or the app goes to the background for long, the match ends for everyone.
+- How it works: the host is authoritative (damage, kills, money, Spike, rounds). Phones send their movement,
+  shots and purchases; the host checks them and sends the results back.
+
+## Abilities
+- Four ability buttons (C, Q, E, X) sit right of centre. The dots show charges, a number shows the recharge time,
+  and the ring on X fills with ultimate points.
+- Throwables fly where you aim. Self abilities (dash, updraft, heal) fire instantly. **Sky Smoke** and **Orbital Strike**
+  open the tactical map: tap spots, then CONFIRM.
+- **Owl Drone**: you steer it with your aim, FIRE tags an enemy, and it ends after 7 s or when shot down.
+- **Healing Orb** heals the teammate you aim at, or yourself. **Resurrection** revives the fallen teammate you aim at.
+- Desktop keys: Z = C, X = Q, E = E, V = X.
+- All ability numbers are in `data/agents.json`. Body models: `tools/blender/make_agents.py`
+  (one shared skeleton, four role body styles, colours per agent; first-person arms recoloured per agent).
 
 ## Phone controls
 - Left side: floating joystick. A light push walks (accurate, silent); a full push runs.
@@ -11,10 +63,28 @@ shooting, recoil, spread, health/armor, damage, death and respawn, plus 8 weapon
 - Menu → **Armory** (pick any gun, your armor), **Range** (target armor, strafing, duel bot), **Settings**
   (sensitivity, ADS sensitivity, button size, opacity, graphics Low/Medium/High, FPS counter).
 
+## Build the APK
+**Option A: GitHub Actions (no Android SDK needed).** Push this folder to a GitHub repo.
+`.github/workflows/android.yml` runs the tests, builds a debug APK and attaches it to the run
+as an artifact: Actions → latest run → *StrikeFive-apk*.
+
+**Option B: on your PC.**
+1. In Godot: Editor → Manage Export Templates → Download and Install.
+2. Install Android Studio (gives the SDK) and JDK 17.
+3. Editor → Editor Settings → Export → Android: set the *Android SDK Path* and *Java SDK Path*.
+   Godot creates a debug keystore automatically.
+4. Project → Export → Android → **Export Project** → `StrikeFive.apk` → copy to your phone and install
+   (allow "install unknown apps"). Or plug the phone in with USB debugging and press the Android
+   "Remote Debug" button at the top right of the editor.
 
 ## Run the tests
 ```
-godot --headless --path . res://tests/test_runner.tscn
+godot --headless --path . res://tests/test_runner.tscn                              # gunplay
+godot --headless --fixed-fps 60 --path . res://tests/match_tests.tscn                 # rules, economy + full simulated bot match
+godot --headless --fixed-fps 60 --path . res://tests/agent_tests.tscn                 # agents & every ability
+# multiplayer: run both at once on one machine
+godot --headless --path . res://tests/net_test.tscn -- --role=host
+godot --headless --path . res://tests/net_test.tscn -- --role=client
 ```
 
 ## Project layout
@@ -28,8 +98,16 @@ godot --headless --path . res://tests/test_runner.tscn
 | `scripts/world/range_map.gd` | The practice range, built in code |
 | `models/` | Original low-poly models (generated by `tools/blender/make_models.py`) |
 | `audio/sfx/` | Placeholder synthesized sounds (generated by `tools/audio/make_sfx.py`). Drop in your own `.wav` with the same name to replace one. |
-| `tests/run_tests.gd` | Automated tests |
+| `data/modes.json` | Match modes (rounds, timers, economy) and bot difficulty |
+| `scripts/match/` | Match manager, rules, economy, buying, Spike (server-ready, no UI code) |
+| `scripts/bots/` | Bot players and team tactics |
+| `data/agents.json` | Agents, abilities, prices, charges, ultimate costs |
+| `scripts/agents/` | Ability engine (effects), kits, status effects, arms, agent visuals |
+| `scripts/net/net.gd` | Multiplayer: hosting, room codes, LAN discovery, all network messages |
+| `scripts/ui/lobby.gd` | Play-with-friends lobby |
+| `scripts/world/maps/foundry_map.gd` | The two-site map: areas, cover, waypoints, plant zones, spawns |
+| `tests/` | Automated tests and screenshot scripts |
 
-## Next: Milestone 2
-5v5 with bots filling empty slots, Spike plant/defuse, rounds, buy phase and economy,
-invite-code rooms on a dedicated server.
+## Next
+- More agents in batches (same system: mostly data + new effect types), more maps.
+- Optional: an internet server (AWS) so friends can play from anywhere, using the same match code.

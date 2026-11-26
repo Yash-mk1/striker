@@ -1,0 +1,307 @@
+extends Control
+## Play-with-friends lobby. One phone hosts; friends on the same Wi-Fi or hotspot
+## join with the 4-letter room code (or by tapping the room, or by IP).
+
+var _view := "choose"          # choose | join | room
+var _content: VBoxContainer
+var _status: Label
+var _name_edit: LineEdit
+var _code_edit: LineEdit
+var _ip_edit: LineEdit
+var _rooms_box: VBoxContainer
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	PlayerInput.release_mouse()
+	var bg := ColorRect.new()
+	bg.color = Color(0.06, 0.07, 0.09)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(scroll)
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(center)
+	_content = VBoxContainer.new()
+	_content.add_theme_constant_override("separation", 12)
+	_content.custom_minimum_size = Vector2(760, 0)
+	center.add_child(_content)
+
+	Net.lobby_changed.connect(_on_lobby_changed)
+	Net.rooms_changed.connect(func(): if _view == "join": _refresh_rooms())
+	Net.join_failed.connect(func(r):
+		_view = "join"
+		_build()
+		_set_status(r, true))
+	Net.session_ended.connect(func(r):
+		_view = "choose"
+		_build()
+		_set_status(r, true))
+	if Net.online:
+		_view = "room"
+	_build()
+	if Net.last_end_reason != "":
+		_set_status(Net.last_end_reason, true)
+		Net.last_end_reason = ""
+
+
+func _on_lobby_changed() -> void:
+	if Net.online and Net.players.has(Net.my_peer()):
+		_view = "room"
+	if _view == "room":
+		_build()
+
+
+func _clear() -> void:
+	for c in _content.get_children():
+		c.queue_free()
+
+
+func _label(text: String, size := 20, color := Color.WHITE) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
+
+
+func _button(text: String, cb: Callable, color := Color(0.2, 0.22, 0.27), h := 64) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, h)
+	b.add_theme_font_size_override("font_size", 22)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = color
+	sb.set_corner_radius_all(10)
+	b.add_theme_stylebox_override("normal", sb)
+	var sbh := sb.duplicate() as StyleBoxFlat
+	sbh.bg_color = color.lightened(0.15)
+	b.add_theme_stylebox_override("hover", sbh)
+	b.add_theme_stylebox_override("pressed", sbh)
+	b.pressed.connect(cb)
+	return b
+
+
+func _edit(placeholder: String, text := "") -> LineEdit:
+	var e := LineEdit.new()
+	e.placeholder_text = placeholder
+	e.text = text
+	e.custom_minimum_size = Vector2(0, 58)
+	e.add_theme_font_size_override("font_size", 22)
+	return e
+
+
+func _set_status(t: String, error := false) -> void:
+	if _status:
+		_status.text = t
+		_status.add_theme_color_override("font_color", Color(1, 0.45, 0.4) if error else Color(1, 1, 1, 0.7))
+
+
+func _build() -> void:
+	_clear()
+	_status = null
+	match _view:
+		"choose": _build_choose()
+		"join": _build_join()
+		"room": _build_room()
+
+
+func _build_choose() -> void:
+	_content.add_child(_label("PLAY WITH FRIENDS", 40, Color(1, 0.45, 0.4)))
+	_content.add_child(_label("Everyone must be on the same Wi-Fi, or connected to the host phone's hotspot.", 18, Color(1, 1, 1, 0.65)))
+	_content.add_child(_label("YOUR NAME", 16, Color(1, 0.6, 0.55)))
+	_name_edit = _edit("Your name", Settings.player_name)
+	_name_edit.max_length = 16
+	_content.add_child(_name_edit)
+	_content.add_child(_button("HOST A ROOM", func():
+		_save_name()
+		var err := Net.host_room()
+		if err != OK:
+			_set_status("Could not open a room (port %d busy?)" % Net.GAME_PORT, true)
+		else:
+			_view = "room"
+			_build(), Color(1, 0.33, 0.3), 72))
+	_content.add_child(_button("JOIN A ROOM", func():
+		_save_name()
+		_view = "join"
+		Net.start_discovery()
+		_build(), Color(0.25, 0.55, 0.7), 72))
+	_content.add_child(_button("BACK", func():
+		Net.leave()
+		Net.stop_discovery()
+		get_tree().change_scene_to_file("res://scenes/main.tscn")))
+	_status = _label("", 18)
+	_content.add_child(_status)
+
+
+func _save_name() -> void:
+	var n := _name_edit.text.strip_edges() if _name_edit else ""
+	if n != "":
+		Settings.player_name = n.substr(0, 16)
+		Settings.save_settings()
+
+
+func _build_join() -> void:
+	_content.add_child(_label("JOIN A ROOM", 36, Color(0.45, 0.85, 1.0)))
+	_content.add_child(_label("Enter the code shown on the host's phone:", 18, Color(1, 1, 1, 0.7)))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_code_edit = _edit("ROOM CODE")
+	_code_edit.max_length = 4
+	_code_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_code_edit.text_changed.connect(func(t):
+		var caret := _code_edit.caret_column
+		_code_edit.text = t.to_upper()
+		_code_edit.caret_column = caret)
+	row.add_child(_code_edit)
+	var jb := _button("JOIN", func():
+		if _code_edit.text.strip_edges().length() == 4:
+			_set_status("Looking for room %s..." % _code_edit.text.to_upper())
+			Net.join_code(_code_edit.text), Color(0.25, 0.55, 0.7))
+	jb.custom_minimum_size.x = 160
+	row.add_child(jb)
+	_content.add_child(row)
+
+	_content.add_child(_label("ROOMS NEARBY", 16, Color(1, 0.6, 0.55)))
+	_rooms_box = VBoxContainer.new()
+	_rooms_box.add_theme_constant_override("separation", 8)
+	_content.add_child(_rooms_box)
+	_refresh_rooms()
+
+	_content.add_child(_label("CAN'T FIND IT? JOIN BY IP (shown on the host's screen)", 16, Color(1, 0.6, 0.55)))
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 10)
+	_ip_edit = _edit("e.g. 192.168.1.23")
+	_ip_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row2.add_child(_ip_edit)
+	var cb := _button("CONNECT", func():
+		if _ip_edit.text.strip_edges() != "":
+			_set_status("Connecting to %s..." % _ip_edit.text)
+			Net.join_ip(_ip_edit.text), Color(0.25, 0.55, 0.7))
+	cb.custom_minimum_size.x = 180
+	row2.add_child(cb)
+	_content.add_child(row2)
+	_content.add_child(_button("BACK", func():
+		Net.leave()
+		Net.stop_discovery()
+		_view = "choose"
+		_build()))
+	_status = _label("", 18)
+	_content.add_child(_status)
+
+
+func _refresh_rooms() -> void:
+	if _rooms_box == null or not is_instance_valid(_rooms_box):
+		return
+	for c in _rooms_box.get_children():
+		c.queue_free()
+	if Net.rooms.is_empty():
+		_rooms_box.add_child(_label("Searching...", 18, Color(1, 1, 1, 0.5)))
+		return
+	for code in Net.rooms:
+		var r: Dictionary = Net.rooms[code]
+		var txt := "%s's room   •   %s   •   %d/10 players%s" % [r.name, code, r.n, "" if r.open else "   (in a match)"]
+		var b := _button(txt, func():
+			_set_status("Joining %s..." % code)
+			Net.join_ip(r.ip))
+		b.disabled = not r.open
+		_rooms_box.add_child(b)
+
+
+func _build_room() -> void:
+	var host := Net.is_host()
+	_content.add_child(_label("ROOM CODE", 18, Color(1, 1, 1, 0.6)))
+	var code := _label(Net.room_code if Net.room_code != "" else "....", 72, Color(1, 0.85, 0.4))
+	_content.add_child(code)
+	if host:
+		var ips := ", ".join(Net.local_addresses())
+		_content.add_child(_label("Friends: JOIN A ROOM, then enter this code.  Host IP: %s" % (ips if ips != "" else "unknown"),
+			17, Color(1, 1, 1, 0.65)))
+	else:
+		_content.add_child(_label("Connected. Waiting for the host to start...", 18, Color(0.5, 1.0, 0.7)))
+
+	var teams := HBoxContainer.new()
+	teams.add_theme_constant_override("separation", 16)
+	_content.add_child(teams)
+	for t in 2:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 6)
+		teams.add_child(col)
+		col.add_child(_label("TEAM %s" % ["A", "B"][t], 22, Color(0.45, 0.85, 1.0) if t == 0 else Color(1, 0.5, 0.45)))
+		var count := 0
+		for p in Net.players:
+			var pl: Dictionary = Net.players[p]
+			if int(pl.team) != t:
+				continue
+			count += 1
+			var me := int(p) == Net.my_peer()
+			var ag := str(pl.get("agent", ""))
+			var agent_txt := "  [%s]" % GameData.agent(ag).get("name", "") if ag != "" else "  [random]"
+			var label := "%s%s%s%s" % [pl.name, agent_txt, "  (host)" if int(p) == 1 else "", "  (you)" if me else ""]
+			if host:
+				var peer := int(p)
+				col.add_child(_button(label + "   (switch)", func(): Net.set_team(peer, 1 - t), Color(0.16, 0.18, 0.22), 52))
+			else:
+				col.add_child(_label(label, 20))
+		for i in range(count, 5):
+			col.add_child(_label("bot", 18, Color(1, 1, 1, 0.3)))
+	_content.add_child(_label("YOUR AGENT (one of each per team)", 16, Color(1, 0.6, 0.55)))
+	var arow := HBoxContainer.new()
+	arow.add_theme_constant_override("separation", 8)
+	var me_pl: Dictionary = Net.players.get(Net.my_peer(), {})
+	for id in GameData.agent_order:
+		var taken := false
+		for p2 in Net.players:
+			if int(p2) != Net.my_peer() and Net.players[p2].team == me_pl.get("team", 0) and Net.players[p2].get("agent", "") == id:
+				taken = true
+		var a := GameData.agent(id)
+		var b := Button.new()
+		b.text = "%s\n%s" % [a.name, a.role]
+		b.toggle_mode = true
+		b.button_pressed = me_pl.get("agent", "") == id
+		b.disabled = taken
+		b.custom_minimum_size = Vector2(0, 62)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 17)
+		var aid: String = id
+		b.pressed.connect(func(): Net.pick_agent(aid))
+		arow.add_child(b)
+	_content.add_child(arow)
+	if host:
+		_content.add_child(_label("Tap a player to move them to the other team. Empty slots are filled with bots.", 15, Color(1, 1, 1, 0.5)))
+		_content.add_child(_setting_row("mode", [["swiftplay", "Swiftplay"], ["standard", "Standard"]]))
+		_content.add_child(_setting_row("difficulty", [["easy", "Easy bots"], ["normal", "Normal bots"], ["hard", "Hard bots"]]))
+		_content.add_child(_setting_row("side", [["attack", "Team A attacks"], ["defend", "Team A defends"], ["random", "Random"]]))
+		_content.add_child(_button("START MATCH", func(): Net.start_match(), Color(1, 0.33, 0.3), 76))
+	else:
+		_content.add_child(_label("Mode: %s   •   Bots: %s" % [str(Net.settings.mode).capitalize(), str(Net.settings.difficulty).capitalize()], 18))
+	_content.add_child(_button("LEAVE ROOM", func():
+		Net.leave()
+		_view = "choose"
+		_build()))
+	_status = _label("", 18)
+	_content.add_child(_status)
+
+
+func _setting_row(key: String, options: Array) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var group := ButtonGroup.new()
+	for o in options:
+		var b := Button.new()
+		b.text = o[1]
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = str(Net.settings.get(key, "")) == o[0]
+		b.custom_minimum_size = Vector2(0, 52)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 18)
+		var v: String = o[0]
+		b.pressed.connect(func(): Net.set_setting(key, v))
+		row.add_child(b)
+	return row

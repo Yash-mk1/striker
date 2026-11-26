@@ -7,7 +7,7 @@ static var _flash_mat: StandardMaterial3D
 static var _hole_mat: StandardMaterial3D
 static var _spark_mat: StandardMaterial3D
 static var _puff_mat: StandardMaterial3D
-static var _holes: Array[Node3D] = []
+static var _holes: Array = []
 const MAX_HOLES := 48
 
 
@@ -113,11 +113,13 @@ static func impact(world: Node, pos: Vector3, normal: Vector3) -> void:
 	world.add_child(hole)
 	var up := Vector3.UP if absf(normal.dot(Vector3.UP)) < 0.98 else Vector3.FORWARD
 	hole.look_at_from_position(pos + normal * 0.004, pos - normal, up)
+	# The list outlives scenes, so drop holes that were freed with an old scene.
+	_holes = _holes.filter(func(h): return is_instance_valid(h))
 	_holes.append(hole)
 	if _holes.size() > MAX_HOLES:
-		var old: Node3D = _holes.pop_front()
-		if is_instance_valid(old):
-			old.queue_free()
+		var oldest: Variant = _holes.pop_front()
+		if is_instance_valid(oldest):
+			(oldest as Node).queue_free()
 	# Sparks
 	var p := CPUParticles3D.new()
 	p.emitting = false

@@ -8,7 +8,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
 	get_tree().root.get_node("Settings").force_touch_ui = true
 	get_tree().root.get_node("Settings").quality = 1
-	var main = load("res://scenes/main.tscn").instantiate()
+	var main = load("res://scenes/range.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
 	await get_tree().process_frame
 	await _frames(20)

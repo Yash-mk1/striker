@@ -1,0 +1,51 @@
+class_name AbilityInput
+extends Node
+## Turns ability button presses into activations for the local player:
+## throws/self/aim abilities fire immediately, map abilities open the tactical map,
+## Owl Drone darts fire with the FIRE button while flying. Clients ask the host.
+
+var player: Player
+var world: AbilityWorld
+var tactical: TacticalMap
+var _dart_lock := false
+
+
+func _process(_dt: float) -> void:
+	var slot := PlayerInput.consume_ability()
+	if player == null or not player.health.alive or player.kit == null:
+		return
+	var drone_active := player.drone != null and is_instance_valid(player.drone)
+	if drone_active:
+		if PlayerInput.fire_held and not _dart_lock:
+			_dart_lock = true
+			slot = "C"
+		elif not PlayerInput.fire_held:
+			_dart_lock = false
+	if slot == "" or (tactical and tactical.visible):
+		return
+	var kit := player.kit
+	if not (slot == "C" and drone_active) and not kit.can_use(slot):
+		var ab := kit.ability(slot)
+		if slot == "X":
+			Events.toast.emit("%s: %d / %d points" % [ab.get("name", "Ultimate"), kit.ult_points, kit.ult_needed()])
+		else:
+			Events.toast.emit("%s: no charges (buy more in the buy phase)" % ab.get("name", ""))
+		Sfx.play("dry_fire", -6.0)
+		return
+	var targeting := str(kit.ability(slot).get("targeting", ""))
+	if targeting in ["map", "map_one"] and not drone_active and tactical:
+		var n := 1 if targeting == "map_one" else int(kit.charges.get(slot, 1))
+		tactical.player = player
+		tactical.open(n, func(points): _activate(slot, {"targets": points}), str(kit.ability(slot).get("name", "")))
+		return
+	_activate(slot, {})
+
+
+func _activate(slot: String, extra: Dictionary) -> void:
+	var aim := {"origin": player.eye_position(), "dir": player.aim_direction()}
+	aim.merge(extra, true)
+	if Net.is_client():
+		Net.request_ability(slot, aim)
+	elif not world.activate(player, slot, aim):
+		Events.toast.emit("Can't use that right now")
+		Sfx.play("dry_fire", -6.0)

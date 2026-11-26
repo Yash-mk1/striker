@@ -19,7 +19,10 @@ enum Mode { STATIONARY, STRAFE }
 @export var engage_range: float = 35.0
 
 var health: HealthComponent
+var status: StatusEffects
+var team := -1
 var target: Player = null
+var _reveal: MeshInstance3D
 var active := true
 
 var _model: Node3D
@@ -75,6 +78,23 @@ func _ready() -> void:
 	health.damaged.connect(_on_damaged)
 	health.died.connect(_on_died)
 	health.reset(GameData.armor_value(armor_kind))
+	status = StatusEffects.new()
+	status.body = self
+	add_child(status)
+	_reveal = MeshInstance3D.new()
+	var rm := PrismMesh.new()
+	rm.size = Vector3(0.22, 0.22, 0.05)
+	_reveal.mesh = rm
+	var rmat := StandardMaterial3D.new()
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rmat.albedo_color = Color(1, 0.2, 0.15)
+	rmat.no_depth_test = true
+	rmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_reveal.material_override = rmat
+	_reveal.rotation_degrees.z = 180
+	_reveal.position.y = 2.25
+	_reveal.visible = false
+	add_child(_reveal)
 
 	_numbers = Node3D.new()
 	add_child(_numbers)
@@ -101,6 +121,7 @@ func set_armor(kind: String) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	_reveal.visible = health.alive and status.has("revealed")
 	_combo_timer -= dt
 	if _combo_timer <= 0.0 and _combo_label.modulate.a > 0.0:
 		_combo_label.modulate.a = move_toward(_combo_label.modulate.a, 0.0, dt * 3.0)
@@ -128,7 +149,7 @@ func _physics_process(dt: float) -> void:
 		var offset := (global_position - _origin).dot(axis)
 		if absf(offset) > strafe_width:
 			_dir = -signf(offset)
-		var vel := axis * _dir * strafe_speed
+		var vel := axis * _dir * strafe_speed * status.speed_mult()
 		velocity.x = vel.x
 		velocity.z = vel.z
 	else:

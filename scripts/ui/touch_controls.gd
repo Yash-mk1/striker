@@ -19,15 +19,16 @@ class TButton:
 	var center := Vector2.ZERO
 	var r := 0.0
 	var aims := false        # dragging this button also rotates the camera
+	var shown := true
 	func _init(i: String, l: String, a: Vector2, rad: float) -> void:
 		id = i; label = l; anchor = a; radius = rad
 
 var buttons: Array[TButton] = []
+var kit_provider: Callable          # returns the local player's AbilityKit (or null)
 var _joy_touch := -1
 var _joy_origin := Vector2.ZERO
 var _joy_pos := Vector2.ZERO
 var _look_touch := -1
-var _look_last := Vector2.ZERO
 var _last_drag: Dictionary = {}   # touch index -> last position
 var _font: Font
 
@@ -38,7 +39,7 @@ func _ready() -> void:
 	_font = ThemeDB.fallback_font
 	var fire := TButton.new("fire", "FIRE", Vector2(0.885, 0.70), 62)
 	fire.aims = true
-	var fire2 := TButton.new("fire2", "FIRE", Vector2(0.075, 0.36), 40)
+	var fire2 := TButton.new("fire2", "FIRE", Vector2(0.075, 0.42), 40)
 	var ads := TButton.new("ads", "AIM", Vector2(0.775, 0.84), 40)
 	ads.toggle = true
 	var jump := TButton.new("jump", "JUMP", Vector2(0.95, 0.47), 36)
@@ -47,7 +48,19 @@ func _ready() -> void:
 	var reload := TButton.new("reload", "R", Vector2(0.69, 0.92), 28)
 	var swap := TButton.new("switch", "SWAP", Vector2(0.95, 0.24), 30)
 	var menu := TButton.new("menu", "II", Vector2(0.965, 0.06), 22)
-	buttons = [fire, fire2, ads, jump, crouch, reload, swap, menu]
+	# Match-only context buttons (hidden until enabled)
+	var use := TButton.new("use", "USE", Vector2(0.5, 0.56), 36)
+	use.shown = false
+	var buy := TButton.new("buy", "BUY", Vector2(0.31, 0.88), 32)
+	buy.shown = false
+	var sb := TButton.new("score", "TAB", Vector2(0.885, 0.06), 22)
+	sb.shown = false
+	buttons = [fire, fire2, ads, jump, crouch, reload, swap, menu, use, buy, sb]
+	# Agent abilities (2x2 grid, right of centre)
+	for spec in [["C", 0.555, 0.655], ["Q", 0.62, 0.655], ["E", 0.555, 0.785], ["X", 0.62, 0.785]]:
+		var ab := TButton.new("ab_" + spec[0], spec[0], Vector2(spec[1], spec[2]), 27)
+		ab.shown = false
+		buttons.append(ab)
 	resized.connect(_layout)
 	Settings.changed.connect(_layout)
 	_layout()
@@ -62,9 +75,18 @@ func _layout() -> void:
 	queue_redraw()
 
 
+func set_shown(id: String, on: bool) -> void:
+	for b in buttons:
+		if b.id == id and b.shown != on:
+			b.shown = on
+			if not on and b.touch != -1:
+				b.touch = -1
+				_release(b)
+
+
 func _button_at(pos: Vector2) -> TButton:
 	for b in buttons:
-		if pos.distance_to(b.center) <= b.r * 1.15:
+		if b.shown and pos.distance_to(b.center) <= b.r * 1.15:
 			return b
 	return null
 
@@ -94,7 +116,6 @@ func _on_touch(e: InputEventScreenTouch) -> void:
 			_joy_pos = e.position
 		elif _look_touch == -1:
 			_look_touch = e.index
-			_look_last = e.position
 	else:
 		for b in buttons:
 			if b.touch == e.index:
@@ -148,10 +169,18 @@ func _press(b: TButton) -> void:
 		"reload": PlayerInput.reload_requested = true
 		"switch": PlayerInput.cycle_requested = true
 		"menu": menu_pressed.emit()
+		"use": PlayerInput.interact_held = true
+		"buy": PlayerInput.buy_requested = true
+		"score": PlayerInput.scoreboard_held = true
+		_:
+			if b.id.begins_with("ab_"):
+				PlayerInput.ability_slot = b.id.substr(3)
 
 
 func _release(b: TButton) -> void:
 	match b.id:
+		"use": PlayerInput.interact_held = false
+		"score": PlayerInput.scoreboard_held = false
 		"fire", "fire2":
 			var other_held := false
 			for o in buttons:
@@ -161,13 +190,6 @@ func _release(b: TButton) -> void:
 				PlayerInput.fire_held = false
 
 
-func sync_toggles() -> void:
-	for b in buttons:
-		if b.id == "crouch":
-			b.active = PlayerInput.crouch_held
-	queue_redraw()
-
-
 func reset_touches() -> void:
 	for b in buttons:
 		b.touch = -1
@@ -175,10 +197,16 @@ func reset_touches() -> void:
 	_look_touch = -1
 	PlayerInput.move = Vector2.ZERO
 	PlayerInput.fire_held = false
+	PlayerInput.interact_held = false
+	PlayerInput.scoreboard_held = false
 	queue_redraw()
 
 
 func _process(_dt: float) -> void:
+	var kit: AbilityKit = kit_provider.call() if kit_provider.is_valid() else null
+	for b in buttons:
+		if b.id.begins_with("ab_"):
+			b.shown = kit != null
 	queue_redraw()
 
 
@@ -200,14 +228,22 @@ func _draw() -> void:
 		draw_circle(hint, 26.0 * unit, Color(1, 1, 1, 0.12 * a / 0.55))
 
 	for b in buttons:
+		if not b.shown:
+			continue
 		var pressed := b.touch != -1 or (b.toggle and _is_toggled(b))
 		var fill := Color(1, 1, 1, (0.32 if pressed else 0.14) * a / 0.55)
 		var ring := Color(1, 1, 1, (0.85 if pressed else 0.45) * a / 0.55)
 		if b.id.begins_with("fire"):
 			fill = Color(1.0, 0.33, 0.3, (0.55 if pressed else 0.28) * a / 0.55)
 			ring = Color(1.0, 0.55, 0.5, 0.9 * a / 0.55)
+		elif b.id == "use":
+			fill = Color(1.0, 0.8, 0.25, (0.6 if pressed else 0.32) * a / 0.55)
+			ring = Color(1.0, 0.85, 0.4, 0.95 * a / 0.55)
 		draw_circle(b.center, b.r, fill)
 		draw_arc(b.center, b.r, 0, TAU, 48, ring, 2.5 * unit, true)
+		if b.id.begins_with("ab_"):
+			_draw_ability(b, a, unit)
+			continue
 		var fs := int(maxf(b.r * (0.42 if b.label.length() <= 4 else 0.3), 10))
 		var tsize := _font.get_string_size(b.label, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
 		draw_string(_font, b.center + Vector2(-tsize.x * 0.5, fs * 0.35), b.label,
@@ -219,3 +255,31 @@ func _is_toggled(b: TButton) -> bool:
 		"ads": return PlayerInput.ads_active
 		"crouch": return b.active
 	return false
+
+
+
+func _draw_ability(b: TButton, a: float, unit: float) -> void:
+	var kit: AbilityKit = kit_provider.call() if kit_provider.is_valid() else null
+	if kit == null:
+		return
+	var slot := b.id.substr(3)
+	var ready := kit.can_use(slot)
+	var col := Color(0.45, 0.85, 1.0) if slot != "X" else Color(1.0, 0.8, 0.3)
+	draw_circle(b.center, b.r, Color(col, (0.4 if b.touch != -1 else 0.22) * a / 0.55) if ready else Color(0.2, 0.2, 0.22, 0.4 * a / 0.55))
+	draw_arc(b.center, b.r, 0, TAU, 40, Color(col, (0.95 if ready else 0.35) * a / 0.55), 2.2 * unit, true)
+	var fs := int(b.r * 0.62)
+	draw_string(_font, b.center + Vector2(-fs * 0.32, fs * 0.25), slot, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.95 if ready else 0.45))
+	if slot == "X":
+		var k := float(kit.ult_points) / float(maxi(kit.ult_needed(), 1)) if not kit.unlimited else 1.0
+		draw_arc(b.center, b.r + 4 * unit, -PI * 0.5, -PI * 0.5 + TAU * k, 40, Color(1, 0.8, 0.3, 0.95), 3 * unit, true)
+		var txt := "%d/%d" % [kit.ult_points, kit.ult_needed()] if not kit.unlimited else "READY"
+		draw_string(_font, b.center + Vector2(-b.r, b.r + 16 * unit), txt, HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, int(12 * unit), Color(1, 0.85, 0.4))
+	else:
+		var n := int(kit.charges.get(slot, 0))
+		var cap := kit.max_charges(slot)
+		for i in cap:
+			var px := b.center + Vector2((i - (cap - 1) * 0.5) * 9 * unit, b.r + 8 * unit)
+			draw_circle(px, 3 * unit, Color(col, 0.95) if i < n else Color(1, 1, 1, 0.25))
+		var rc := float(kit.recharge_left.get(slot, 0.0))
+		if rc > 0.0 and n < cap:
+			draw_string(_font, b.center + Vector2(-b.r, -b.r - 4 * unit), "%ds" % ceili(rc), HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, int(12 * unit), Color(1, 1, 1, 0.8))

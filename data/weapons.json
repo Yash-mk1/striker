@@ -1,17 +1,36 @@
 {
+  "_recoil_note": "Recoil shape for every gun: climb up for climb_shots, drift left for left_shots, swing right for right_shots, then keep sweeping. vertical/horizontal = degrees per shot, creep = upward kick after the climb (fraction of vertical), jitter = random degrees, recovery = seconds to fully reset after you stop firing.",
   "_note": "All gameplay numbers live here. Edit and re-run - no code changes needed. Angles are in degrees (half-angle of the spread cone), distances in metres, times in seconds.",
   "armor": {
     "absorb_ratio": 1.0,
     "types": {
-      "none":  { "value": 0,  "price": 0 },
-      "light": { "value": 25, "price": 400 },
-      "heavy": { "value": 50, "price": 1000 }
+      "none": {
+        "value": 0,
+        "price": 0
+      },
+      "light": {
+        "value": 25,
+        "price": 400
+      },
+      "heavy": {
+        "value": 50,
+        "price": 1000
+      }
     }
   },
   "penetration": {
-    "low":    { "max_thickness": 0.25, "damage_mult": 0.50 },
-    "medium": { "max_thickness": 0.50, "damage_mult": 0.65 },
-    "high":   { "max_thickness": 0.80, "damage_mult": 0.80 }
+    "low": {
+      "max_thickness": 0.25,
+      "damage_mult": 0.5
+    },
+    "medium": {
+      "max_thickness": 0.5,
+      "damage_mult": 0.65
+    },
+    "high": {
+      "max_thickness": 0.8,
+      "damage_mult": 0.8
+    }
   },
   "player": {
     "max_health": 100,
@@ -32,84 +51,492 @@
   },
   "weapons": [
     {
-      "id": "classic", "name": "Classic", "category": "Sidearm", "slot": "sidearm", "price": 0,
-      "fire_mode": "semi", "fire_rate": 6.75, "mag": 12, "reserve": 36, "reload_time": 1.75, "equip_time": 0.75,
+      "id": "classic",
+      "name": "Classic",
+      "category": "Sidearm",
+      "slot": "sidearm",
+      "price": 0,
+      "fire_mode": "semi",
+      "fire_rate": 6.75,
+      "mag": 12,
+      "reserve": 36,
+      "reload_time": 1.75,
+      "equip_time": 0.75,
       "penetration": "low",
-      "damage": [ { "range": 30, "head": 78, "body": 26, "leg": 22 }, { "range": 999, "head": 66, "body": 22, "leg": 18 } ],
-      "spread": { "base": 0.4, "walk": 1.1, "run": 2.4, "air": 4.0, "crouch_mult": 0.85, "ads_mult": 1.0, "per_shot": 0.25, "max_shot_spread": 1.6 },
-      "recoil": { "vertical": 0.55, "horizontal": 0.25, "climb_shots": 4, "recovery": 0.35 },
-      "ads": { "fov_zoom": 1.0, "move_mult": 1.0, "scoped": false },
-      "model": "pistol_light", "sound": "pistol"
+      "damage": [
+        {
+          "range": 30,
+          "head": 78,
+          "body": 26,
+          "leg": 22
+        },
+        {
+          "range": 999,
+          "head": 66,
+          "body": 22,
+          "leg": 18
+        }
+      ],
+      "spread": {
+        "base": 0.4,
+        "walk": 1.1,
+        "run": 2.4,
+        "air": 4.0,
+        "crouch_mult": 0.85,
+        "ads_mult": 1.0,
+        "per_shot": 0.25,
+        "max_shot_spread": 1.6
+      },
+      "recoil": {
+        "vertical": 0.55,
+        "horizontal": 0.2,
+        "climb_shots": 3,
+        "creep": 0.2,
+        "jitter": 0.15,
+        "recovery": 0.35,
+        "left_shots": 2,
+        "right_shots": 4
+      },
+      "ads": {
+        "fov_zoom": 1.0,
+        "move_mult": 1.0,
+        "scoped": false
+      },
+      "model": "pistol_light",
+      "sound": "pistol"
     },
     {
-      "id": "ghost", "name": "Ghost", "category": "Sidearm", "slot": "sidearm", "price": 500,
-      "fire_mode": "semi", "fire_rate": 6.75, "mag": 15, "reserve": 45, "reload_time": 1.5, "equip_time": 0.75,
+      "id": "ghost",
+      "name": "Ghost",
+      "category": "Sidearm",
+      "slot": "sidearm",
+      "price": 500,
+      "fire_mode": "semi",
+      "fire_rate": 6.75,
+      "mag": 15,
+      "reserve": 45,
+      "reload_time": 1.5,
+      "equip_time": 0.75,
       "penetration": "medium",
-      "damage": [ { "range": 30, "head": 105, "body": 30, "leg": 25 }, { "range": 999, "head": 87, "body": 25, "leg": 21 } ],
-      "spread": { "base": 0.3, "walk": 1.0, "run": 2.2, "air": 4.0, "crouch_mult": 0.85, "ads_mult": 1.0, "per_shot": 0.25, "max_shot_spread": 1.5 },
-      "recoil": { "vertical": 0.5, "horizontal": 0.2, "climb_shots": 4, "recovery": 0.35 },
-      "ads": { "fov_zoom": 1.0, "move_mult": 1.0, "scoped": false },
-      "model": "pistol_suppressed", "sound": "pistol_suppressed"
+      "damage": [
+        {
+          "range": 30,
+          "head": 105,
+          "body": 30,
+          "leg": 25
+        },
+        {
+          "range": 999,
+          "head": 87,
+          "body": 25,
+          "leg": 21
+        }
+      ],
+      "spread": {
+        "base": 0.3,
+        "walk": 1.0,
+        "run": 2.2,
+        "air": 4.0,
+        "crouch_mult": 0.85,
+        "ads_mult": 1.0,
+        "per_shot": 0.25,
+        "max_shot_spread": 1.5
+      },
+      "recoil": {
+        "vertical": 0.45,
+        "horizontal": 0.16,
+        "climb_shots": 3,
+        "creep": 0.2,
+        "jitter": 0.12,
+        "recovery": 0.35,
+        "left_shots": 2,
+        "right_shots": 4
+      },
+      "ads": {
+        "fov_zoom": 1.0,
+        "move_mult": 1.0,
+        "scoped": false
+      },
+      "model": "pistol_suppressed",
+      "sound": "pistol_suppressed"
     },
     {
-      "id": "sheriff", "name": "Sheriff", "category": "Sidearm", "slot": "sidearm", "price": 800,
-      "fire_mode": "semi", "fire_rate": 4.0, "mag": 6, "reserve": 24, "reload_time": 2.25, "equip_time": 1.0,
+      "id": "sheriff",
+      "name": "Sheriff",
+      "category": "Sidearm",
+      "slot": "sidearm",
+      "price": 800,
+      "fire_mode": "semi",
+      "fire_rate": 4.0,
+      "mag": 6,
+      "reserve": 24,
+      "reload_time": 2.25,
+      "equip_time": 1.0,
       "penetration": "high",
-      "damage": [ { "range": 30, "head": 159, "body": 55, "leg": 46 }, { "range": 999, "head": 145, "body": 50, "leg": 42 } ],
-      "spread": { "base": 0.25, "walk": 1.5, "run": 3.2, "air": 5.0, "crouch_mult": 0.85, "ads_mult": 1.0, "per_shot": 0.9, "max_shot_spread": 3.0 },
-      "recoil": { "vertical": 2.2, "horizontal": 0.5, "climb_shots": 2, "recovery": 0.55 },
-      "ads": { "fov_zoom": 1.0, "move_mult": 1.0, "scoped": false },
-      "model": "revolver", "sound": "heavy_pistol"
+      "damage": [
+        {
+          "range": 30,
+          "head": 159,
+          "body": 55,
+          "leg": 46
+        },
+        {
+          "range": 999,
+          "head": 145,
+          "body": 50,
+          "leg": 42
+        }
+      ],
+      "spread": {
+        "base": 0.25,
+        "walk": 1.5,
+        "run": 3.2,
+        "air": 5.0,
+        "crouch_mult": 0.85,
+        "ads_mult": 1.0,
+        "per_shot": 0.9,
+        "max_shot_spread": 3.0
+      },
+      "recoil": {
+        "vertical": 2.2,
+        "horizontal": 0.7,
+        "climb_shots": 2,
+        "creep": 0.3,
+        "jitter": 0.3,
+        "recovery": 0.55,
+        "left_shots": 1,
+        "right_shots": 2
+      },
+      "ads": {
+        "fov_zoom": 1.0,
+        "move_mult": 1.0,
+        "scoped": false
+      },
+      "model": "revolver",
+      "sound": "heavy_pistol"
     },
     {
-      "id": "spectre", "name": "Spectre", "category": "SMG", "slot": "primary", "price": 1600,
-      "fire_mode": "auto", "fire_rate": 13.33, "mag": 30, "reserve": 90, "reload_time": 2.25, "equip_time": 0.75,
+      "id": "spectre",
+      "name": "Spectre",
+      "category": "SMG",
+      "slot": "primary",
+      "price": 1600,
+      "fire_mode": "auto",
+      "fire_rate": 13.33,
+      "mag": 30,
+      "reserve": 90,
+      "reload_time": 2.25,
+      "equip_time": 0.75,
       "penetration": "medium",
-      "damage": [ { "range": 20, "head": 78, "body": 26, "leg": 22 }, { "range": 999, "head": 66, "body": 22, "leg": 18 } ],
-      "spread": { "base": 0.4, "walk": 0.9, "run": 1.8, "air": 4.0, "crouch_mult": 0.85, "ads_mult": 0.8, "per_shot": 0.12, "max_shot_spread": 1.4 },
-      "recoil": { "vertical": 0.3, "horizontal": 0.35, "climb_shots": 6, "recovery": 0.4 },
-      "ads": { "fov_zoom": 1.15, "move_mult": 0.76, "scoped": false },
-      "model": "smg", "sound": "smg"
+      "damage": [
+        {
+          "range": 20,
+          "head": 78,
+          "body": 26,
+          "leg": 22
+        },
+        {
+          "range": 999,
+          "head": 66,
+          "body": 22,
+          "leg": 18
+        }
+      ],
+      "spread": {
+        "base": 0.4,
+        "walk": 0.9,
+        "run": 1.8,
+        "air": 4.0,
+        "crouch_mult": 0.85,
+        "ads_mult": 0.8,
+        "per_shot": 0.12,
+        "max_shot_spread": 1.4
+      },
+      "recoil": {
+        "vertical": 0.28,
+        "horizontal": 0.34,
+        "climb_shots": 4,
+        "creep": 0.1,
+        "jitter": 0.12,
+        "recovery": 0.4,
+        "left_shots": 3,
+        "right_shots": 6
+      },
+      "ads": {
+        "fov_zoom": 1.15,
+        "move_mult": 0.76,
+        "scoped": false
+      },
+      "model": "smg",
+      "sound": "smg"
     },
     {
-      "id": "phantom", "name": "Phantom", "category": "Rifle", "slot": "primary", "price": 2900,
-      "fire_mode": "auto", "fire_rate": 11.0, "mag": 30, "reserve": 60, "reload_time": 2.5, "equip_time": 1.0,
+      "id": "phantom",
+      "name": "Phantom",
+      "category": "Rifle",
+      "slot": "primary",
+      "price": 2900,
+      "fire_mode": "auto",
+      "fire_rate": 11.0,
+      "mag": 30,
+      "reserve": 60,
+      "reload_time": 2.5,
+      "equip_time": 1.0,
       "penetration": "medium",
-      "damage": [ { "range": 15, "head": 156, "body": 39, "leg": 33 }, { "range": 30, "head": 140, "body": 35, "leg": 29 }, { "range": 999, "head": 124, "body": 31, "leg": 26 } ],
-      "spread": { "base": 0.2, "walk": 1.4, "run": 3.6, "air": 6.0, "crouch_mult": 0.85, "ads_mult": 0.75, "per_shot": 0.14, "max_shot_spread": 1.8 },
-      "recoil": { "vertical": 0.42, "horizontal": 0.4, "climb_shots": 8, "recovery": 0.45 },
-      "ads": { "fov_zoom": 1.25, "move_mult": 0.76, "scoped": false },
-      "model": "rifle_suppressed", "sound": "rifle_suppressed"
+      "damage": [
+        {
+          "range": 15,
+          "head": 156,
+          "body": 39,
+          "leg": 33
+        },
+        {
+          "range": 30,
+          "head": 140,
+          "body": 35,
+          "leg": 29
+        },
+        {
+          "range": 999,
+          "head": 124,
+          "body": 31,
+          "leg": 26
+        }
+      ],
+      "spread": {
+        "base": 0.2,
+        "walk": 1.4,
+        "run": 3.6,
+        "air": 6.0,
+        "crouch_mult": 0.85,
+        "ads_mult": 0.75,
+        "per_shot": 0.14,
+        "max_shot_spread": 1.8
+      },
+      "recoil": {
+        "vertical": 0.4,
+        "horizontal": 0.3,
+        "climb_shots": 7,
+        "creep": 0.12,
+        "jitter": 0.1,
+        "recovery": 0.45,
+        "left_shots": 5,
+        "right_shots": 10
+      },
+      "ads": {
+        "fov_zoom": 1.25,
+        "move_mult": 0.76,
+        "scoped": false
+      },
+      "model": "rifle_suppressed",
+      "sound": "rifle_suppressed"
     },
     {
-      "id": "vandal", "name": "Vandal", "category": "Rifle", "slot": "primary", "price": 2900,
-      "fire_mode": "auto", "fire_rate": 9.75, "mag": 25, "reserve": 50, "reload_time": 2.5, "equip_time": 1.0,
+      "id": "vandal",
+      "name": "Vandal",
+      "category": "Rifle",
+      "slot": "primary",
+      "price": 2900,
+      "fire_mode": "auto",
+      "fire_rate": 9.75,
+      "mag": 25,
+      "reserve": 50,
+      "reload_time": 2.5,
+      "equip_time": 1.0,
       "penetration": "high",
-      "damage": [ { "range": 999, "head": 160, "body": 40, "leg": 34 } ],
-      "spread": { "base": 0.25, "walk": 1.5, "run": 3.8, "air": 6.0, "crouch_mult": 0.85, "ads_mult": 0.75, "per_shot": 0.16, "max_shot_spread": 2.0 },
-      "recoil": { "vertical": 0.5, "horizontal": 0.45, "climb_shots": 7, "recovery": 0.45 },
-      "ads": { "fov_zoom": 1.25, "move_mult": 0.76, "scoped": false },
-      "model": "rifle_heavy", "sound": "rifle"
+      "damage": [
+        {
+          "range": 999,
+          "head": 160,
+          "body": 40,
+          "leg": 34
+        }
+      ],
+      "spread": {
+        "base": 0.25,
+        "walk": 1.5,
+        "run": 3.8,
+        "air": 6.0,
+        "crouch_mult": 0.85,
+        "ads_mult": 0.75,
+        "per_shot": 0.16,
+        "max_shot_spread": 2.0
+      },
+      "recoil": {
+        "vertical": 0.5,
+        "horizontal": 0.4,
+        "climb_shots": 7,
+        "creep": 0.15,
+        "jitter": 0.12,
+        "recovery": 0.45,
+        "left_shots": 4,
+        "right_shots": 8
+      },
+      "ads": {
+        "fov_zoom": 1.25,
+        "move_mult": 0.76,
+        "scoped": false
+      },
+      "model": "rifle_heavy",
+      "sound": "rifle"
     },
     {
-      "id": "operator", "name": "Operator", "category": "Sniper", "slot": "primary", "price": 4700,
-      "fire_mode": "semi", "fire_rate": 0.75, "mag": 5, "reserve": 10, "reload_time": 3.7, "equip_time": 1.5,
+      "id": "operator",
+      "name": "Operator",
+      "category": "Sniper",
+      "slot": "primary",
+      "price": 4700,
+      "fire_mode": "semi",
+      "fire_rate": 0.75,
+      "mag": 5,
+      "reserve": 10,
+      "reload_time": 3.7,
+      "equip_time": 1.5,
       "penetration": "high",
-      "damage": [ { "range": 999, "head": 255, "body": 150, "leg": 127 } ],
-      "spread": { "base": 5.0, "walk": 3.0, "run": 6.0, "air": 10.0, "crouch_mult": 0.9, "ads_mult": 0.0, "per_shot": 0.0, "max_shot_spread": 0.0, "ads_base": 0.0, "ads_walk": 2.5, "ads_run": 5.0 },
-      "recoil": { "vertical": 3.0, "horizontal": 0.4, "climb_shots": 1, "recovery": 0.9 },
-      "ads": { "fov_zoom": 2.5, "move_mult": 0.5, "scoped": true },
-      "model": "sniper", "sound": "sniper"
+      "damage": [
+        {
+          "range": 999,
+          "head": 255,
+          "body": 150,
+          "leg": 127
+        }
+      ],
+      "spread": {
+        "base": 5.0,
+        "walk": 3.0,
+        "run": 6.0,
+        "air": 10.0,
+        "crouch_mult": 0.9,
+        "ads_mult": 0.0,
+        "per_shot": 0.0,
+        "max_shot_spread": 0.0,
+        "ads_base": 0.0,
+        "ads_walk": 2.5,
+        "ads_run": 5.0
+      },
+      "recoil": {
+        "vertical": 3.0,
+        "horizontal": 0.4,
+        "climb_shots": 1,
+        "creep": 0.0,
+        "jitter": 0.1,
+        "recovery": 0.9,
+        "left_shots": 1,
+        "right_shots": 2
+      },
+      "ads": {
+        "fov_zoom": 2.5,
+        "move_mult": 0.5,
+        "scoped": true
+      },
+      "model": "sniper",
+      "sound": "sniper"
     },
     {
-      "id": "knife", "name": "Tactical Knife", "category": "Melee", "slot": "melee", "price": 0,
-      "fire_mode": "semi", "fire_rate": 2.0, "mag": 0, "reserve": 0, "reload_time": 0.0, "equip_time": 0.4,
-      "penetration": "none", "melee_range": 2.2,
-      "damage": [ { "range": 999, "head": 50, "body": 50, "leg": 50 } ],
-      "spread": { "base": 0.0, "walk": 0.0, "run": 0.0, "air": 0.0, "crouch_mult": 1.0, "ads_mult": 1.0, "per_shot": 0.0, "max_shot_spread": 0.0 },
-      "recoil": { "vertical": 0.0, "horizontal": 0.0, "climb_shots": 0, "recovery": 0.1 },
-      "ads": { "fov_zoom": 1.0, "move_mult": 1.0, "scoped": false },
-      "model": "knife", "sound": "knife"
+      "id": "knife",
+      "name": "Tactical Knife",
+      "category": "Melee",
+      "slot": "melee",
+      "price": 0,
+      "fire_mode": "semi",
+      "fire_rate": 2.0,
+      "mag": 0,
+      "reserve": 0,
+      "reload_time": 0.0,
+      "equip_time": 0.4,
+      "penetration": "none",
+      "melee_range": 2.2,
+      "damage": [
+        {
+          "range": 999,
+          "head": 50,
+          "body": 50,
+          "leg": 50
+        }
+      ],
+      "spread": {
+        "base": 0.0,
+        "walk": 0.0,
+        "run": 0.0,
+        "air": 0.0,
+        "crouch_mult": 1.0,
+        "ads_mult": 1.0,
+        "per_shot": 0.0,
+        "max_shot_spread": 0.0
+      },
+      "recoil": {
+        "vertical": 0.0,
+        "horizontal": 0.0,
+        "climb_shots": 0,
+        "creep": 0.0,
+        "jitter": 0.0,
+        "recovery": 0.1,
+        "left_shots": 1,
+        "right_shots": 2
+      },
+      "ads": {
+        "fov_zoom": 1.0,
+        "move_mult": 1.0,
+        "scoped": false
+      },
+      "model": "knife",
+      "sound": "knife"
+    },
+    {
+      "id": "blade_storm",
+      "name": "Blade Storm",
+      "category": "Ultimate",
+      "slot": "ult",
+      "price": 0,
+      "fire_mode": "semi",
+      "fire_rate": 3.3,
+      "mag": 5,
+      "reserve": 0,
+      "reload_time": 0.0,
+      "equip_time": 0.6,
+      "penetration": "none",
+      "hidden": true,
+      "damage": [
+        {
+          "range": 12,
+          "head": 150,
+          "body": 50,
+          "leg": 50
+        },
+        {
+          "range": 999,
+          "head": 150,
+          "body": 50,
+          "leg": 50
+        }
+      ],
+      "spread": {
+        "base": 0.0,
+        "walk": 0.0,
+        "run": 0.0,
+        "air": 0.0,
+        "crouch_mult": 1.0,
+        "ads_mult": 1.0,
+        "per_shot": 0.0,
+        "max_shot_spread": 0.0
+      },
+      "recoil": {
+        "vertical": 0.0,
+        "horizontal": 0.0,
+        "climb_shots": 0,
+        "left_shots": 1,
+        "right_shots": 2,
+        "creep": 0.0,
+        "jitter": 0.0,
+        "recovery": 0.1
+      },
+      "ads": {
+        "fov_zoom": 1.0,
+        "move_mult": 1.0,
+        "scoped": false
+      },
+      "model": "knife",
+      "sound": "knife"
     }
   ]
 }

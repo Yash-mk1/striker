@@ -19,6 +19,7 @@ Settings="*res://scripts/core/settings.gd"
 PlayerInput="*res://scripts/core/player_input.gd"
 Sfx="*res://scripts/core/sfx.gd"
 Events="*res://scripts/core/events.gd"
+Net="*res://scripts/net/net.gd"
 
 [display]
 
@@ -31,7 +32,7 @@ window/vsync/vsync_mode=1
 
 [input_devices]
 
-pointing/emulate_mouse_from_touch=false
+pointing/emulate_mouse_from_touch=true
 pointing/emulate_touch_from_mouse=false
 
 [input]

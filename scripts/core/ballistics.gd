@@ -40,27 +40,42 @@ static func spread_deg(def: Dictionary, speed: float, on_floor: bool, crouched: 
 	return maxf(total, 0.0)
 
 
-## Recoil offset for the Nth shot of a spray, in degrees: x = yaw, y = pitch (up).
-## Rises for `climb_shots`, then sways left/right while still creeping up slightly.
+## Recoil offset for the Nth shot of a spray, in degrees: x = yaw (+ right), y = pitch (+ up).
+## Every gun follows the same shape with its own numbers (data/weapons.json "recoil"):
+##   1. climb straight up for `climb_shots` shots (`vertical` deg per shot)
+##   2. drift LEFT for `left_shots` shots (`horizontal` deg per shot), still creeping up slowly
+##   3. swing RIGHT for `right_shots` shots, then keep sweeping left/right with that length
+## Fast-firing guns (SMGs) use short legs, so the pattern changes direction quickly.
+## A little random `jitter` keeps sprays from being perfectly identical.
 static func recoil_offset(def: Dictionary, shot_index: int, rng: RandomNumberGenerator) -> Vector2:
+	if shot_index <= 0:
+		return Vector2.ZERO
+	var jitter := float(def.get("recoil", {}).get("jitter", 0.1))
+	return recoil_path_point(def, shot_index) + Vector2(rng.randf_range(-jitter, jitter), rng.randf_range(-jitter, jitter) * 0.5)
+
+
+## Deterministic spray path (no jitter) after `shot_index` shots.
+static func recoil_path_point(def: Dictionary, shot_index: int) -> Vector2:
 	var r: Dictionary = def.get("recoil", {})
 	var vert := float(r.get("vertical", 0.0))
 	var hor := float(r.get("horizontal", 0.0))
 	var climb := int(r.get("climb_shots", 0))
-	if shot_index <= 0:
-		return Vector2.ZERO
+	var left := maxi(int(r.get("left_shots", 3)), 1)
+	var right := maxi(int(r.get("right_shots", left * 2)), 1)
+	var creep := float(r.get("creep", 0.15))
 	var pitch := 0.0
 	var yaw := 0.0
-	for i in range(shot_index):
+	for i in range(maxi(shot_index, 0)):
 		if i < climb:
 			pitch += vert
-		else:
-			pitch += vert * 0.15
-	if shot_index > climb:
-		var k := float(shot_index - climb)
-		yaw = sin(k * 0.9) * hor * 3.0 + rng.randf_range(-hor, hor) * 0.5
-	else:
-		yaw = rng.randf_range(-hor, hor) * 0.3
+			continue
+		pitch += vert * creep
+		var k := i - climb
+		var dir := -1.0                         # first leg: left
+		if k >= left:
+			var leg := (k - left) / right       # 0 = right, 1 = left, 2 = right ...
+			dir = 1.0 if leg % 2 == 0 else -1.0
+		yaw += dir * hor
 	return Vector2(yaw, pitch)
 
 
@@ -82,7 +97,7 @@ static func apply_spread(forward: Vector3, half_angle_deg: float, rng: RandomNum
 ## { hit: bool, position, normal, distance, hitbox (Hitbox or null), damage_mult,
 ##   impacts: Array[{position, normal}] }
 static func trace(space: PhysicsDirectSpaceState3D, origin: Vector3, dir: Vector3, max_dist: float,
-		pen_level: String, pen_table: Dictionary, exclude: Array[RID]) -> Dictionary:
+		pen_level: String, pen_table: Dictionary, exclude: Array[RID], shooter_team: int = -1) -> Dictionary:
 	var result := {
 		"hit": false, "position": origin + dir * max_dist, "normal": Vector3.ZERO,
 		"distance": max_dist, "hitbox": null, "damage_mult": 1.0, "impacts": [],
@@ -91,7 +106,7 @@ static func trace(space: PhysicsDirectSpaceState3D, origin: Vector3, dir: Vector
 	var travelled := 0.0
 	var mult := 1.0
 	var excl: Array[RID] = exclude.duplicate()
-	for _step in range(4):
+	for _step in range(12):
 		var q := PhysicsRayQueryParameters3D.create(from, from + dir * (max_dist - travelled), BULLET_MASK, excl)
 		q.collide_with_areas = true
 		q.collide_with_bodies = true
@@ -102,6 +117,11 @@ static func trace(space: PhysicsDirectSpaceState3D, origin: Vector3, dir: Vector
 		var dist_here := from.distance_to(hit.position)
 		travelled += dist_here
 		var col: Object = hit.collider
+		if col is Hitbox and shooter_team >= 0 and _team_of((col as Hitbox).entity) == shooter_team:
+			# No friendly fire: bullets pass through teammates.
+			excl.append((col as Hitbox).get_rid())
+			travelled -= dist_here
+			continue
 		if col is Hitbox:
 			result.hit = true
 			result.position = hit.position
@@ -111,6 +131,7 @@ static func trace(space: PhysicsDirectSpaceState3D, origin: Vector3, dir: Vector
 			result.damage_mult = mult
 			return result
 		# World geometry.
+		result["collider"] = col
 		result.impacts.append({"position": hit.position, "normal": hit.normal})
 		var penetrable: bool = col is Node and (col as Node).get_meta("penetrable", false)
 		if not penetrable:
@@ -143,3 +164,9 @@ static func trace(space: PhysicsDirectSpaceState3D, origin: Vector3, dir: Vector
 		from = exit_pos + dir * 0.02
 		excl.append((col as CollisionObject3D).get_rid())
 	return result
+
+
+static func _team_of(entity: Object) -> int:
+	if entity != null and "team" in entity:
+		return int(entity.get("team"))
+	return -1
