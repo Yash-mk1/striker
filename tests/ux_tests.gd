@@ -20,6 +20,7 @@ func _ready() -> void:
 	await _layout_tests()
 	await _settings_screen_tests()
 	await _stage_tests()
+	_map_art_tests()
 	await _match_tests()
 	Settings.button_layout = {}
 	Settings.crosshair_height = 3.0
@@ -263,6 +264,46 @@ func _stage_tests() -> void:
 	await _wait(2)
 	check(st._slots.get_child_count() == 1, "picking another agent rebuilds the line-up")
 	st.queue_free()
+
+
+func _map_art_tests() -> void:
+	section("Map look (Foundry art pass)")
+	Settings.quality = 1
+	var fm := FoundryMap.new()
+	add_child(fm)
+	fm.build()
+	var st: Dictionary = fm.dressing_stats
+	check(int(st.get("meshes", 0)) >= 30 and int(st.get("meshes", 0)) <= 70, "walls/floors merged into %d meshes (few draw calls)" % int(st.get("meshes", 0)))
+	var grey := 0
+	for n in fm.proto_visuals:
+		if is_instance_valid(n) and n is Node:
+			for c in (n as Node).get_children():
+				if c is MeshInstance3D and not c.is_queued_for_deletion():
+					grey += 1
+	check(grey == 0, "the grey prototype meshes are gone")
+	var bodies := fm.find_children("*", "StaticBody3D", true, false).size()
+	check(bodies >= 30, "collision is still there (%d static bodies)" % bodies)
+	check(fm.find_child("TigerStatue", true, false) != null, "the tiger statue stands in the library")
+	var statue_cols := FoundryMap.COVER.filter(func(c): return FoundryMap.is_statue_cover(c)).size()
+	check(statue_cols == 2, "the statue blocks bullets (plinth + body collision)")
+	var space := fm.get_world_3d().direct_space_state
+	await get_tree().physics_frame
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(0, 2.5, 6), Vector3(0, 2.5, -6)))
+	check(not hit.is_empty() and absf(hit.position.z) < 1.5, "a shot through the tiger's body hits it")
+	check(FoundryDressing.area_of(-30, -20) == "site_a" and FoundryDressing.WALL["site_a"] == "red_brick_03", "A site is the brick furnace hall")
+	check(FoundryDressing.WALL["site_b"] == "corrugated_iron" and FoundryDressing.FLOOR["courtyard"] == "wood_floor", "B is the dock, mid is the library")
+	var hi := FoundryDressing.material("red_brick_03")
+	check(hi is ORMMaterial3D and (hi as BaseMaterial3D).normal_enabled, "Medium/High: normal + roughness maps")
+	Settings.quality = 0
+	var lo := FoundryDressing.material("red_brick_03")
+	check(not (lo is ORMMaterial3D), "Low: plain colour textures only (cheaper)")
+	Settings.quality = 1
+	var sky_ok := false
+	for c in fm.get_children():
+		if c is WorldEnvironment and (c as WorldEnvironment).environment.sky.sky_material is PanoramaSkyMaterial:
+			sky_ok = true
+	check(sky_ok, "the sunset sky is used")
+	fm.queue_free()
 
 
 func _match_tests() -> void:

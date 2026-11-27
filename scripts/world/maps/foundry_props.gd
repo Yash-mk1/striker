@@ -1,0 +1,297 @@
+class_name FoundryProps
+extends RefCounted
+## Landmarks and set dressing for Foundry. Everything here is visual only (no collision),
+## except the tiger statue, whose collision lives in FoundryMap.COVER like any other cover.
+## Boxes are merged per texture; glowing parts are merged per colour, so the whole set adds
+## only a handful of draw calls.
+##   A site  - furnace hall: furnace with glowing mouth, chimneys, molten channel, gantry + crucible
+##   B site  - loading dock: rolling shutter, roof trusses, containers stacked beyond the wall
+##   Mid     - library: tiger statue on a marble plinth, floor medallion, chandelier, desk lamps
+##   Halls / spawns - wall lamps, floodlights, control-room screens
+
+const SKY := "res://assets/sky/sunset_sky.jpg"
+const TIGER := "res://assets/props/tiger_statue.res"
+const GLOW := {
+	"orange": [Color(1.0, 0.45, 0.12), 5.0], "warm": [Color(1.0, 0.78, 0.5), 3.0],
+	"blue": [Color(0.25, 0.6, 1.0), 1.1], "red": [Color(1.0, 0.2, 0.15), 3.0], "hazard": [Color(1.0, 0.75, 0.1), 0.6],
+}
+
+
+static func _box(batches: Dictionary, tex: String, center: Vector3, size: Vector3) -> void:
+	FoundryDressing.uv_box(FoundryDressing._batch(batches, tex), center, size, FoundryDressing.TILE.get(tex, 2.0))
+
+
+static func _glow(batches: Dictionary, col: String, center: Vector3, size: Vector3) -> void:
+	FoundryDressing.uv_box(FoundryDressing._batch(batches, "glow_" + col), center, size, 1.0)
+
+
+static func _cyl(root: Node3D, tex: String, pos: Vector3, r: float, h: float, sides := 12) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = h
+	cm.radial_segments = sides
+	cm.rings = 1
+	mi.mesh = cm
+	mi.position = pos
+	mi.material_override = FoundryDressing.material(tex)
+	root.add_child(mi)
+	return mi
+
+
+static func _light(root: Node3D, pos: Vector3, col: Color, energy: float, rng: float) -> void:
+	if Settings.quality < 1:
+		return
+	var l := OmniLight3D.new()
+	l.position = pos
+	l.light_color = col
+	l.light_energy = energy
+	l.omni_range = rng
+	l.omni_attenuation = 1.4
+	l.shadow_enabled = false
+	root.add_child(l)
+
+
+static func build(map: FoundryMap, root: Node3D) -> void:
+	var b := {}
+	var props := Node3D.new()
+	props.name = "Props"
+	root.add_child(props)
+	_furnace_hall(b, props)
+	_loading_dock(b, props)
+	_library(b, props)
+	_halls_and_spawns(b, props)
+	_surroundings(b, props)
+	for key in b:
+		var batch: FoundryDressing.Batch = b[key]
+		if batch.count == 0:
+			continue
+		batch.st.generate_tangents()
+		var mi := MeshInstance3D.new()
+		mi.name = "props__" + str(key)
+		mi.mesh = batch.st.commit()
+		var k := str(key)
+		if k.begins_with("glow_"):
+			var g: Array = GLOW[k.substr(5)]
+			mi.material_override = WorldStyle.emissive(g[0], g[1])
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			mi.material_override = FoundryDressing.material(k)
+		props.add_child(mi)
+
+
+# ------------------------------------------------------------------ A: furnace hall
+static func _furnace_hall(b: Dictionary, root: Node3D) -> void:
+	# Furnace set into the north wall of A (wall face z = -28), x -40..-32.
+	_box(b, "rusty_metal_02", Vector3(-36, 2.6, -28.1), Vector3(8.0, 5.2, 0.4))
+	_box(b, "red_brick_03", Vector3(-36, 5.6, -29.0), Vector3(9.0, 1.2, 2.4))         # hood above the wall line
+	_glow(b, "orange", Vector3(-36, 1.4, -27.88), Vector3(3.2, 1.8, 0.05))            # furnace mouth
+	for i in 7:                                                                       # grill bars over the mouth
+		_box(b, "rusty_metal_02", Vector3(-37.4 + i * 0.47, 1.4, -27.84), Vector3(0.08, 1.9, 0.06))
+	# Chimneys behind the wall: the landmark you see from across the map.
+	for x in [-38.5, -33.5]:
+		_cyl(root, "red_brick_03", Vector3(x, 10.0, -31.5), 1.1, 14.0)
+		_glow(b, "orange", Vector3(x, 17.05, -31.5), Vector3(1.4, 0.1, 1.4))
+	# Molten channel along the back of the site (between wall and plant zone), with steel lips.
+	_glow(b, "orange", Vector3(-35.5, 0.015, -27.45), Vector3(9.0, 0.03, 0.5))
+	_box(b, "metal_plate", Vector3(-35.5, 0.03, -27.12), Vector3(9.0, 0.06, 0.16))
+	_box(b, "metal_plate", Vector3(-35.5, 0.03, -27.85), Vector3(9.0, 0.06, 0.16))
+	# Gantry beam across the hall with a hanging crucible (high above head height).
+	_box(b, "rusty_metal_02", Vector3(-32, 7.2, -19), Vector3(21.0, 0.6, 0.5))
+	for x in [-42.3, -21.7]:
+		_box(b, "rusty_metal_02", Vector3(x, 6.0, -19), Vector3(0.5, 2.4, 0.5))
+	for dx in [-0.35, 0.35]:
+		_box(b, "metal_grate_rusty", Vector3(-30 + dx, 6.4, -19), Vector3(0.05, 1.6, 0.05))
+	_cyl(root, "rusty_metal_02", Vector3(-30, 5.15, -19), 0.75, 1.1, 14)
+	_glow(b, "orange", Vector3(-30, 5.72, -19), Vector3(1.0, 0.04, 1.0))
+	# Pipes running along the west wall.
+	for y in [3.6, 4.3]:
+		_box(b, "rusty_metal_sheet", Vector3(-41.9, y, -17), Vector3(0.22, 0.22, 21.5))
+	_light(root, Vector3(-36, 2.0, -26.5), Color(1.0, 0.5, 0.2), 3.0, 11.0)
+	_light(root, Vector3(-30, 4.5, -19), Color(1.0, 0.55, 0.25), 1.5, 8.0)
+	if Settings.quality >= 1:
+		root.add_child(_sparks(Vector3(-36, 1.2, -27.6)))
+
+
+static func _sparks(pos: Vector3) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.position = pos
+	p.amount = 24 if Settings.quality >= 2 else 12
+	p.lifetime = 1.4
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0, 1, 1)
+	pm.spread = 35.0
+	pm.initial_velocity_min = 1.5
+	pm.initial_velocity_max = 3.5
+	pm.gravity = Vector3(0, -4.0, 0)
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(1.4, 0.6, 0.05)
+	pm.scale_min = 0.6
+	pm.scale_max = 1.2
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.05, 0.05)
+	var m := WorldStyle.emissive(Color(1.0, 0.6, 0.2), 6.0)
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	q.material = m
+	p.draw_pass_1 = q
+	p.visibility_aabb = AABB(Vector3(-3, -2, -1), Vector3(6, 5, 5))
+	return p
+
+
+# ------------------------------------------------------------------ B: loading dock
+static func _loading_dock(b: Dictionary, root: Node3D) -> void:
+	# Big rolling shutter in the north wall (z = -28), x 32..40, with a steel frame.
+	_box(b, "painted_metal_shutter", Vector3(36, 2.3, -28.05), Vector3(7.0, 4.6, 0.1))
+	_box(b, "green_metal_rust", Vector3(36, 4.75, -28.1), Vector3(7.8, 0.5, 0.3))
+	for x in [32.35, 39.65]:
+		_box(b, "green_metal_rust", Vector3(x, 2.4, -28.1), Vector3(0.4, 4.8, 0.3))
+	_glow(b, "hazard", Vector3(36, 0.03, -27.3), Vector3(7.0, 0.02, 0.35))
+	# Roof trusses over the dock, with hanging lamps.
+	for z in [-24.0, -18.0, -12.0]:
+		_box(b, "green_metal_rust", Vector3(32, 7.0, z), Vector3(21.0, 0.45, 0.35))
+		_box(b, "metal_grate_rusty", Vector3(32, 6.55, z), Vector3(20.0, 0.12, 0.12))
+		for x in [27.0, 37.0]:
+			_box(b, "metal_grate_rusty", Vector3(x, 6.3, z), Vector3(0.04, 1.0, 0.04))
+			_glow(b, "warm", Vector3(x, 5.75, z), Vector3(0.6, 0.12, 0.6))
+	for x in [21.7, 42.3]:
+		for z in [-24.0, -12.0]:
+			_box(b, "green_metal_rust", Vector3(x, 6.0, z), Vector3(0.4, 2.2, 0.4))
+	# Containers stacked beyond the east wall (on the wall tops), seen over the wall.
+	var cols := ["green_metal_rust", "corrugated_iron", "green_metal_rust"]
+	for i in 3:
+		_box(b, cols[i], Vector3(46.5, 5.0 + 1.3 + i * 2.6, -20.0 + (i % 2) * 1.5), Vector3(2.5, 2.6, 6.0))
+	_box(b, "corrugated_iron", Vector3(46.5, 6.3, -12.0), Vector3(2.5, 2.6, 6.0))
+	_light(root, Vector3(32, 5.2, -18), Color(0.75, 0.85, 1.0), 1.8, 14.0)
+
+
+# ------------------------------------------------------------------ Mid: library
+static func _library(b: Dictionary, root: Node3D) -> void:
+	# Marble plinth (collision is in FoundryMap.COVER) and the bronze tiger.
+	_box(b, "marble_01", Vector3(0, 0.1, 0), Vector3(3.2, 0.2, 3.2))
+	_box(b, "marble_01", Vector3(0, 0.75, 0), Vector3(2.9, 1.1, 2.9))
+	_box(b, "marble_01", Vector3(0, 1.34, 0), Vector3(3.1, 0.12, 3.1))
+	_glow(b, "warm", Vector3(0, 0.55, 1.46), Vector3(1.4, 0.06, 0.02))               # brass name plate
+	var tiger := MeshInstance3D.new()
+	tiger.name = "TigerStatue"
+	tiger.mesh = load(TIGER)
+	tiger.position = Vector3(0, 1.4, 0)
+	tiger.rotation.y = 0.0                     # faces mid bottom (attackers come from there)
+	root.add_child(tiger)
+	# Floor medallion around the plinth.
+	var med := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 4.2
+	cm.bottom_radius = 4.2
+	cm.height = 0.02
+	cm.radial_segments = 32
+	cm.rings = 1
+	med.mesh = cm
+	med.position = Vector3(0, 0.012, 0)
+	med.material_override = FoundryDressing.material("marble_01")
+	med.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(med)
+	# Chandelier ring high above the statue.
+	for i in 12:
+		var a := TAU * i / 12.0
+		_glow(b, "warm", Vector3(cos(a) * 2.2, 6.6, sin(a) * 2.2), Vector3(0.18, 0.28, 0.18))
+	_box(b, "dark_wood", Vector3(0, 6.85, 0), Vector3(4.8, 0.1, 0.12))
+	_box(b, "dark_wood", Vector3(0, 6.85, 0), Vector3(0.12, 0.1, 4.8))
+	_box(b, "metal_grate_rusty", Vector3(0, 7.6, 0), Vector3(0.05, 1.5, 0.05))
+	# Roof beams over the library.
+	for x in [-6.0, 0.0, 6.0]:
+		_box(b, "dark_wood", Vector3(x, 7.4 if x != 0.0 else 8.4, 0), Vector3(0.4, 0.5, 20.4))
+	# Reading desks: green-shaded lamps on top of the two wooden cover blocks.
+	for p in [Vector3(-7, 1.5, 1), Vector3(7, 1.5, -1)]:
+		_box(b, "rusty_metal_02", p + Vector3(0, 0.15, 0), Vector3(0.06, 0.3, 0.06))
+		_glow(b, "warm", p + Vector3(0, 0.33, 0), Vector3(0.36, 0.08, 0.2))
+	_light(root, Vector3(0, 6.2, 0), Color(1.0, 0.78, 0.5), 2.6, 16.0)
+
+
+# ------------------------------------------------------------------ halls and spawns
+static func _halls_and_spawns(b: Dictionary, root: Node3D) -> void:
+	# Wall lamps in the mid halls (on both walls, every 6 m).
+	for z in [14.0, 20.0, 26.0, 32.0, -14.0, -20.0, -26.0]:
+		for x in [-3.93, 3.93]:
+			_glow(b, "warm", Vector3(x, 2.6, z), Vector3(0.12, 0.35, 0.5))
+	# Attacker spawn: floodlights on the wall tops.
+	for x in [-8.0, 8.0]:
+		_box(b, "rusty_metal_sheet", Vector3(x, 6.0, 48.6), Vector3(0.2, 2.0, 0.2))
+		_glow(b, "warm", Vector3(x, 7.05, 48.3), Vector3(1.0, 0.4, 0.2))
+	# Defender spawn: control room screens + lockers on the back wall (z = -48).
+	for i in 4:
+		_glow(b, "blue", Vector3(-5.4 + i * 3.6, 2.4, -47.92), Vector3(2.6, 1.3, 0.04))
+		_box(b, "rusty_metal_sheet", Vector3(-5.4 + i * 3.6, 2.4, -47.97), Vector3(2.8, 1.5, 0.06))
+	for i in 6:
+		_box(b, "green_metal_rust", Vector3(-9.85, 1.0, -46.0 + i * 0.8), Vector3(0.3, 2.0, 0.75))
+	_light(root, Vector3(0, 3.0, -45), Color(0.5, 0.8, 1.0), 1.4, 12.0)
+	_light(root, Vector3(0, 4.0, 45), Color(1.0, 0.75, 0.5), 1.2, 12.0)
+
+
+# ------------------------------------------------------------------ beyond the walls
+## Ground around the map and low-detail factory silhouettes, so the intro flyover and the
+## view over the walls show an industrial district instead of the sky photo's ground.
+static func _surroundings(b: Dictionary, root: Node3D) -> void:
+	var g := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(420, 420)
+	g.mesh = pm
+	g.position = Vector3(0, -0.02, 0)
+	var gm := FoundryDressing.material("asphalt_02").duplicate() as BaseMaterial3D
+	gm.uv1_scale = Vector3(60, 60, 1)
+	gm.albedo_color = Color(0.5, 0.48, 0.46)
+	g.material_override = gm
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(g)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var texs := ["corrugated_iron", "red_brick_03", "concrete_wall_003", "green_metal_rust"]
+	for i in 22:
+		var a := TAU * i / 22.0 + rng.randf_range(-0.08, 0.08)
+		var dist := rng.randf_range(72.0, 110.0)
+		var size := Vector3(rng.randf_range(14, 30), rng.randf_range(8, 22), rng.randf_range(12, 26))
+		var pos := Vector3(cos(a) * dist, size.y * 0.5, sin(a) * dist)
+		_box(b, texs[i % texs.size()], pos, size)
+		if i % 4 == 0:
+			_cyl(root, "red_brick_03", pos + Vector3(size.x * 0.3, size.y * 0.5 + 9.0, 0), 1.6, 18.0, 10)
+
+
+# ------------------------------------------------------------------ sky, sun, fog
+static func lighting(map: FoundryMap) -> void:
+	var we: WorldEnvironment = null
+	for c in map.get_children():
+		if c is WorldEnvironment:
+			we = c
+	if we == null:
+		return
+	var env := we.environment
+	var sky_mat := PanoramaSkyMaterial.new()
+	sky_mat.panorama = load(SKY)
+	sky_mat.energy_multiplier = 1.0
+	env.sky.sky_material = sky_mat
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.4
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.95
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.78, 0.64, 0.56)
+	env.fog_density = 0.0028
+	env.fog_sky_affect = 0.0
+	env.glow_enabled = Settings.quality >= 1
+	env.glow_intensity = 0.55
+	env.glow_hdr_threshold = 1.0
+	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.05
+	# Sun from the sky's sun direction (azimuth), raised to 18 degrees so shadows stay readable.
+	var az := deg_to_rad(58.7)
+	var el := deg_to_rad(18.0)
+	var to_sun := Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
+	var sun := map.sun
+	sun.basis = Basis.looking_at(-to_sun, Vector3.UP)
+	sun.light_color = Color(1.0, 0.76, 0.55)
+	sun.light_energy = 1.35
+	sun.shadow_enabled = Settings.quality >= 1
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if Settings.quality >= 2 \
+		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 60.0 if Settings.quality >= 2 else 40.0

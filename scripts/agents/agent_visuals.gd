@@ -29,12 +29,27 @@ static func body(agent_def: Dictionary, team_color: Color) -> Node3D:
 	recolor(inst, agent_def, team_color)
 	if path == SOLDIER:
 		_add_gear(inst, agent_def, team_color)
+	_trim_shadows(inst)
 	var ap := inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if ap:
 		for n in LOOPING:
 			if ap.has_animation(n):
 				ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 	return inst
+
+
+## Performance: only the big body parts cast shadows. Small gear (pouches, armbands,
+## headgear, glasses) skips the shadow pass, which roughly halves each agent's shadow cost
+## with no visible difference at play distance.
+static func _trim_shadows(inst: Node3D) -> void:
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := (mi as MeshInstance3D).mesh
+		var big := false
+		if m:
+			var aabb := m.get_aabb()
+			big = aabb.size.length() > 0.9
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if big \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Flash feedback: a yellow face mask shown on a body while it is blinded (for as long

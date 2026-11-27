@@ -283,7 +283,10 @@ func _draw() -> void:
 		_text(Vector2(0, sz.y * 0.22), _toast, int(22 * u), Color(1, 1, 1, minf(_toast_t, 1.0)), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 
 	if Settings.show_fps:
-		_text(Vector2(12 * u, 22 * u), "%d FPS" % Engine.get_frames_per_second(), int(14 * u), Color(0.6, 1, 0.6, 0.8))
+		# FPS plus what the GPU is drawing, so the map's cost can be checked on each phone.
+		_text(Vector2(12 * u, 22 * u), "%d FPS  •  %d draws  •  %dk tris" % [Engine.get_frames_per_second(),
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)], int(14 * u), Color(0.6, 1, 0.6, 0.8))
 	if not player.match_mode:
 		_text(Vector2(12 * u, 44 * u), "TRAINING  •  CREDITS: MAX", int(14 * u), Color(0.45, 1.0, 0.65, 0.85))
 

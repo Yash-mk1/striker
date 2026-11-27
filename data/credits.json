@@ -70,6 +70,20 @@
       "author": "(not included in the download)",
       "license": "check the source page",
       "source": ""
+    },
+    {
+      "used_for": "Map textures (16 sets: brick, metals, concrete, wood, plaster, marble, asphalt, grate)",
+      "title": "Poly Haven texture library",
+      "author": "Poly Haven",
+      "license": "CC0",
+      "source": "https://polyhaven.com"
+    },
+    {
+      "used_for": "Sunset sky",
+      "title": "The Sky Is On Fire (HDRI)",
+      "author": "Poly Haven",
+      "license": "CC0",
+      "source": "https://polyhaven.com/a/the_sky_is_on_fire"
     }
   ]
 }

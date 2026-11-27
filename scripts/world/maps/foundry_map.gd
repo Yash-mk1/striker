@@ -55,7 +55,8 @@ const COVER := [
 	[-38, -24, 1.5, 2.6, 1.5], [-27, -10, 1.2, 1.2, 1.2],
 	[29, -18, 2.4, 1.3, 2.4], [38, -10, 2.0, 2.0, 2.0], [26, -24, 3.0, 1.2, 1.5],
 	[38, -24, 1.5, 2.6, 1.5], [27, -10, 1.2, 1.2, 1.2],
-	[0, 0, 3.0, 5.0, 3.0], [-7, 1, 1.5, 1.5, 1.5], [7, -1, 1.5, 1.5, 1.5],
+	# Library centre: tiger statue = marble plinth + the tiger's body (same 3x3 m footprint as before).
+	[0, 0, 3.0, 1.4, 3.0], [0, 0.1, 1.6, 3.95, 2.2], [-7, 1, 1.5, 1.5, 1.5], [7, -1, 1.5, 1.5, 1.5],
 	[-33, 22, 1.6, 1.6, 1.6], [-29, 6, 2.0, 1.2, 1.2],
 	[33, 22, 1.6, 1.6, 1.6], [29, 6, 2.0, 1.2, 1.2],
 	[2.3, -22, 3.0, 1.2, 0.6], [-2.4, 22, 3.0, 1.2, 0.6],
@@ -129,6 +130,13 @@ var barrier_bodies: Array[StaticBody3D] = []
 var wall_rects: Array[Rect2] = []  # for the minimap
 
 var _mats: Dictionary = {}
+var proto_visuals: Array = []       # grey prototype meshes, replaced by FoundryDressing
+var dressing_stats: Dictionary = {}
+static var plain := false           # true = keep the grey prototype look (debug)
+
+
+static func is_statue_cover(c: Array) -> bool:
+	return absf(float(c[0])) < 0.01 and absf(float(c[1])) < 0.5
 
 
 func build() -> void:
@@ -146,7 +154,7 @@ func build() -> void:
 	_mats["barrier_atk"] = WorldStyle.emissive(Color(1.0, 0.35, 0.3), 1.0, 0.22)
 	_mats["barrier_def"] = WorldStyle.emissive(Color(0.3, 0.85, 1.0), 1.0, 0.22)
 
-	WorldStyle.static_box(self, Vector3(0, -0.5, 0), Vector3(BOUNDS.size.x, 1, BOUNDS.size.y), _mats["floor"])
+	proto_visuals.append(WorldStyle.static_box(self, Vector3(0, -0.5, 0), Vector3(BOUNDS.size.x, 1, BOUNDS.size.y), _mats["floor"]))
 	_build_walls()
 	_tint("site_a", "site_a")
 	_tint("site_b", "site_b")
@@ -162,12 +170,15 @@ func build() -> void:
 		mi.position = Vector3((r[0] + r[1]) * 0.5, 0.03, (r[2] + r[3]) * 0.5)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
+		proto_visuals.append(mi)
 	for c in COVER:
 		var mat: Material = _mats["crate"] if c[3] < 2.5 else _mats["wall_dark"]
-		WorldStyle.static_box(self, Vector3(c[0], c[3] * 0.5, c[1]), Vector3(c[2], c[3], c[4]), mat)
+		proto_visuals.append(WorldStyle.static_box(self, Vector3(c[0], c[3] * 0.5, c[1]), Vector3(c[2], c[3], c[4]), mat))
 	_labels()
 	_build_graph()
 	set_barriers(true)
+	if not plain:
+		dressing_stats = FoundryDressing.apply(self)
 
 
 func _tint(area: String, mat_key: String) -> void:
@@ -180,6 +191,7 @@ func _tint(area: String, mat_key: String) -> void:
 	mi.position = Vector3((r[0] + r[1]) * 0.5, 0.01, (r[2] + r[3]) * 0.5)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	proto_visuals.append(mi)
 
 
 static func is_walkable_point(x: float, z: float) -> bool:
@@ -252,8 +264,8 @@ func _build_walls() -> void:
 			var sz := (j2 - j + 1) * CELL
 			wall_rects.append(Rect2(x0, z0, sx, sz))
 			var mat: Material = _mats["wall"] if (i + j) % 3 != 0 else _mats["wall_dark"]
-			WorldStyle.static_box(self, Vector3(x0 + sx * 0.5, WALL_HEIGHT * 0.5, z0 + sz * 0.5),
-				Vector3(sx, WALL_HEIGHT, sz), mat)
+			proto_visuals.append(WorldStyle.static_box(self, Vector3(x0 + sx * 0.5, WALL_HEIGHT * 0.5, z0 + sz * 0.5),
+				Vector3(sx, WALL_HEIGHT, sz), mat))
 			i = i2 + 1
 
 
@@ -278,6 +290,7 @@ func _labels() -> void:
 		l2.modulate = Color(1, 1, 1, 0.35)
 		l2.rotation_degrees.x = -90
 		l2.position = Vector3((r[0] + r[1]) * 0.5, 0.04, (r[2] + r[3]) * 0.5 + 2.0)
+		l2.visibility_range_end = 22.0      # floor text is unreadable further away: don't draw it
 		add_child(l2)
 
 

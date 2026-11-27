@@ -117,6 +117,20 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
   **Edit button layout**: drag any button to move it, tap it and use the slider to resize just that
   button, RESET puts everything back. The layout is saved on the phone.
 
+## Map look (Foundry)
+Gameplay geometry is unchanged; the look is layered on top (`scripts/world/maps/foundry_dressing.gd`,
+`foundry_props.gd`):
+- **A Site, furnace hall**: brick walls, glowing furnace with sparks, chimneys, molten channel, gantry + crucible.
+- **B Site, loading dock**: corrugated iron, rolling shutter, roof trusses with lamps, containers over the wall.
+- **Mid, library**: bookshelves, wood floor, chandelier, and a bronze **tiger statue** on a marble plinth
+  (the old centre pillar's spot; the plinth and the tiger's body block bullets).
+- Sunset sky, warm sun, haze, and an industrial skyline around the map.
+- Textures and sky are CC0 from Poly Haven (1K colour, 512 normal/roughness maps, compressed for Android,
+  about 20 MB). The tiger is original: `tools/props/tiger_sdf.py` sculpts it, `tiger_build.gd` makes the mesh.
+- Performance: walls and floors are merged into ~50 meshes; props into a few more. With the FPS counter
+  on (Settings → Graphics), the readout shows draw calls and triangles. Low drops shadows, glow, lights,
+  sparks and normal maps; High adds longer shadows and more sparks.
+
 ## Lobby
 The main menu is a 3D lobby: your agent stands on the centre pad and the rest of the squad behind.
 Pick an agent from the strip at the bottom. In a friends room, your team stands on the stage with
