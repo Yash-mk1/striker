@@ -297,13 +297,15 @@ func _build_room() -> void:
 	arow.add_theme_constant_override("v_separation", 8)
 	var me_pl: Dictionary = Net.players.get(Net.my_peer(), {})
 	for id in GameData.agent_order:
-		var taken := false
-		for p2 in Net.players:
-			if int(p2) != Net.my_peer() and Net.players[p2].team == me_pl.get("team", 0) and Net.players[p2].get("agent", "") == id:
-				taken = true
+		var owner := Net.agent_taken_by(id, int(me_pl.get("team", 0)), Net.my_peer())
+		var taken := owner != 0
 		var a := GameData.agent(id)
 		var b := Button.new()
 		b.text = "%s\n%s" % [a.name, a.role]
+		if taken:
+			# Crossed out with who took it, so teammates can't double-pick.
+			b.text = "%s\nTAKEN: %s" % [a.name, str(Net.players[owner].name).substr(0, 10)]
+			b.add_child(TakenCross.new())
 		b.toggle_mode = true
 		b.button_pressed = me_pl.get("agent", "") == id
 		b.disabled = taken

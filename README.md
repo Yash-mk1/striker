@@ -64,7 +64,16 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
   and reveals them. It has 20 HP, so shoot it to destroy it. Press C again within 5 m to pick it back up (charge
   returned); a destroyed trap is gone for the round.
 - **Map**: every way onto a site (main choke, link, heaven path) is 8 m wide, exactly one controller smoke.
-  Defenders start on the sites (A, B, A, B, A) and can set up anywhere on their half during the buy phase.
+  Both teams start in their own spawn room behind their own barriers (red for attackers, blue for
+  defenders) and leave when the round starts.
+- **Bot agent picks**: bots look at the team's composition and take the roles it's missing
+  (e.g. two duelists + a controller → the bots take a sentinel and an initiator). A solo player
+  keeps his pick and the bots fill a duelist/controller/initiator/sentinel around him.
+- **In a friends room** each agent can be picked once per team: a teammate's pick is crossed out
+  with their name on it (the other team can still pick it).
+- **Recoil**: the first bullet of a burst has no recoil and goes exactly to the crosshair (only the
+  small standing spread). Each next bullet climbs; pause briefly and the gun resets. A Vandal tapped
+  about 3 times a second fires every shot as a "first shot"; 3-round bursts need a ~0.6 s pause.
   Only attackers can pick up or plant the spike.
 - **Rendezvous**: the anchor is an object on the floor; teleport to it from anywhere within 20 m (the HUD shows the
   distance, red when out of range). Stand on it and press E to pick it up and place it elsewhere.

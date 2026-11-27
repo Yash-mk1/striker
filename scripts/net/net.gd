@@ -115,7 +115,23 @@ func set_team(peer: int, team: int) -> void:
 	if count >= TEAM_SIZE:
 		return
 	players[peer].team = team
+	clear_clashing_agent(peer)
 	_push_lobby()
+
+
+## Moving to a team that already has your agent: you go back to "random" and pick again.
+func clear_clashing_agent(peer: int) -> void:
+	var ag: String = players[peer].get("agent", "")
+	if ag != "" and agent_taken_by(ag, int(players[peer].team), peer) != 0:
+		players[peer]["agent"] = ""
+
+
+## Peer on `team` (other than `except_peer`) who already picked `agent_id`, or 0.
+func agent_taken_by(agent_id: String, team: int, except_peer: int) -> int:
+	for p in players:
+		if int(p) != except_peer and int(players[p].team) == team and players[p].get("agent", "") == agent_id:
+			return int(p)
+	return 0
 
 
 func set_setting(key: String, value: String) -> void:

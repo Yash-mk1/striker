@@ -116,12 +116,19 @@ func _map_tests() -> void:
 			["b_choke", "site_b"], ["b_link", "site_b"], ["def_e", "site_b"]]:
 		var wdt := _opening(pair[0], pair[1])
 		check(absf(wdt - smoke) <= 0.3, "%s -> %s entry is %.0f m, one smoke wide (%.1f m)" % [pair[0], pair[1], wdt, smoke])
-	var on_site := 0
-	for i in 5:
-		var xf := FoundryMap.new().spawn_transform("defend", i)
-		if FoundryMap.plant_site_at(xf.origin) != "":
-			on_site += 1
-	check(on_site == 5, "all 5 defenders start on a site (%d)" % on_site)
+	var fm := FoundryMap.new()
+	var in_spawn := 0
+	for side in ["attack", "defend"]:
+		var room: Array = FoundryMap.AREAS["atk_spawn" if side == "attack" else "def_spawn"]
+		for i in 5:
+			var o := fm.spawn_transform(side, i).origin
+			if o.x > room[0] and o.x < room[1] and o.z > room[2] and o.z < room[3] and FoundryMap.plant_site_at(o) == "":
+				in_spawn += 1
+	check(in_spawn == 10, "both teams start in their own spawn room, nobody on a site (%d/10)" % in_spawn)
+	# Defender barriers seal the defender spawn exits only.
+	for spec in FoundryMap.BARRIERS["defend"]:
+		check(float(spec[1]) < -28.0, "defender barrier at z %.1f sits at the defender spawn" % float(spec[1]))
+	fm.free()
 
 
 func _kit_tests() -> void:

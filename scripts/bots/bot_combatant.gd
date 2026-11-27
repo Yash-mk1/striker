@@ -629,7 +629,7 @@ func _shoot(w: WeaponState) -> void:
 		+ status.extra_spread()
 	if w.def.has("ammo_from_kit") and kit:
 		kit.consume(str(w.def.ammo_from_kit))
-	var rec := Ballistics.recoil_offset(w.def, shot_idx + 1, rng) * 0.4   # bots partially control recoil
+	var rec := Ballistics.recoil_offset(w.def, shot_idx, rng) * 0.4   # bots partially control recoil
 	dir = dir.rotated(Vector3.UP, deg_to_rad(-rec.x))
 	dir = (dir + Vector3(0, deg_to_rad(rec.y), 0)).normalized()
 	dir = Ballistics.apply_spread(dir, spread + float(difficulty.get("aim_error", 1.8)), rng)

@@ -109,16 +109,16 @@ const STAGING := {"A": "a_main_n", "B": "b_main_n"}
 const SITE_WAYPOINT := {"A": "a_site", "B": "b_site"}
 const PLANT_WAYPOINT := {"A": "a_plant", "B": "b_plant"}
 
-# Defenders start ON the sites they defend (A, B, A, B, A), facing the entrances.
+# Everyone starts in their own spawn room. Defenders mirror the attackers at the north end.
 const SPAWNS := {
 	"attack": [[-6, 43], [-3, 41], [0, 43], [3, 41], [6, 43]],
-	"defend": [[-33, -22], [33, -22], [-31, -13], [31, -13], [-36, -14]],
+	"defend": [[-6, -43], [-3, -41], [0, -43], [3, -41], [6, -43]],
 }
-# Buy-phase barriers: [center x, center z, size x, size z]. Attackers wait in spawn;
-# defenders can set up anywhere on their half (sites, links, mid top) but can't push out.
+# Buy-phase barriers: [center x, center z, size x, size z]. Each team waits in its own spawn
+# behind its own barriers (red for attackers, blue for defenders) until the round starts.
 const BARRIERS := {
 	"attack": [[-10.25, 40, 0.5, 8], [10.25, 40, 0.5, 8], [0, 35.75, 8, 0.5]],
-	"defend": [[-30, 0.25, 8, 0.5], [30, 0.25, 8, 0.5], [-10.25, -7, 0.5, 6], [10.25, -7, 0.5, 6], [0, -10.25, 8, 0.5]],
+	"defend": [[-10.25, -34, 0.5, 8], [10.25, -34, 0.5, 8], [0, -29.75, 8, 0.5]],
 }
 
 var sun: DirectionalLight3D

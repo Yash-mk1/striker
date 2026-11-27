@@ -258,7 +258,7 @@ func _fire(s: WeaponState) -> void:
 		return
 
 	# Recoil: bullets follow the full pattern, the camera shows part of it.
-	var rec := Ballistics.recoil_offset(s.def, shot_idx + 1, rng)
+	var rec := Ballistics.recoil_offset(s.def, shot_idx, rng)   # first bullet (index 0) has no recoil
 	var dir := forward.rotated(basis.x, deg_to_rad(rec.y)).rotated(Vector3.UP, deg_to_rad(-rec.x))
 	dir = Ballistics.apply_spread(dir, spread, rng)
 	_recoil_punch = Vector2(rec.x, rec.y) * 0.45

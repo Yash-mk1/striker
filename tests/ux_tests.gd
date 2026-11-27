@@ -14,6 +14,9 @@ func _ready() -> void:
 	await get_tree().create_timer(0.2).timeout
 	Settings.force_touch_ui = true
 	_pick_math_tests()
+	_composition_tests()
+	_tap_fire_tests()
+	_lobby_pick_tests()
 	await _layout_tests()
 	await _settings_screen_tests()
 	await _stage_tests()
@@ -53,6 +56,102 @@ func _pick_math_tests() -> void:
 	check(MatchManager.pick_target(guns, Vector3.ZERO, eye, (guns[2] - eye).normalized()) == -1, "guns too far away can't be picked up")
 	check(MatchManager.pick_target(guns, Vector3.ZERO, eye, Vector3(0, 0.3, -1).normalized()) == -1, "tapping the sky picks nothing")
 	check(MatchManager.pick_target(guns, Vector3.ZERO, eye, -at_first) == -1, "guns behind you aren't picked")
+
+
+func _roles(agents: Array) -> Array:
+	var out := []
+	for a in agents:
+		out.append(str(GameData.agent(str(a)).role))
+	out.sort()
+	return out
+
+
+func _team(roster: Array, t: int) -> Array:
+	var out := []
+	for e in roster:
+		if int(e.team) == t:
+			out.append(e.agent)
+	return out
+
+
+func _composition_tests() -> void:
+	section("Bots pick agents by team composition")
+	var rng := RandomNumberGenerator.new()
+	for seed in 20:
+		rng.seed = seed
+		var humans := [{"name": "A", "team": 0, "peer": 1, "agent": "jett"}, {"name": "B", "team": 0, "peer": 2, "agent": "phoenix"},
+			{"name": "C", "team": 0, "peer": 3, "agent": "omen"}]
+		var r := MatchManager.build_roster(humans, 5, rng)
+		var roles := _roles(_team(r, 0))
+		if seed == 0:
+			check(roles.count("Sentinel") == 1 and roles.count("Initiator") == 1,
+				"2 duelists + 1 controller: the two bots take a sentinel and an initiator (%s)" % ", ".join(roles))
+		elif roles.count("Sentinel") != 1 or roles.count("Initiator") != 1:
+			check(false, "seed %d gave %s" % [seed, ", ".join(roles)])
+	var solo_ok := true
+	var all_roles_ok := true
+	for seed in 20:
+		rng.seed = seed
+		var r := MatchManager.build_roster([{"name": "Me", "team": 0, "peer": 1, "agent": "sova"}], 5, rng)
+		var team := _team(r, 0)
+		var roles := _roles(team)
+		if team[0] != "sova":
+			solo_ok = false
+		for role in MatchManager.ROLE_PRIORITY:
+			if roles.count(role) < 1:
+				all_roles_ok = false
+		var uniq := {}
+		for a in team:
+			uniq[a] = true
+		if uniq.size() != 5:
+			all_roles_ok = false
+		var foe_roles := _roles(_team(r, 1))
+		for role in MatchManager.ROLE_PRIORITY:
+			if foe_roles.count(role) < 1:
+				all_roles_ok = false
+	check(solo_ok, "a solo player keeps the agent he picked")
+	check(all_roles_ok, "bots fill around him: every team has a duelist, controller, initiator and sentinel, no repeats")
+	rng.seed = 3
+	var r2 := MatchManager.build_roster([{"name": "Me", "team": 0, "peer": 1, "agent": ""}], 5, rng)
+	var rr := _roles(_team(r2, 0))
+	check(rr.count("Controller") >= 1 and rr.count("Sentinel") >= 1, "a 'random' player also gets a sensible team (%s)" % ", ".join(rr))
+
+
+func _tap_fire_tests() -> void:
+	section("Tapping and bursting")
+	var v := GameData.weapon("vandal")
+	var rng := RandomNumberGenerator.new()
+	var ws := WeaponState.new(v)
+	var idx := ws.consume_shot()
+	check(idx == 0 and Ballistics.recoil_offset(v, idx, rng) == Vector2.ZERO, "the first bullet goes exactly where you aim (no recoil)")
+	ws.tick(0.35)
+	check(ws.consume_shot() == 0, "Vandal tapping at ~3 shots/s: every shot is a fresh first shot")
+	var w2 := WeaponState.new(v)
+	for i in 3:
+		w2.consume_shot()
+		w2.tick(w2.fire_interval())
+	var third := Ballistics.recoil_path_point(v, 2)
+	check(third.y > 0.5, "a 3-round burst climbs a little (3rd bullet %.1f° up)" % third.y)
+	for i in 40:
+		w2.tick(1.0 / 60.0)
+	check(w2.consume_shot() == 0, "after a short pause (~0.7 s) the burst is fully reset")
+
+
+func _lobby_pick_tests() -> void:
+	section("Lobby: one of each agent per team")
+	var saved: Dictionary = Net.players.duplicate(true)
+	Net.players = {1: {"name": "Piyush", "team": 0, "agent": "jett"}, 2: {"name": "Rahul", "team": 0, "agent": ""},
+		3: {"name": "Aman", "team": 1, "agent": "omen"}}
+	check(Net.agent_taken_by("jett", 0, 2) == 1, "Jett shows as taken by Piyush for his teammate")
+	check(Net.agent_taken_by("jett", 1, 3) == 0, "the other team can still pick Jett")
+	check(Net.agent_taken_by("jett", 0, 1) == 0, "your own pick isn't crossed out for you")
+	Net.players[3]["agent"] = "jett"
+	Net.players[3]["team"] = 0
+	Net.clear_clashing_agent(3)
+	check(Net.players[3].agent == "", "switching to a team that already has your agent resets you to random")
+	Net._apply_agent_pick(2, "jett")
+	check(Net.players[2].agent == "", "the host refuses a second Jett on the same team")
+	Net.players = saved
 
 
 func _layout_tests() -> void:
