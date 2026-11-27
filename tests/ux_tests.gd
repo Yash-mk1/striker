@@ -25,6 +25,9 @@ func _ready() -> void:
 	_slot_tests()
 	await _match_tests()
 	await _training_tests()
+	await _aim_tests()
+	await _mobile_tests()
+	await _select_tests()
 	Settings.button_layout = {}
 	Settings.crosshair_height = 3.0
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
@@ -236,7 +239,7 @@ func _settings_screen_tests() -> void:
 	await _wait(2)
 	check(s.is_inside_tree(), "settings screen opens")
 	var tabs := s.find_children("*", "TabContainer", true, false)
-	check(tabs.size() == 1 and (tabs[0] as TabContainer).get_tab_count() == 3, "it has Controls, Graphics and Profile tabs")
+	check(tabs.size() == 1 and (tabs[0] as TabContainer).get_tab_count() == 4, "it has Controls, Buy presets, Graphics and Profile tabs")
 	var sliders := s.find_children("*", "HSlider", true, false)
 	check(sliders.size() >= 5, "controls tab has sliders for sensitivity, crosshair, button size and opacity (%d)" % sliders.size())
 	var ed := LayoutEditor.new()
@@ -313,7 +316,7 @@ func _banner_tests() -> void:
 	section("Kill banner, Headhunter sight, skyline")
 	Settings.button_layout = {}
 	var pl: Array = KillBanner.placement()
-	check((pl[0] as Vector2).x < 0.4, "kill banner sits on the left by default")
+	check((pl[0] as Vector2).x < 0.55 and (pl[0] as Vector2).y > 0.5, "kill banner defaults to the middle-left of the lower half (your layout)")
 	Settings.button_layout = {KillBanner.ID: [0.6, 0.3, 1.4]}
 	pl = KillBanner.placement()
 	check((pl[0] as Vector2).is_equal_approx(Vector2(0.6, 0.3)) and is_equal_approx(float(pl[1]), 1.4), "its position and size follow the button layout")
@@ -507,3 +510,204 @@ func _training_tests() -> void:
 	check(rows.size() == GameData.agent_order.size(), "agents are a simple list, one row each (%d)" % rows.size())
 	tab.free()
 
+
+
+func _aim_tests() -> void:
+	section("Default layout, jump cancels aim, pistol iron sights, wall hologram")
+	Settings.button_layout = {}
+	var tc := TouchControls.new()
+	add_child(tc)
+	var by := {}
+	for b in tc.buttons:
+		by[b.id] = b
+	check(by["fire"].default_anchor.is_equal_approx(Vector2(0.888, 0.79)), "big FIRE defaults to bottom right")
+	check(by["ads"].default_anchor.is_equal_approx(Vector2(0.875, 0.475)) and by["jump"].default_anchor.is_equal_approx(Vector2(0.956, 0.658)), "AIM and JUMP default to the right edge")
+	check(by["slot_0"].default_anchor.is_equal_approx(Vector2(0.40, 0.90)) and by["slot_1"].default_anchor.is_equal_approx(Vector2(0.50, 0.90)), "primary / secondary boxes default to the bottom centre")
+	check(by["slot_2"].default_anchor.y < 0.25 and by["slot_2"].default_anchor.x > 0.85, "knife slot defaults to the top right")
+	check(by["ab_C"].default_anchor.y > 0.7 and by["ab_X"].default_anchor.x < 0.7, "abilities sit in an arc along the bottom")
+	check(by[KillBanner.ID].default_anchor.is_equal_approx(Vector2(0.507, 0.58)), "kill banner default is centre-left of middle")
+	# Jump while aiming leaves the scope; jump while crouched stands you up.
+	PlayerInput.ads_active = true
+	by["crouch"].active = true
+	PlayerInput.crouch_held = true
+	tc._press(by["jump"])
+	check(not PlayerInput.ads_active, "jumping scopes you out")
+	check(not by["crouch"].active and not PlayerInput.crouch_held, "jumping while crouched makes you stand")
+	check(PlayerInput.jump_requested, "and the jump still happens")
+	PlayerInput.jump_requested = false
+	tc.queue_free()
+
+	get_tree().change_scene_to_file("res://scenes/range.tscn")
+	await _wait(20)
+	var rs = get_tree().current_scene
+	var p: Player = rs.player
+	p.weapons.equip(1, true)
+	await _wait(5)
+	PlayerInput.ads_active = true
+	await _wait(40)
+	check(p.weapons.is_iron_view(), "aiming a pistol shows the iron-sight view (rear notch + front post)")
+	check(not p.weapons._models[p.weapons.state().def["id"]].visible, "the 3D pistol is hidden while looking through its sights")
+	PlayerInput.ads_active = false
+	await _wait(40)
+	check(not p.weapons.is_iron_view(), "lowering the gun returns to the normal view")
+	p.weapons.equip(0, true)
+	PlayerInput.ads_active = true
+	await _wait(40)
+	check(not p.weapons.is_iron_view(), "rifles keep their reflex sight, not the iron view")
+	PlayerInput.ads_active = false
+
+	# Sage wall hologram: first press shows it, second press places the wall.
+	rs.set_agent("sage")
+	await _wait(5)
+	var ai: AbilityInput = rs.ability_input
+	PlayerInput.ability_slot = "C"
+	await _wait(3)
+	check(ai._armed == "C" and ai._holo != null and ai._holo.visible, "pressing the wall button shows a hologram first")
+	var walls0 := 0
+	for e0 in rs.world.effects.values():
+		if is_instance_valid(e0) and e0.get("spec") != null and str(e0.spec.kind) == "wall":
+			walls0 += 1
+	check(walls0 == 0, "nothing is placed yet")
+	var wp: Dictionary = rs.world.wall_placement(p.global_position, p.aim_direction(), p.kit.ability("C").params)
+	await _wait(3)
+	check(ai._holo.global_position.distance_to(wp.pos) < 0.05, "the hologram sits exactly where the wall will go")
+	check(ai._holo.get_child_count() >= 7, "it shows the full 5-segment wall")
+	PlayerInput.ability_slot = "C"
+	await _wait(5)
+	check(ai._armed == "" and not ai._holo.visible, "pressing again places it and hides the hologram")
+	var walls := 0
+	for e in rs.world.effects.values():
+		if is_instance_valid(e) and e.get("spec") != null and str(e.spec.kind) == "wall":
+			walls += 1
+	check(walls == 1, "exactly one wall appeared (%d)" % walls)
+	check(GameData.agent("sage").abilities.C.params.segments * GameData.agent("sage").abilities.C.params.segment_width == 8.0, "the wall is 8 m wide, as wide as an entrance")
+
+
+func _mobile_tests() -> void:
+	section("Valorant-Mobile-style helpers: quick buy, footstep markers, aim assist, killer info")
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "jett",
+		"overrides": {"buy_time": 60.0}}
+	get_tree().change_scene_to_file("res://scenes/match.tscn")
+	await _wait(30)
+	var ms = get_tree().current_scene
+	var m: MatchManager = ms.manager
+	var p: Player = m.human
+	var bm: BuyMenu = ms.buy_menu
+	var st := m.human_stats
+	# Quick buy presets: nothing is set until the player defines it in Settings.
+	check(m.phase == MatchManager.Phase.BUY, "round starts in the buy phase")
+	Settings.buy_presets = {}
+	bm._refresh_quick()
+	check(not BuyPresets.is_set("full") and bm._quick_buttons["full"].text.contains("SET FULL PRESET FIRST"), "unset preset buttons say to set a preset first")
+	st.credits = 4500
+	var none_bought := BuyPresets.run(m, "full")
+	check(none_bought.is_empty() and st.credits == 4500, "an unset preset buys nothing")
+	BuyPresets.set_field("full", "gun", "vandal")
+	BuyPresets.set_field("full", "shield", "heavy")
+	BuyPresets.set_field("full", "abil", 1, "C")
+	check(BuyPresets.is_set("full") and BuyPresets.get_preset("full").gun == "vandal", "choosing options in settings saves the preset")
+	bm._refresh_quick()
+	check(bm._quick_buttons["full"].text == "QUICK: FULL", "the button becomes a quick-buy once it is set")
+	var got := bm.quick_buy("full")
+	check(st.primary == "vandal" and st.armor == 50, "FULL buys what you set: %s, shield %d" % [st.primary, st.armor])
+	check(int(st.kit.charges.get("C", 0)) >= 1, "and the ability charge you asked for")
+	check(st.credits < 4500 - 2900 - 1000 + 1, "and spends the credits (%d left, bought %s)" % [st.credits, str(got)])
+	var gun_before := st.primary
+	st.credits = 100
+	BuyPresets.set_field("half", "gun", "spectre")
+	bm.quick_buy("half")
+	check(st.primary == gun_before and st.credits == 100, "with too little money it doesn't buy what it can't afford")
+	check(BuyPresets.get_preset("eco").gun == "" and not BuyPresets.is_set("eco"), "other tiers stay unset")
+	BuyPresets.set_field("eco", "side", "ghost")
+	m.human_sell("weapon", "primary")
+	st.credits = 700
+	bm.quick_buy("eco")
+	check(st.sidearm == "ghost", "SAVE buys the pistol you chose (%s)" % st.sidearm)
+	BuyPresets.clear("eco")
+	check(not BuyPresets.is_set("eco"), "CLEAR un-sets a preset")
+	Settings.buy_presets = {}
+	# Aim assist
+	m.phase = MatchManager.Phase.COMBAT
+	Settings.aim_assist = 1
+	check(p._assist_factor() == 1.0, "no enemy under the crosshair: no slowdown")
+	var foe: BotCombatant = null
+	for b in m.bodies.values():
+		if b is BotCombatant and b.team != p.team:
+			foe = b
+			break
+	check(foe != null, "found an enemy bot")
+	if foe:
+		foe.set_physics_process(false)
+		p.global_position = Vector3(0, 0.1, 20)
+		p.rotation.y = 0.0
+		p.head.rotation.x = 0.0
+		foe.global_position = p.global_position + p.aim_direction() * 12.0
+		foe.global_position.y = 0.1
+		await _wait(3)
+		var f1 := p._assist_factor()
+		check(f1 < 1.0, "swipe slows when the crosshair is on an enemy (x%.2f)" % f1)
+		Settings.aim_assist = 2
+		check(p._assist_factor() < f1, "High slows it more")
+		Settings.aim_assist = 0
+		check(p._assist_factor() == 1.0, "Off does nothing")
+		Settings.aim_assist = 1
+		p.rotation.y = PI * 0.5
+		check(p._assist_factor() == 1.0, "looking away from the enemy: no slowdown")
+		p.rotation.y = 0.0
+		# Footstep markers draw (no errors) and only for running enemies
+		foe.velocity = Vector3(0, 0, 6.0)
+		check(foe.horizontal_speed() > 4.8, "a running enemy counts as audible")
+		# Killer info: an enemy kills you
+		m.human_killer = {}
+		p.health.take_hit({"amount": 500, "zone": "head", "attacker": foe.display_name, "attacker_node": foe, "weapon": "Vandal"})
+		await _wait(3)
+		check(m.human_killer.get("name", "") == foe.display_name and bool(m.human_killer.get("headshot", false)), "dying records who killed you (%s)" % str(m.human_killer.get("name", "")))
+		check(int(m.human_killer.get("hp", -1)) == int(foe.health.health), "and their remaining health (%d)" % int(m.human_killer.get("hp", -1)))
+	check(Settings.aim_assist == 1 and Settings.footstep_hints, "new settings have sensible defaults (assist Low, footstep markers on)")
+
+
+func _select_tests() -> void:
+	section("Agent select / inspect / lock in")
+	var host := Control.new()
+	add_child(host)
+	var picked := []
+	var sel := AgentSelect.open(host, {"current": "jett", "taken": func(id: String) -> String: return "Piyush" if id == "jett" else "",
+		"on_lock": func(id: String): picked.append(id), "mates": func() -> Array: return ["Piyush  -  Jett"]})
+	await _wait(3)
+	check(sel._sel != "jett" and sel._sel != "", "a taken agent is never preselected (%s)" % sel._sel)
+	check((sel._tiles["jett"] as Button).disabled, "taken agents are disabled in the grid")
+	var crossed := false
+	for c in (sel._tiles["jett"] as Button).get_children():
+		if c is TakenCross:
+			crossed = true
+	check(crossed, "and crossed out")
+	sel.select("jett")
+	check(sel._sel != "jett", "tapping a taken agent does nothing")
+	var free := ""
+	for id in GameData.agent_order:
+		if id != "jett":
+			free = id
+			break
+	sel.select(free)
+	check(sel._sel == free and sel._name_lbl.text == str(GameData.agent(free).name).to_upper(), "selecting previews the agent (%s)" % sel._name_lbl.text)
+	check(picked.is_empty(), "previewing doesn't lock in")
+	var ab: Dictionary = GameData.agent(free).abilities.Q
+	sel._show_ability("Q")
+	check(sel._ab_name.text.contains(str(ab.name).to_upper()) and sel._ab_desc.text == str(ab.description), "tapping an ability shows its name and description")
+	check(sel._stage.solo and sel._stage._slots.get_child_count() == 1, "one big agent stands in the middle")
+	var yaw0: float = sel._stage.inspect_yaw
+	sel._stage.drag(40.0)
+	check(sel._stage.inspect_yaw > yaw0, "dragging turns the agent")
+	sel._set_filter("Duelist")
+	var vis := 0
+	for id in sel._tiles:
+		if (sel._tiles[id] as Button).visible:
+			vis += 1
+			check(GameData.agent(id).role == "Duelist", "role filter shows only duelists")
+	check(vis >= 1, "role filter keeps matching agents (%d)" % vis)
+	check(sel._squad_lbl.text.contains("Piyush"), "teammates' picks are listed")
+	sel.lock()
+	check(picked == [free], "LOCK IN hands the chosen agent to the caller (%s)" % str(picked))
+	await _wait(40)
+	check(not is_instance_valid(sel) or sel.is_queued_for_deletion(), "the screen closes after locking in")
+	host.queue_free()

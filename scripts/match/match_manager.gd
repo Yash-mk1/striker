@@ -54,6 +54,7 @@ var world: AbilityWorld
 var _orbs: Array = []                 # [{node, taken}]
 const ORB_SPOTS := [Vector3(-7, 0, 6), Vector3(7, 0, -6)]
 var spectating: Node3D = null
+var human_killer: Dictionary = {}   # who last killed you this round: {name, hp, armor, weapon, headshot}
 var _spec_delay := 0.0
 var rng := RandomNumberGenerator.new()
 var _last_fire: Dictionary = {}      # host: "peer:weapon" -> msec of the last accepted shot
@@ -391,6 +392,7 @@ func start_round() -> void:
 	_first_blood = false
 	spotted_until.clear()
 	spectating = null
+	human_killer = {}
 
 	var half_start := MatchRules.is_half_start(mode, round_no)
 	var ot := MatchRules.is_overtime(mode, round_no)
@@ -806,6 +808,12 @@ func _on_body_died(info: Dictionary, victim: CombatantStats) -> void:
 	var atk_node: Variant = info.get("attacker_node", null)
 	if atk_node is Node and is_instance_valid(atk_node) and "stats" in atk_node:
 		killer = atk_node.stats
+	if victim == human_stats and killer and killer != victim and atk_node is Node and is_instance_valid(atk_node):
+		# Like Valorant Mobile: tell the dead player who got them and how much health they have left.
+		var kb: Variant = atk_node
+		human_killer = {"name": str(kb.get("display_name") if kb.get("display_name") != null else "Enemy"),
+			"hp": int(kb.health.health) if kb.get("health") != null else 0,
+			"weapon": str(info.get("weapon", "")), "headshot": bool(info.get("headshot", false))}
 	victim.kit.add_ult_point(int(GameData.ult_sources.get("death", 1)))
 	victim.death_primary = victim.primary if body.loadout().primary == "" else body.loadout().primary
 	victim.death_sidearm = body.loadout().sidearm
@@ -896,12 +904,53 @@ func _end_round(res: Dictionary) -> void:
 	Sfx.play("round_win" if won_by_me else "round_lose", -1.0)
 
 
+## Free-for-all modes override these.
+func is_ffa() -> bool:
+	return false
+
+
+func bots_use_abilities() -> bool:
+	return true
+
+
+## Seconds until the local player respawns (0 outside Deathmatch).
+func respawn_in() -> float:
+	return 0.0
+
+
 func _match_summary() -> Dictionary:
 	var rows := []
 	for s in stats:
 		rows.append({"name": s.display_name, "team": s.team, "kills": s.kills, "deaths": s.deaths,
 			"assists": s.assists, "score": s.score, "is_bot": s.is_bot})
-	return {"winner_team": winner_team, "score": score.duplicate(), "rounds": round_no, "rows": rows}
+	var out := {"winner_team": winner_team, "score": score.duplicate(), "rounds": round_no, "rows": rows, "ffa": is_ffa()}
+	var mvps := _pick_mvps()
+	out.merge(mvps)
+	return out
+
+
+## Match MVP = best performer on the winning side (best overall on a draw); TEAM MVP = best on the
+## other side. Ranked by score, then kills, then fewest deaths. Free-for-all: just the top player.
+func _pick_mvps() -> Dictionary:
+	var best := func(team: int) -> Dictionary:
+		var top: CombatantStats = null
+		for s in stats:
+			if team >= 0 and s.team != team:
+				continue
+			if top == null or s.score > top.score or (s.score == top.score and (s.kills > top.kills or (s.kills == top.kills and s.deaths < top.deaths))):
+				top = s
+		if top == null:
+			return {}
+		return {"name": top.display_name, "team": top.team, "agent": top.agent_id, "kills": top.kills,
+			"deaths": top.deaths, "assists": top.assists, "score": top.score, "is_bot": top.is_bot,
+			"is_you": human_stats != null and top == human_stats}
+	var out := {}
+	if mode.get("free_for_all", false) or winner_team < 0:
+		out["mvp"] = best.call(-1)
+		return out
+	out["mvp"] = best.call(winner_team)
+	out["team_mvp"] = best.call(1 - winner_team)
+	return out
 
 
 # --- Human buying -------------------------------------------------------------------------

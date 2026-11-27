@@ -162,7 +162,8 @@ func start_match() -> void:
 		_: team0_start = MatchRules.Side.ATTACK if rng.randf() < 0.5 else MatchRules.Side.DEFEND
 	var cfg := {
 		"mode": settings.mode, "difficulty": settings.difficulty, "team0_start": team0_start,
-		"roster": MatchManager.build_roster(humans, TEAM_SIZE, rng),
+		"roster": DeathmatchManager.build_roster_ffa(humans, int(GameData.mode("deathmatch").get("players", 8)), rng) \
+			if GameData.mode(str(settings.mode)).get("free_for_all", false) else MatchManager.build_roster(humans, TEAM_SIZE, rng),
 		"overrides": match_overrides,
 	}
 	_ready_peers = {1: true}

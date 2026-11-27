@@ -214,6 +214,8 @@ func _draw() -> void:
 	# Looking through a reflex sight (rifles / SMGs)
 	if w.is_reflex_view():
 		_draw_reflex(c, u, sz)
+	elif w.is_iron_view():
+		_draw_iron(c, u, sz)
 	# Scope overlay
 	elif w.is_scoped():
 		var rad := sz.y * 0.47
@@ -225,7 +227,7 @@ func _draw() -> void:
 		draw_line(Vector2(c.x - rad, c.y), Vector2(c.x + rad, c.y), Color(0, 0, 0, 0.9), 1.5 * u)
 		draw_line(Vector2(c.x, c.y - rad), Vector2(c.x, c.y + rad), Color(0, 0, 0, 0.9), 1.5 * u)
 		draw_circle(c, 2.0 * u, Color(1, 0.2, 0.2))
-	else:
+	elif not w.is_iron_view():
 		_draw_crosshair(aim_c, u, sz)
 
 	# Hit marker
@@ -287,10 +289,15 @@ func _draw() -> void:
 		var ammo_text := "" if st.is_melee() else "%d" % st.ammo
 		var res_text := "" if st.is_melee() else " / %d" % st.reserve
 		var wpos := Vector2(c.x - 140 * u, sz.y - 30 * u)
+		var name_pos := Vector2(c.x - 150 * u, sz.y - 72 * u)
+		if Settings.use_touch_ui():
+			# The weapon slots sit along the bottom centre on phones: keep the ammo clear of them.
+			wpos = Vector2(sz.x * 0.745 - 60 * u, sz.y * 0.835)
+			name_pos = Vector2(sz.x * 0.745 - 150 * u, sz.y * 0.835 - 42 * u)
 		var low := not st.is_melee() and st.ammo <= int(st.def.get("mag", 1)) * 0.25
 		_text(wpos, ammo_text, int(40 * u), Color(1, 0.4, 0.3) if low else Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 140 * u)
 		_text(wpos + Vector2(142 * u, 0), res_text, int(22 * u), Color(1, 1, 1, 0.7))
-		_text(Vector2(c.x - 150 * u, sz.y - 72 * u), st.def.get("name", "").to_upper(), int(16 * u),
+		_text(name_pos, st.def.get("name", "").to_upper(), int(16 * u),
 			Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 300 * u)
 		if st.reloading:
 			var t := 1.0 - st.reload_left / maxf(float(st.def.get("reload_time", 1.0)), 0.01)
@@ -369,6 +376,45 @@ func _draw_reflex(c: Vector2, u: float, sz: Vector2) -> void:
 		draw_line(c + d * r * 0.45, c + d * r * 0.85, RETICLE_GREEN, 1.6 * u, true)
 	draw_circle(c, 2.0 * u, Color(RETICLE_GREEN, 0.35))
 	draw_circle(c, 1.2 * u, RETICLE_GREEN)
+
+
+## Pistol iron sights seen from behind the slide: the slide fills the lower screen, the rear
+## sight is two blocks with a notch between them and the front post stands centred in it.
+func _draw_iron(c: Vector2, u: float, sz: Vector2) -> void:
+	var steel := Color(0.07, 0.075, 0.085, 0.98)
+	var edge := Color(0.26, 0.28, 0.31, 0.9)
+	var skin := Color(0.84, 0.64, 0.54, 1.0)
+	var sy := sz.y
+	var top := c.y + sy * 0.16               # top of the slide
+	# Slide: a narrow band that widens towards you, with a lit top edge.
+	var sl := PackedVector2Array([
+		Vector2(c.x - sy * 0.17, sy), Vector2(c.x - sy * 0.085, top),
+		Vector2(c.x + sy * 0.085, top), Vector2(c.x + sy * 0.17, sy)])
+	draw_colored_polygon(sl, steel)
+	draw_line(sl[1], sl[2], edge, 2.0 * u)
+	# Both hands wrap the grip: palms at the sides of the slide, low on screen.
+	for sx in [-1.0, 1.0]:
+		var hc := Vector2(c.x + sx * sy * 0.215, sy * 0.99)
+		draw_set_transform(hc, sx * 0.35, Vector2(0.8, 1.0))
+		draw_circle(Vector2.ZERO, sy * 0.085, skin)
+		draw_circle(Vector2(0, -sy * 0.03), sy * 0.06, skin.lightened(0.06))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# Rear sight: two blocks with the notch between them.
+	var gap := sy * 0.022
+	var bw := sy * 0.05
+	var bh := sy * 0.048
+	var by := top - bh * 0.55
+	draw_rect(Rect2(c.x - gap - bw, by, bw, bh), steel)
+	draw_rect(Rect2(c.x + gap, by, bw, bh), steel)
+	draw_line(Vector2(c.x - gap - bw, by), Vector2(c.x - gap, by), edge, 1.5 * u)
+	draw_line(Vector2(c.x + gap, by), Vector2(c.x + gap + bw, by), edge, 1.5 * u)
+	# Front post: centred in the notch, white dot on top.
+	var pw := sy * 0.011
+	var ph := sy * 0.05
+	var fy := by - ph * 0.7
+	draw_rect(Rect2(c.x - pw * 0.5, fy, pw, ph), steel)
+	draw_circle(Vector2(c.x, fy + pw * 0.5), pw * 0.4, Color(1, 1, 1, 0.95))
+	draw_rect(Rect2(0, 0, sz.x, sz.y), Color(0, 0, 0, 0.1))
 
 
 func _draw_crosshair(c: Vector2, u: float, sz: Vector2) -> void:

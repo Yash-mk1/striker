@@ -96,7 +96,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		look_delta += Vector2(event.relative.x, event.relative.y) * s
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
-			KEY_SPACE: jump_requested = true
+			KEY_SPACE:
+				ads_active = false
+				jump_requested = true
 			KEY_R: reload_requested = true
 			KEY_1: switch_slot = 0
 			KEY_2: switch_slot = 1

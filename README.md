@@ -110,10 +110,18 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
 - Left side: floating joystick. A light push walks (accurate, silent); a full push runs.
 - Right side: drag anywhere to aim. Dragging from the big **FIRE** button aims while shooting.
 - Buttons: FIRE (two: right and top-left), AIM, JUMP, CROUCH (toggle), R (reload), II (menu).
-- **Weapon slots** (top right, like PUBG): primary, secondary and knife, each showing the gun's icon and
+- **Default layout** (the one from your editor screenshot): small FIRE mid-left, big FIRE bottom right,
+  AIM / JUMP down the right edge, CROUCH + R along the bottom, abilities C Q E X in an arc along the bottom,
+  primary + secondary boxes bottom centre, knife box top right. Ammo counter sits right of centre so it never
+  hides behind the slot boxes.
+- **Jump cancels aim, and stands you up.** Jumping while scoped lowers the gun; jumping while crouched
+  releases the crouch (button and all) as you leave the ground.
+- **Pistol sights**: aiming a Classic / Ghost / Sheriff shows the iron-sight view from behind the slide
+  (two rear blocks with a notch, front post centred in it, hands low at the sides). Rifles and SMGs keep the reflex.
+- **Weapon slots**: primary, secondary and knife, each showing the gun's icon and
   name; tap one to switch, the equipped slot is lit gold. On PC: 1 / 2 / 3, Q or the mouse wheel cycles.
 - **Kill banner**: killing an enemy pops a skull badge (red ring); a headshot kill shows a gold ring with a
-  bullet through the skull. Dots under it count your kills this round. It sits on the left by default and
+  bullet through the skull. Dots under it count your kills this round. It sits centre-left in the lower half by default and
   can be moved/resized in Settings → Edit button layout, like the buttons.
 - **Headhunter** (Chamber) now has the reflex sight; aiming shows the same sight view as the rifles.
 - **Tap a dropped gun** to pick it up (it shows "TAP TO PICK UP" when you're within 4.5 m). Your
@@ -122,6 +130,31 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
   height** (0 = centre, default 3°), size and opacity of all buttons, graphics, FPS counter, your name.
   **Edit button layout**: drag any button to move it, tap it and use the slider to resize just that
   button, RESET puts everything back. The layout is saved on the phone.
+
+## Valorant-Mobile-style helpers
+Modelled on what the (China) Valorant Mobile beta offers phone players; all are in Settings -> Controls.
+- **Aim assist** (Off / Low / High, default Low): your swipe slows down while the crosshair is on an enemy
+  you can see. It never moves the crosshair for you.
+- **Gyro aiming** (off by default): tilt the phone to fine-aim while scoped. Axes follow Godot's
+  screen-oriented gyro values; **not tested on a real phone yet**, so tell me if an axis is flipped.
+- **Footstep markers**: white chevrons on a ring round your crosshair point at enemies running within 26 m
+  (walking and crouching stay silent, like the sound). Brighter = closer.
+- **Killed-by panel**: when you die it shows who killed you and how much health they have left.
+- **Quick buy**: three one-tap packs at the top of the buy menu. SAVE = Ghost + light shield, HALF = Spectre +
+  light shield + 2 abilities, FULL = Vandal (or Phantom / Spectre) + heavy shield + 3 abilities. Each only buys
+  what you can afford; tap an item again to sell it as usual.
+
+## Barriers, smokes and the Sage wall
+- **Buy-phase barriers**: attackers stay behind their red barrier in the attacker spawn. The defenders' blue
+  barrier is pushed out to where attackers would enter - across **A main**, **B main**, **both links** and
+  **mid top** - so defenders can hold sites and heaven paths while buying but never reach the courtyard.
+  (I couldn't find an official distance for Valorant's barriers, so the line follows your description:
+  "till the attackers' site entrance"; positions are in `FoundryMap.BARRIERS`.)
+- **Flush placement**: every entrance is 8 m (links into the courtyard 6 m) and listed in `FoundryMap.ENTRANCES`.
+  A big smoke (radius >= 3.5 m: Sky Smoke, Dark Cover...) that lands within 4.5 m of an entrance centres on
+  it and seals it exactly. Sage's wall is now 5 x 1.6 = **8 m** and snaps across an entrance when you face it.
+- **Wall hologram**: tap **C** and a ghost wall appears where it will go (cyan = free spot, **green = locked
+  flush across an entrance**). Tap C again or FIRE to place it; another ability, a weapon switch or dying cancels it.
 
 ## Map look (Foundry)
 Gameplay geometry is unchanged; the look is layered on top (`scripts/world/maps/foundry_dressing.gd`,
@@ -156,6 +189,13 @@ The main menu is a 3D lobby: your agent stands on the centre pad and the rest of
 Pick an agent from the strip at the bottom. In a friends room, your team stands on the stage with
 their names and agents.
 
+## Agent select, quick-buy presets, MVP and Deathmatch
+
+- **Agent select** (tap the agent card on the main menu, or the agent button in a friends room): portrait grid with a role filter, your agent big in the middle (drag to turn it), role and ability panel (tap C / Q / E / X to read each ability), red LOCK IN. In a room, agents a teammate already locked are crossed out with their name and the squad's picks are listed.
+- **Quick-buy presets** (Settings > Buy presets): define what SAVE, HALF and FULL buy (gun, pistol, shield, abilities). In the buy menu the three QUICK buttons buy exactly that, only what you can afford. An empty preset shows "SET X PRESET FIRST" and opens the settings tab.
+- **MVP ceremony**: at the end of a match the MVP agent spins in on the hangar stage with a banner, KDA / score cards and confetti. Match MVP = best player on the winning team, then the TEAM MVP of the other side. Tap to skip.
+- **Deathmatch**: free-for-all, 8 players. You and any friends in the room, bots fill the rest (or all bots when you play alone). Random gun on every respawn, respawn after 3 s far from the others, no abilities, buying or spike. Ends at 30 kills or after 6:00 (edit `data/modes.json`). Pick it in the main menu mode row or as the host in a room.
+
 ## Build the APK
 **Option A: GitHub Actions (no Android SDK needed).** Push this folder to a GitHub repo.
 `.github/workflows/android.yml` runs the tests, builds a debug APK and attaches it to the run
@@ -171,6 +211,9 @@ as an artifact: Actions → latest run → *StrikeFive-apk*.
    "Remote Debug" button at the top right of the editor.
 
 ## Run the tests
+
+New: `tests/dm_tests.tscn` (Deathmatch + MVP), `tests/net_dm_test.tscn` (host and client together, `-- --role=host` / `-- --role=client`).
+
 ```
 godot --headless --path . res://tests/test_runner.tscn                              # gunplay
 godot --headless --fixed-fps 60 --path . res://tests/match_tests.tscn                 # rules, economy + full simulated bot match
@@ -178,7 +221,7 @@ godot --headless --fixed-fps 60 --path . res://tests/agent_tests.tscn           
 godot --headless --fixed-fps 60 --path . res://tests/batch2_tests.tscn                # flashes, teleport window, trap, ...
 godot --headless --fixed-fps 60 --path . res://tests/fix_tests.tscn                   # buy menu, map taps, crosshair, bot paths
 godot --headless --fixed-fps 60 --path . res://tests/rules_tests.tscn                 # pre-round, signatures, trap pickup, curve side
-godot --headless --fixed-fps 60 --path . res://tests/ux_tests.tscn                    # settings, button layout, tap pickup, hands on guns, lobby
+godot --headless --fixed-fps 60 --path . res://tests/ux_tests.tscn                    # settings, layout, tap pickup, hands, lobby, aim, quick buy, assist
 # multiplayer: run both at once on one machine
 godot --headless --path . res://tests/net_test.tscn -- --role=host
 godot --headless --path . res://tests/net_test.tscn -- --role=client

@@ -138,6 +138,11 @@ func _physics_process(dt: float) -> void:
 
 	# --- Look ---------------------------------------------------------------
 	var look := PlayerInput.consume_look()
+	if Settings.use_touch_ui():
+		look *= _assist_factor()
+		if Settings.gyro_ads and PlayerInput.ads_active:
+			var g := Input.get_gyroscope()   # rad/s, already in screen orientation on Android
+			look += Vector2(-g.y, -g.x) * rad_to_deg(dt) * Settings.gyro_sens
 	rotate_y(deg_to_rad(-look.x))
 	_pitch = clampf(_pitch - look.y, -88.0, 88.0)
 	head.rotation_degrees.x = _pitch
@@ -347,6 +352,34 @@ func move_direction() -> Vector3:
 	var wish := transform.basis * Vector3(input.x, 0.0, -input.y)
 	wish.y = 0.0
 	return wish
+
+
+## Aim assist (phones): your swipe slows down while the crosshair is over an enemy you can see,
+## so it is easier to stay on target. Never moves the crosshair by itself.
+func _assist_factor() -> float:
+	if Settings.aim_assist <= 0:
+		return 1.0
+	var eye := eye_position()
+	var fwd := aim_direction()
+	var cone := 3.0 if Settings.aim_assist == 1 else 5.0
+	for t in get_tree().get_nodes_in_group("assist_targets"):
+		if t == self or not is_instance_valid(t) or not (t is Node3D):
+			continue
+		if "health" in t and t.health != null and not t.health.alive:
+			continue
+		if "team" in t and int(t.team) >= 0 and int(t.team) == team:
+			continue
+		var to: Vector3 = (t as Node3D).global_position + Vector3(0, 1.25, 0) - eye
+		var d := to.length()
+		if d < 2.0 or d > 70.0:
+			continue
+		if rad_to_deg(fwd.angle_to(to / d)) > cone * (1.0 + 6.0 / d):
+			continue
+		var q := PhysicsRayQueryParameters3D.create(eye, eye + to, 1)
+		if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+			continue
+		return 0.62 if Settings.aim_assist == 1 else 0.42
+	return 1.0
 
 
 func aim_direction() -> Vector3:

@@ -115,11 +115,27 @@ const SPAWNS := {
 	"attack": [[-6, 43], [-3, 41], [0, 43], [3, 41], [6, 43]],
 	"defend": [[-6, -43], [-3, -41], [0, -43], [3, -41], [6, -43]],
 }
+# Every way into a site or the courtyard, where a smoke or Sage wall should sit flush:
+# [centre x, centre z, wall yaw (0 = wall runs along X, PI/2 = along Z), opening width].
+const ENTRANCES := [
+	[-30, 1.5, 0.0, 8.0], [30, 1.5, 0.0, 8.0],            # A / B main choke (where attackers come out of main)
+	[-30, -6.0, 0.0, 8.0], [30, -6.0, 0.0, 8.0],          # main choke -> site
+	[-22, -10.0, PI * 0.5, 8.0], [22, -10.0, PI * 0.5, 8.0],  # link -> site
+	[-10, -7.0, PI * 0.5, 6.0], [10, -7.0, PI * 0.5, 6.0],    # link -> courtyard
+	[0, -10.0, 0.0, 8.0], [0, 10.0, 0.0, 8.0],            # mid top / mid bottom -> courtyard
+	[-26, -28.0, 0.0, 8.0], [26, -28.0, 0.0, 8.0],        # heaven path -> site
+]
+const SNAP_RADIUS := 4.5
+
 # Buy-phase barriers: [center x, center z, size x, size z]. Each team waits in its own spawn
 # behind its own barriers (red for attackers, blue for defenders) until the round starts.
 const BARRIERS := {
 	"attack": [[-10.25, 40, 0.5, 8], [10.25, 40, 0.5, 8], [0, 35.75, 8, 0.5]],
-	"defend": [[-10.25, -34, 0.5, 8], [10.25, -34, 0.5, 8], [0, -29.75, 8, 0.5]],
+	# Like Valorant, the defenders' barrier is pushed out to where the attackers enter: across both
+	# main chokes, both links and mid top, so defenders can hold sites and heaven paths in the
+	# buy phase but never reach the courtyard. Each span is one 8 m entrance (links are 6 m).
+	"defend": [[-30, 1.5, 8, 0.5], [30, 1.5, 8, 0.5], [0, -10.25, 8, 0.5],
+			[-10.25, -7, 0.5, 6], [10.25, -7, 0.5, 6]],
 }
 
 var sun: DirectionalLight3D
@@ -304,6 +320,30 @@ func _build_graph() -> void:
 		id += 1
 	for e in EDGES:
 		graph.connect_points(wp_ids[e[0]], wp_ids[e[1]])
+
+
+## Snaps a smoke / wall spot to the nearest entrance so it sits flush across the opening.
+## `fwd` (flat facing) is only used for walls: the wall must face the opening (across it, not along it).
+## Returns {pos, yaw, snapped, width}; unchanged pos/yaw when nothing is close enough.
+static func snap_to_entrance(pos: Vector3, fwd: Vector3 = Vector3.ZERO, need_facing: bool = false) -> Dictionary:
+	var best := -1
+	var best_d := SNAP_RADIUS
+	for i in ENTRANCES.size():
+		var e: Array = ENTRANCES[i]
+		var d := Vector2(pos.x - float(e[0]), pos.z - float(e[1])).length()
+		if d >= best_d:
+			continue
+		if need_facing and fwd.length() > 0.01:
+			var yaw := float(e[2])
+			var normal := Vector2(sin(yaw), cos(yaw))
+			if absf(normal.dot(Vector2(fwd.x, fwd.z).normalized())) < 0.5:
+				continue
+		best = i
+		best_d = d
+	if best < 0:
+		return {"pos": pos, "yaw": atan2(fwd.x, fwd.z), "snapped": false, "width": 0.0}
+	var en: Array = ENTRANCES[best]
+	return {"pos": Vector3(float(en[0]), pos.y, float(en[1])), "yaw": float(en[2]), "snapped": true, "width": float(en[3])}
 
 
 func set_barriers(on: bool) -> void:

@@ -50,19 +50,19 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = ThemeDB.fallback_font
-	var fire := TButton.new("fire", "FIRE", Vector2(0.885, 0.70), 62)
+	var fire := TButton.new("fire", "FIRE", Vector2(0.888, 0.79), 62)
 	fire.aims = true
 	var fire2 := TButton.new("fire2", "FIRE", Vector2(0.075, 0.42), 40)
-	var ads := TButton.new("ads", "AIM", Vector2(0.775, 0.84), 40)
+	var ads := TButton.new("ads", "AIM", Vector2(0.875, 0.475), 38)
 	ads.toggle = true
-	var jump := TButton.new("jump", "JUMP", Vector2(0.95, 0.47), 36)
-	var crouch := TButton.new("crouch", "CROUCH", Vector2(0.79, 0.57), 33)
+	var jump := TButton.new("jump", "JUMP", Vector2(0.956, 0.658), 36)
+	var crouch := TButton.new("crouch", "CROUCH", Vector2(0.787, 0.917), 33)
 	crouch.toggle = true
 	var reload := TButton.new("reload", "R", Vector2(0.69, 0.92), 28)
 	# Weapon slots (primary / secondary / knife): tap to switch, the equipped one is lit.
 	var slot_btns := []
-	for spec in [["slot_0", "1", 0.69], ["slot_1", "2", 0.80], ["slot_2", "3", 0.91]]:
-		var sbtn := TButton.new(spec[0], spec[1], Vector2(spec[2], 0.2), 31)
+	for spec in [["slot_0", "1", 0.40, 0.90, 27], ["slot_1", "2", 0.50, 0.90, 27], ["slot_2", "3", 0.91, 0.20, 31]]:
+		var sbtn := TButton.new(spec[0], spec[1], Vector2(spec[2], spec[3]), spec[4])
 		sbtn.wide = 2.7
 		slot_btns.append(sbtn)
 	var menu := TButton.new("menu", "II", Vector2(0.965, 0.06), 22)
@@ -75,8 +75,8 @@ func _ready() -> void:
 	sb.shown = false
 	buttons = [fire, fire2, ads, jump, crouch, reload, menu, use, buy, sb]
 	buttons.append_array(slot_btns)
-	# Agent abilities (2x2 grid, right of centre)
-	for spec in [["C", 0.555, 0.655], ["Q", 0.62, 0.655], ["E", 0.555, 0.785], ["X", 0.62, 0.785]]:
+	# Agent abilities (an arc along the bottom, left of centre)
+	for spec in [["C", 0.395, 0.776], ["Q", 0.467, 0.787], ["E", 0.546, 0.79], ["X", 0.618, 0.82]]:
 		var ab := TButton.new("ab_" + spec[0], spec[0], Vector2(spec[1], spec[2]), 27)
 		ab.shown = false
 		buttons.append(ab)
@@ -256,7 +256,14 @@ func _press(b: TButton) -> void:
 		"fire", "fire2": PlayerInput.fire_held = true
 		"ads":
 			PlayerInput.ads_active = not PlayerInput.ads_active
-		"jump": PlayerInput.jump_requested = true
+		"jump":
+			# Jumping leaves the scope, and a crouched player stands up as they jump.
+			PlayerInput.ads_active = false
+			PlayerInput.crouch_held = false
+			for o in buttons:
+				if o.id == "crouch":
+					o.active = false
+			PlayerInput.jump_requested = true
 		"crouch":
 			b.active = not b.active
 			PlayerInput.crouch_held = b.active

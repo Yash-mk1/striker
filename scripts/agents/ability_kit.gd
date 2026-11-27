@@ -11,6 +11,7 @@ var recharge_left: Dictionary = {"C": 0.0, "Q": 0.0, "E": 0.0}
 var ult_points := 0
 var kill_counter := 0          # for kill-based recharges (e.g. Tailwind)
 var unlimited := false         # Training: abilities refill, ultimate always ready
+var locked := false            # Deathmatch: no abilities at all
 
 
 func _init(agent_def: Dictionary) -> void:
@@ -36,10 +37,12 @@ func ult_needed() -> int:
 
 
 func ult_ready() -> bool:
-	return unlimited or ult_points >= ult_needed()
+	return not locked and (unlimited or ult_points >= ult_needed())
 
 
 func can_use(slot: String) -> bool:
+	if locked:
+		return false
 	if slot == "X":
 		return ult_ready()
 	return int(charges.get(slot, 0)) > 0

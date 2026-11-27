@@ -9,7 +9,8 @@ var _groups: Dictionary = {}
 
 
 var _stage: LobbyStage
-var _agent_buttons: Dictionary = {}
+var _agent_card: Button
+var _agent_card_style: StyleBoxFlat
 
 
 func _ready() -> void:
@@ -59,7 +60,7 @@ func _ready() -> void:
 	col.add_child(sub)
 	col.add_child(_big_button("START MATCH", Color(1, 0.33, 0.3), _start_match))
 	col.add_child(_section("BOT MATCH"))
-	col.add_child(_choice("mode", [["swiftplay", "Swiftplay"], ["standard", "Standard"]], _mode))
+	col.add_child(_choice("mode", [["swiftplay", "Swiftplay"], ["standard", "Standard"], ["deathmatch", "Deathmatch"]], _mode))
 	col.add_child(_choice("side", [["attack", "Attack"], ["defend", "Defend"], ["random", "Random"]], _side))
 	col.add_child(_choice("diff", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], _diff))
 	col.add_child(_section("MORE"))
@@ -81,57 +82,42 @@ func _ready() -> void:
 	var gear := _small_button("SETTINGS", func(): SettingsScreen.open(self))
 	tr.add_child(gear)
 
-	# Bottom: agent picker strip
-	var strip_bg := PanelContainer.new()
-	var ssb := psb.duplicate() as StyleBoxFlat
-	ssb.content_margin_top = 10
-	ssb.content_margin_bottom = 10
-	strip_bg.add_theme_stylebox_override("panel", ssb)
-	strip_bg.anchor_left = 0.0
-	strip_bg.anchor_right = 1.0
-	strip_bg.anchor_top = 1.0
-	strip_bg.anchor_bottom = 1.0
-	strip_bg.offset_left = 18 + 470 + 16
-	strip_bg.offset_right = -18
-	strip_bg.offset_top = -112
-	strip_bg.offset_bottom = -18
-	add_child(strip_bg)
-	var sscroll := ScrollContainer.new()
-	sscroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	strip_bg.add_child(sscroll)
-	var strip := HBoxContainer.new()
-	strip.add_theme_constant_override("separation", 8)
-	sscroll.add_child(strip)
-	var group := ButtonGroup.new()
-	for id in GameData.agent_order:
-		var a := GameData.agent(id)
-		var b := Button.new()
-		b.text = "%s\n%s" % [a.name, a.role]
-		b.toggle_mode = true
-		b.button_group = group
-		b.button_pressed = id == _agent
-		b.custom_minimum_size = Vector2(124, 70)
-		b.add_theme_font_size_override("font_size", 17)
-		var pal: Array = a.get("palette", {}).get("secondary", [1, 1, 1])
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.12, 0.13, 0.16)
-		sb.border_width_bottom = 4
-		sb.border_color = Color(float(pal[0]), float(pal[1]), float(pal[2]))
-		sb.set_corner_radius_all(8)
-		var sbp := sb.duplicate() as StyleBoxFlat
-		sbp.bg_color = Color(0.25, 0.27, 0.33)
-		sbp.border_width_top = 2
-		sbp.border_width_left = 2
-		sbp.border_width_right = 2
-		b.add_theme_stylebox_override("normal", sb)
-		b.add_theme_stylebox_override("hover", sbp)
-		b.add_theme_stylebox_override("pressed", sbp)
-		var v: String = id
-		b.pressed.connect(func():
-			_agent = v
-			_refresh_stage())
-		strip.add_child(b)
-		_agent_buttons[id] = b
+	# Bottom: the agent card. Tap it to open the full agent select (inspect abilities, lock in).
+	_agent_card = Button.new()
+	_agent_card.anchor_left = 0.0
+	_agent_card.anchor_right = 1.0
+	_agent_card.anchor_top = 1.0
+	_agent_card.anchor_bottom = 1.0
+	_agent_card.offset_left = 18 + 470 + 16
+	_agent_card.offset_right = -18
+	_agent_card.offset_top = -96
+	_agent_card.offset_bottom = -18
+	_agent_card.add_theme_font_size_override("font_size", 24)
+	var csb := StyleBoxFlat.new()
+	csb.bg_color = Color(0.04, 0.05, 0.07, 0.86)
+	csb.border_width_bottom = 5
+	csb.set_corner_radius_all(12)
+	_agent_card_style = csb
+	for st in ["normal", "hover", "pressed"]:
+		_agent_card.add_theme_stylebox_override(st, csb)
+	_agent_card.pressed.connect(open_agent_select)
+	add_child(_agent_card)
+	_update_agent_card()
+
+
+func open_agent_select() -> AgentSelect:
+	var sel := AgentSelect.open(self, {"current": _agent, "on_lock": func(id: String):
+		_agent = id
+		_refresh_stage()
+		_update_agent_card()})
+	return sel
+
+
+func _update_agent_card() -> void:
+	var a := GameData.agent(_agent)
+	var pal: Array = a.get("palette", {}).get("secondary", [1, 1, 1])
+	_agent_card_style.border_color = Color(float(pal[0]), float(pal[1]), float(pal[2]))
+	_agent_card.text = "AGENT:  %s   •   %s        tap to inspect & change" % [str(a.name).to_upper(), str(a.role)]
 
 
 ## Your agent centre stage; the next agents in the roster fill the squad pads.

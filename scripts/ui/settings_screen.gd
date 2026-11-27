@@ -5,12 +5,18 @@ extends Control
 
 signal closed
 
-static func open(parent: Node) -> SettingsScreen:
+var _start_tab := ""
+var _tabs: TabContainer
+var _presets_page: VBoxContainer
+
+
+static func open(parent: Node, tab := "") -> SettingsScreen:
 	# Own canvas layer so it always draws above the match HUD and touch buttons.
 	var layer := CanvasLayer.new()
 	layer.layer = 50
 	parent.add_child(layer)
 	var s := SettingsScreen.new()
+	s._start_tab = tab
 	layer.add_child(s)
 	s.tree_exited.connect(layer.queue_free)
 	return s
@@ -48,9 +54,14 @@ func _ready() -> void:
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tabs.add_theme_font_size_override("font_size", 22)
 	outer.add_child(tabs)
+	_tabs = tabs
 	tabs.add_child(_controls_tab())
+	tabs.add_child(_presets_tab())
 	tabs.add_child(_video_tab())
 	tabs.add_child(_profile_tab())
+	for i in tabs.get_tab_count():
+		if tabs.get_tab_title(i) == _start_tab:
+			tabs.current_tab = i
 
 
 func _page(name_: String) -> VBoxContainer:
@@ -71,6 +82,38 @@ func _controls_tab() -> Control:
 	v.add_child(_slider("Crosshair height (0 = centre)", 0.0, Player.AIM_RAISE_MAX, 0.5, Settings.crosshair_height, "%.1f°", func(x): Settings.crosshair_height = x))
 	v.add_child(_slider("All buttons size", 0.6, 1.6, 0.05, Settings.button_scale, "%.2fx", func(x): Settings.button_scale = x; Settings.changed.emit()))
 	v.add_child(_slider("Buttons opacity", 0.2, 1.0, 0.05, Settings.controls_opacity, "%.2f", func(x): Settings.controls_opacity = x))
+	var aa := HBoxContainer.new()
+	aa.add_theme_constant_override("separation", 10)
+	var al := Label.new()
+	al.text = "Aim assist"
+	al.custom_minimum_size = Vector2(330, 0)
+	al.add_theme_font_size_override("font_size", 22)
+	aa.add_child(al)
+	var agroup := ButtonGroup.new()
+	for i in 3:
+		var ab := Button.new()
+		ab.text = ["Off", "Low", "High"][i]
+		ab.toggle_mode = true
+		ab.button_group = agroup
+		ab.button_pressed = Settings.aim_assist == i
+		ab.custom_minimum_size = Vector2(130, 52)
+		ab.add_theme_font_size_override("font_size", 20)
+		ab.pressed.connect(func(): Settings.aim_assist = i)
+		aa.add_child(ab)
+	v.add_child(aa)
+	var gyro := CheckButton.new()
+	gyro.text = "Gyro aiming while scoped (tilt the phone)"
+	gyro.button_pressed = Settings.gyro_ads
+	gyro.add_theme_font_size_override("font_size", 22)
+	gyro.toggled.connect(func(on): Settings.gyro_ads = on)
+	v.add_child(gyro)
+	v.add_child(_slider("Gyro sensitivity", 0.2, 3.0, 0.1, Settings.gyro_sens, "%.1f", func(x): Settings.gyro_sens = x))
+	var steps := CheckButton.new()
+	steps.text = "Footstep markers (show where enemy steps come from)"
+	steps.button_pressed = Settings.footstep_hints
+	steps.add_theme_font_size_override("font_size", 22)
+	steps.toggled.connect(func(on): Settings.footstep_hints = on)
+	v.add_child(steps)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	var edit := _btn("EDIT BUTTON LAYOUT", Color(0.3, 0.55, 0.85))
@@ -118,6 +161,124 @@ func _video_tab() -> Control:
 	fps.toggled.connect(func(on): Settings.show_fps = on)
 	v.add_child(fps)
 	return v.get_parent()
+
+
+const GUN_LABELS := {"": "No gun", "spectre": "Spectre", "phantom": "Phantom", "vandal": "Vandal", "operator": "Operator"}
+const SIDE_LABELS := {"": "Keep mine", "ghost": "Ghost", "sheriff": "Sheriff"}
+const SHIELD_LABELS := {"none": "None", "light": "Light", "heavy": "Heavy"}
+
+
+## Buy presets: what SAVE / HALF / FULL buy in the quick-buy row of the buy menu.
+func _presets_tab() -> Control:
+	var v := _page("Buy presets")
+	_presets_page = v
+	_fill_presets()
+	return v.get_parent()
+
+
+func _fill_presets() -> void:
+	var v := _presets_page
+	for c in v.get_children():
+		c.queue_free()
+	var intro := Label.new()
+	intro.text = "Choose what each quick-buy button buys. It only buys what you can afford, in this order: gun, pistol, shield, abilities."
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.add_theme_font_size_override("font_size", 18)
+	intro.add_theme_color_override("font_color", Color(1, 1, 1, 0.65))
+	v.add_child(intro)
+	for tier in BuyPresets.TIERS:
+		var t: String = tier
+		var set_ := BuyPresets.is_set(t)
+		var p := BuyPresets.get_preset(t)
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 12)
+		var hl := Label.new()
+		hl.text = "%s BUY" % BuyPresets.NAMES[t]
+		hl.add_theme_font_size_override("font_size", 28)
+		hl.add_theme_color_override("font_color", [Color(0.6, 0.85, 0.7), Color(0.95, 0.85, 0.5), Color(1.0, 0.6, 0.5)][BuyPresets.TIERS.find(t)])
+		head.add_child(hl)
+		var stl := Label.new()
+		stl.text = "saved" if set_ else "not set yet"
+		stl.add_theme_font_size_override("font_size", 18)
+		stl.add_theme_color_override("font_color", Color(0.5, 1, 0.65) if set_ else Color(1, 0.7, 0.4))
+		stl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(stl)
+		var sug := _btn("USE SUGGESTED", Color(0.28, 0.5, 0.7))
+		sug.custom_minimum_size = Vector2(220, 48)
+		sug.pressed.connect(func():
+			BuyPresets.save(t, BuyPresets.suggested(t))
+			_fill_presets())
+		head.add_child(sug)
+		var clr := _btn("CLEAR", Color(0.5, 0.3, 0.3))
+		clr.custom_minimum_size = Vector2(130, 48)
+		clr.pressed.connect(func():
+			BuyPresets.clear(t)
+			_fill_presets())
+		head.add_child(clr)
+		v.add_child(head)
+		v.add_child(_choice_row("Gun", BuyPresets.GUNS, GUN_LABELS, str(p.gun), func(x): BuyPresets.set_field(t, "gun", x); _fill_presets()))
+		v.add_child(_choice_row("Pistol", BuyPresets.SIDES, SIDE_LABELS, str(p.side), func(x): BuyPresets.set_field(t, "side", x); _fill_presets()))
+		v.add_child(_choice_row("Shield", BuyPresets.SHIELDS, SHIELD_LABELS, str(p.shield), func(x): BuyPresets.set_field(t, "shield", x); _fill_presets()))
+		var ar := HBoxContainer.new()
+		ar.add_theme_constant_override("separation", 10)
+		var al := Label.new()
+		al.text = "Abilities"
+		al.custom_minimum_size = Vector2(110, 0)
+		al.add_theme_font_size_override("font_size", 20)
+		ar.add_child(al)
+		for slot in BuyPresets.ABIL_SLOTS:
+			var sl: String = slot
+			var n := int(p.abil[sl])
+			var minus := _btn("-", Color(0.25, 0.27, 0.32))
+			minus.custom_minimum_size = Vector2(56, 48)
+			minus.pressed.connect(func():
+				BuyPresets.set_field(t, "abil", int(BuyPresets.get_preset(t).abil[sl]) - 1, sl)
+				_fill_presets())
+			var lab := Label.new()
+			lab.text = "%s  x%d" % [sl, n]
+			lab.custom_minimum_size = Vector2(86, 0)
+			lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			lab.add_theme_font_size_override("font_size", 22)
+			var plus := _btn("+", Color(0.25, 0.27, 0.32))
+			plus.custom_minimum_size = Vector2(56, 48)
+			plus.pressed.connect(func():
+				BuyPresets.set_field(t, "abil", int(BuyPresets.get_preset(t).abil[sl]) + 1, sl)
+				_fill_presets())
+			ar.add_child(minus)
+			ar.add_child(lab)
+			ar.add_child(plus)
+		v.add_child(ar)
+		v.add_child(HSeparator.new())
+	var note := Label.new()
+	note.text = "Abilities are capped by what your agent can hold (e.g. Updraft can't go past its max). Ultimates can't be bought."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.add_theme_font_size_override("font_size", 16)
+	note.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
+	v.add_child(note)
+
+
+func _choice_row(title: String, ids: Array, labels: Dictionary, current: String, cb: Callable) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var l := Label.new()
+	l.text = title
+	l.custom_minimum_size = Vector2(110, 0)
+	l.add_theme_font_size_override("font_size", 20)
+	row.add_child(l)
+	var group := ButtonGroup.new()
+	for id in ids:
+		var b := Button.new()
+		b.text = str(labels.get(id, id))
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = current == id
+		b.custom_minimum_size = Vector2(0, 48)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 18)
+		var v: String = id
+		b.pressed.connect(func(): cb.call(v))
+		row.add_child(b)
+	return row
 
 
 func _profile_tab() -> Control:

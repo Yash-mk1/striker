@@ -173,6 +173,14 @@ func is_reflex_view() -> bool:
 var _ads_blend := 0.0
 
 
+## Aiming a sidearm: the HUD shows an iron-sight view from behind the slide (rear notch,
+## front post) instead of the model, like looking down a real pistol.
+func is_iron_view() -> bool:
+	var s := state()
+	return s != null and _ads_blend > 0.85 and not s.def.has("reflex") and not s.reloading \
+		and s.def.get("slot") == "sidearm" and not s.is_melee()
+
+
 func current_spread() -> float:
 	return _last_spread
 
@@ -376,7 +384,7 @@ func _animate(dt: float, s: WeaponState) -> void:
 	if m == null:
 		return
 	_ads_blend = move_toward(_ads_blend, 1.0 if ads and equip_left <= 0.0 else 0.0, dt * 7.0)
-	m.visible = not is_scoped() and not is_reflex_view()
+	m.visible = not is_scoped() and not is_reflex_view() and not is_iron_view()
 
 	# Recoil punch recovers smoothly.
 	_recoil_punch = _recoil_punch.lerp(Vector2.ZERO, clampf(dt * 9.0, 0.0, 1.0))

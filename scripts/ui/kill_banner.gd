@@ -5,7 +5,7 @@ extends RefCounted
 ## the button layout (Settings > Edit button layout), default on the left side of the screen.
 
 const ID := "kill_banner"
-const DEFAULT_ANCHOR := Vector2(0.21, 0.34)
+const DEFAULT_ANCHOR := Vector2(0.507, 0.58)
 const RADIUS := 46.0          # reference pixels at 720p
 const SHOW_TIME := 1.8
 

@@ -76,6 +76,7 @@ var _net_weapon := ""
 
 
 func _ready() -> void:
+	add_to_group("assist_targets")
 	collision_layer = 8
 	collision_mask = 1
 	rng.randomize()
@@ -437,7 +438,7 @@ func _physics_process(dt: float) -> void:
 		velocity.z = _dash_vel.z
 	velocity.y = (0.0 if velocity.y < 0.0 else velocity.y) if is_on_floor() and velocity.y <= 0.0 else velocity.y - 16.0 * dt
 	move_and_slide()
-	if controller == "ai" and manager and manager.phase == MatchManager.Phase.COMBAT:
+	if controller == "ai" and manager and manager.phase == MatchManager.Phase.COMBAT and manager.bots_use_abilities():
 		_abil_t -= dt
 		if _abil_t <= 0.0:
 			_abil_t = 0.5

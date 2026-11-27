@@ -20,7 +20,18 @@ func _ready() -> void:
 		_banner = t
 		_banner_color = c
 		_banner_t = 3.0)
-	manager.match_ended.connect(func(info): _end_info = info)
+	manager.match_ended.connect(_on_match_ended)
+
+
+func _on_match_ended(info: Dictionary) -> void:
+	_end_info = info
+	if info.has("mvp") and not (info.mvp as Dictionary).is_empty():
+		var nm := manager.human_stats.display_name if manager.human_stats else ""
+		var team := manager.human_stats.team if manager.human_stats else 0
+		ceremony = MvpCeremony.attach(self, info, team, nm)
+
+
+var ceremony: MvpCeremony
 
 
 func _process(dt: float) -> void:
@@ -47,6 +58,8 @@ func _draw() -> void:
 
 	_draw_top_bar(sz, u, my_team)
 	_draw_minimap(sz, u, my_team)
+	if Settings.footstep_hints:
+		_draw_footsteps(sz, u, my_team)
 
 	# Phase prompts
 	if manager.phase == MatchManager.Phase.BUY and manager.human_stats and manager.human_stats.alive:
@@ -79,6 +92,21 @@ func _draw() -> void:
 			_text(Vector2(0, c.y + 80 * u), "HOLD USE TO PLANT" if on_site else "YOU CARRY THE SPIKE — go to a site",
 				int(16 * u), Color(1, 0.8, 0.3, 0.9), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 
+	# Who killed you, and how much health they have left (shared automatically on death).
+	if manager.human and not manager.human_stats.alive and not manager.human_killer.is_empty():
+		var k: Dictionary = manager.human_killer
+		var w2 := 330.0 * u
+		var kr := Rect2(c.x - w2 * 0.5, sz.y * 0.34, w2, 62 * u)
+		draw_rect(kr, Color(0, 0, 0, 0.55))
+		draw_rect(Rect2(kr.position, Vector2(4 * u, kr.size.y)), Color(1, 0.35, 0.3))
+		_text(Vector2(kr.position.x + 16 * u, kr.position.y + 24 * u), "KILLED BY  %s" % str(k.name).to_upper(), int(19 * u), Color.WHITE)
+		var hp := clampi(int(k.hp), 0, 100)
+		_text(Vector2(kr.position.x + 16 * u, kr.position.y + 50 * u), "%d HP left%s" % [hp, "  •  HEADSHOT" if k.headshot else ""],
+			int(15 * u), Color(1, 0.8, 0.4))
+		var bar := Rect2(kr.end.x - 120 * u, kr.position.y + 38 * u, 100 * u, 8 * u)
+		draw_rect(bar, Color(1, 1, 1, 0.15))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * hp / 100.0, bar.size.y)), Color(0.45, 1.0, 0.55) if hp > 40 else Color(1, 0.4, 0.3))
+
 	# Spectating
 	if manager.human and not manager.human_stats.alive and manager.spectating:
 		_text(Vector2(0, sz.y - 120 * u), "SPECTATING  %s   (SWAP to switch)" % manager.spectating.display_name,
@@ -95,7 +123,73 @@ func _draw() -> void:
 		_draw_scoreboard(sz, u, my_team)
 
 
+## Footstep markers: a small chevron on a ring round the crosshair points to every enemy that is
+## running nearby (walking and crouching stay silent, like the real sound). Brighter = closer.
+const STEP_RANGE := 26.0
+func _draw_footsteps(sz: Vector2, u: float, my_team: int) -> void:
+	var me: Node3D = manager.human
+	if me == null or not manager.human_stats.alive or manager.phase != MatchManager.Phase.COMBAT:
+		return
+	var c := sz * 0.5
+	var ring := sz.y * 0.2
+	var inv := me.global_transform.basis.inverse()
+	var t := Time.get_ticks_msec() / 1000.0
+	for id in manager.bodies:
+		var b: Node3D = manager.bodies[id]
+		if b == me or not is_instance_valid(b) or not ("stats" in b) or b.stats == null:
+			continue
+		if b.stats.team == my_team or not b.stats.alive:
+			continue
+		var spd: float = b.horizontal_speed() if b.has_method("horizontal_speed") else 0.0
+		if spd < 4.8:
+			continue
+		var local := inv * (b.global_position - me.global_position)
+		var d := Vector2(local.x, local.z).length()
+		if d > STEP_RANGE or d < 0.5:
+			continue
+		var dir := Vector2(local.x, local.z) / d
+		# Step cadence: a pulse about every 0.38 s, offset per body so they don't all blink together.
+		var pulse := 0.55 + 0.45 * maxf(0.0, sin((t + float(id) * 0.37) * TAU / 0.38))
+		var a := clampf(1.0 - d / STEP_RANGE, 0.4, 1.0) * pulse
+		var p := c + dir * ring
+		var perp := Vector2(-dir.y, dir.x)
+		var k := 1.7 * u
+		var tip := p + dir * 11 * k
+		var col := Color(1, 1, 1, a)
+		var shade := Color(0, 0, 0, a * 0.55)
+		draw_colored_polygon(PackedVector2Array([tip, p + perp * 10 * k - dir * 5 * k, p - perp * 10 * k - dir * 5 * k]), shade)
+		draw_line(p + perp * 9 * k, tip, shade, 6.0 * u, true)
+		draw_line(p - perp * 9 * k, tip, shade, 6.0 * u, true)
+		draw_line(p + perp * 9 * k, tip, col, 3.5 * u, true)
+		draw_line(p - perp * 9 * k, tip, col, 3.5 * u, true)
+		draw_line(p + perp * 5 * k - dir * 6 * k, tip - dir * 6 * k, Color(col, a * 0.7), 2.5 * u, true)
+
+
+func _draw_dm_top_bar(sz: Vector2, u: float) -> void:
+	var cx := sz.x * 0.5
+	var y := 46 * u
+	var t := maxf(manager.time_left, 0.0)
+	draw_rect(Rect2(cx - 70 * u, y - 30 * u, 140 * u, 40 * u), Color(0, 0, 0, 0.5))
+	_text(Vector2(cx - 70 * u, y), "%d:%02d" % [int(t) / 60, int(t) % 60], int(26 * u), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 140 * u)
+	var rank: Array = (manager as DeathmatchManager).ranking()
+	var me := manager.human_stats
+	var my_kills := me.kills if me else 0
+	var place := rank.find(me) + 1 if me else 0
+	_text(Vector2(cx - 250 * u, y), "YOU  %d" % my_kills, int(26 * u), Color(0.45, 0.85, 1.0), HORIZONTAL_ALIGNMENT_CENTER, 170 * u)
+	var lead: CombatantStats = rank[0]
+	var lead_txt := "%s  %d" % [("YOU" if lead == me else lead.display_name.to_upper()), lead.kills]
+	_text(Vector2(cx + 80 * u, y), lead_txt, int(26 * u), Color(1, 0.8, 0.4), HORIZONTAL_ALIGNMENT_CENTER, 200 * u)
+	_text(Vector2(cx - 150 * u, y + 24 * u), "PLACE %d / %d   •   FIRST TO %d" % [place, rank.size(), int(manager.mode.get("kill_target", 30))],
+		int(14 * u), Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, 300 * u)
+	if me and not me.alive and manager.phase == MatchManager.Phase.COMBAT:
+		_text(Vector2(0, sz.y * 0.62), "RESPAWNING IN %d" % ceili(manager.respawn_in()), int(34 * u), Color(1, 0.85, 0.4),
+			HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+
+
 func _draw_top_bar(sz: Vector2, u: float, my_team: int) -> void:
+	if manager.is_ffa():
+		_draw_dm_top_bar(sz, u)
+		return
 	var cx := sz.x * 0.5
 	var y := 46 * u
 	# Timer / spike
@@ -143,7 +237,7 @@ func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 	var size := 170.0 * u
 	var origin := Vector2(14 * u, 34 * u)   # top-left, clear of the thumb buttons
 	var scale := size / FoundryMap.BOUNDS.size.x
-	var flip := manager.side_of_team(my_team) == MatchRules.Side.ATTACK  # attackers see their spawn at the bottom
+	var flip := manager.is_ffa() or manager.side_of_team(my_team) == MatchRules.Side.ATTACK  # attackers see their spawn at the bottom
 	var to_map := func(p: Vector3) -> Vector2:
 		var x := (p.x - FoundryMap.BOUNDS.position.x) * scale
 		var y := (p.z - FoundryMap.BOUNDS.position.y) * scale
@@ -189,7 +283,33 @@ func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 			draw_circle(p, 4 * u, Color(1, 0.35, 0.3))
 
 
+func _draw_ffa_scoreboard(sz: Vector2, u: float) -> void:
+	var w := 640 * u
+	var x := sz.x * 0.5 - w * 0.5
+	var y := 160 * u
+	var rows: Array = (manager as DeathmatchManager).ranking()
+	draw_rect(Rect2(x - 12 * u, y - 34 * u, w + 24 * u, (rows.size() * 30 + 60) * u), Color(0.04, 0.05, 0.07, 0.88))
+	_text(Vector2(x, y), "#   PLAYER", int(15 * u), Color(1, 1, 1, 0.6))
+	for h in [["K / D / A", 380], ["SCORE", 520]]:
+		_text(Vector2(x + h[1] * u, y), h[0], int(15 * u), Color(1, 1, 1, 0.6))
+	y += 30 * u
+	var i := 1
+	for s in rows:
+		var mine: bool = s == manager.human_stats
+		var col := Color(1, 0.9, 0.5) if mine else Color(1, 1, 1, 0.9)
+		if not s.alive:
+			col.a *= 0.55
+		_text(Vector2(x, y), "%d   %s%s" % [i, s.display_name, ("  (you)" if mine else "")], int(17 * u), col)
+		_text(Vector2(x + 380 * u, y), s.kda(), int(17 * u), col)
+		_text(Vector2(x + 520 * u, y), str(s.score), int(17 * u), col)
+		y += 30 * u
+		i += 1
+
+
 func _draw_scoreboard(sz: Vector2, u: float, my_team: int) -> void:
+	if manager.is_ffa():
+		_draw_ffa_scoreboard(sz, u)
+		return
 	var w := 720 * u
 	var x := sz.x * 0.5 - w * 0.5
 	var y := 160 * u
@@ -221,6 +341,16 @@ func _draw_scoreboard(sz: Vector2, u: float, my_team: int) -> void:
 func _draw_end(sz: Vector2, u: float) -> void:
 	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.03, 0.04, 0.06, 0.92))
 	var my_team := manager.human_stats.team if manager.human_stats else 0
+	if manager.is_ffa():
+		var rank: Array = (manager as DeathmatchManager).ranking()
+		var place := rank.find(manager.human_stats) + 1
+		var won := place == 1
+		_text(Vector2(0, 110 * u), "VICTORY" if won else "PLACE %d" % place, int(64 * u),
+			Color(0.4, 1.0, 0.7) if won else Color(1, 0.85, 0.5), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+		_draw_ffa_scoreboard(sz, u)
+		var hint2 := "Tap II to return to the lobby" if Net.is_host() else ("Waiting for the host..." if Net.online else "Tap II for the menu")
+		_text(Vector2(0, sz.y - 40 * u), hint2, int(18 * u), Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+		return
 	var w: int = _end_info.get("winner_team", -1)
 	var title := "DRAW"
 	var col := Color(1, 1, 1)

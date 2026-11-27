@@ -27,6 +27,24 @@ func _ready() -> void:
 # Activation (authority)
 # =============================================================================
 
+## Where a Barrier Orb would go (also drives the hologram preview): in front of the caster, and
+## snapped flush across a nearby entrance when it faces one. Returns {pos, yaw, snapped}.
+func wall_placement(from: Vector3, dir: Vector3, p: Dictionary) -> Dictionary:
+	var fwd := Vector3(dir.x, 0, dir.z).normalized()
+	var pos := from + fwd * float(p.get("distance", 4.0))
+	pos = Vector3(pos.x, 0.0, pos.z)
+	if snap_enabled():
+		var sn := FoundryMap.snap_to_entrance(pos, fwd, true)
+		if sn.snapped:
+			return {"pos": sn.pos, "yaw": sn.yaw, "snapped": true}
+	return {"pos": pos, "yaw": atan2(fwd.x, fwd.z), "snapped": false}
+
+
+## Entrance snapping only exists on the Foundry map.
+func snap_enabled() -> bool:
+	return host != null and host.get("map") is FoundryMap
+
+
 ## aim: {origin: Vector3, dir: Vector3, targets: Array[Vector3] (map abilities)}
 func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 	var kit: AbilityKit = caster.kit
@@ -87,7 +105,10 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 				if Vector2(tp.x - caster.global_position.x, tp.z - caster.global_position.z).length() > float(p.range):
 					var flat := Vector3(tp.x - caster.global_position.x, 0, tp.z - caster.global_position.z).normalized()
 					tp = caster.global_position + flat * float(p.range)
-				spawn({"kind": "smoke", "pos": Vector3(tp.x, 0.0, tp.z), "radius": p.radius, "duration": p.duration})
+				var smoke_pos := Vector3(tp.x, 0.0, tp.z)
+				if snap_enabled() and float(p.radius) >= 3.5:
+					smoke_pos = FoundryMap.snap_to_entrance(smoke_pos).pos
+				spawn({"kind": "smoke", "pos": smoke_pos, "radius": p.radius, "duration": p.duration})
 		"orbital":
 			var targets2: Array = aim.get("targets", [])
 			if targets2.is_empty():
@@ -228,9 +249,8 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 			_hunters_fury(caster, p, ab.name)
 		"barrier":
 			kit.consume(slot)
-			var fwd := Vector3(dir.x, 0, dir.z).normalized()
-			var pos := caster.global_position + fwd * float(p.distance)
-			spawn({"kind": "wall", "pos": Vector3(pos.x, 0.0, pos.z), "yaw": atan2(fwd.x, fwd.z),
+			var wp := wall_placement(caster.global_position, dir, p)
+			spawn({"kind": "wall", "pos": wp.pos, "yaw": wp.yaw,
 				"segments": p.segments, "seg_w": p.segment_width, "height": p.height, "health": p.health,
 				"fortified": p.fortified_health, "fortify_delay": p.fortify_delay, "duration": p.duration})
 		"heal":
@@ -1078,6 +1098,9 @@ class Projectile extends Effect:
 		if authority:
 			var payload: Dictionary = (spec.payload as Dictionary).duplicate(true)
 			payload["pos"] = Vector3(global_position.x, maxf(global_position.y - 0.05, 0.0), global_position.z)
+			if str(payload.get("kind", "")) == "smoke" and float(payload.get("radius", 0.0)) >= 3.5 and world.snap_enabled():
+				var sp := FoundryMap.snap_to_entrance(payload["pos"])
+				payload["pos"] = Vector3(sp.pos.x, payload["pos"].y, sp.pos.z)
 			world.spawn(payload)
 		queue_free()
 

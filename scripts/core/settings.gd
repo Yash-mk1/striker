@@ -10,6 +10,11 @@ var ads_sensitivity: float = 0.8
 var mouse_sensitivity: float = 0.12    # desktop testing: degrees per pixel
 var quality: int = 1                   # 0 low, 1 medium, 2 high
 var show_fps: bool = true
+var buy_presets: Dictionary = {}       # tier -> preset, see BuyPresets (empty until the player defines them)
+var aim_assist: int = 1                # 0 off, 1 low (slows your swipe over an enemy), 2 high
+var gyro_ads: bool = false             # phone: tilt to fine-aim while scoped
+var gyro_sens: float = 1.0
+var footstep_hints: bool = true        # on-screen footstep direction markers (phones can't hear well)
 var controls_opacity: float = 0.55
 var button_scale: float = 1.0
 var crosshair_height: float = 3.0      # degrees the crosshair sits above screen centre (0 = centred)
@@ -37,6 +42,11 @@ func load_settings() -> void:
 	infinite_ammo = cfg.get_value("training", "infinite_ammo", infinite_ammo)
 	quality = cfg.get_value("video", "quality", quality)
 	show_fps = cfg.get_value("video", "show_fps", show_fps)
+	aim_assist = cfg.get_value("controls", "aim_assist", aim_assist)
+	buy_presets = cfg.get_value("buy", "presets", buy_presets)
+	gyro_ads = cfg.get_value("controls", "gyro_ads", gyro_ads)
+	gyro_sens = cfg.get_value("controls", "gyro_sens", gyro_sens)
+	footstep_hints = cfg.get_value("controls", "footstep_hints", footstep_hints)
 	player_name = cfg.get_value("profile", "name", player_name)
 
 
@@ -52,6 +62,11 @@ func save_settings() -> void:
 	cfg.set_value("training", "infinite_ammo", infinite_ammo)
 	cfg.set_value("video", "quality", quality)
 	cfg.set_value("video", "show_fps", show_fps)
+	cfg.set_value("controls", "aim_assist", aim_assist)
+	cfg.set_value("buy", "presets", buy_presets)
+	cfg.set_value("controls", "gyro_ads", gyro_ads)
+	cfg.set_value("controls", "gyro_sens", gyro_sens)
+	cfg.set_value("controls", "footstep_hints", footstep_hints)
 	cfg.set_value("profile", "name", player_name)
 	cfg.save(PATH)
 	changed.emit()

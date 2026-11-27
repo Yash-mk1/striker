@@ -54,6 +54,30 @@
       "overtime_credits": 5000
     }
   },
+  "deathmatch": {
+    "name": "Deathmatch",
+    "description": "Free-for-all. Everyone respawns after a few seconds with a random gun. First to the kill target, or the most kills when time runs out.",
+    "free_for_all": true,
+    "players": 8,
+    "kill_target": 30,
+    "time_limit": 360.0,
+    "respawn_time": 3.0,
+    "team_size": 5,
+    "rounds_to_win": 1,
+    "swap_after": 99,
+    "overtime": "none",
+    "max_rounds": 1,
+    "buy_time": 0.0,
+    "round_time": 360.0,
+    "round_end_time": 3.0,
+    "match_end_time": 12.0,
+    "spike_timer": 45.0,
+    "plant_time": 4.0,
+    "defuse_time": 7.0,
+    "defuse_checkpoint": 0.5,
+    "detonation_radius": 14.0,
+    "economy": {"start": 0, "win": 0, "loss": [0, 0, 0], "kill": 0, "plant": 0, "cap": 0, "overtime_credits": 0}
+  },
   "bot_difficulty": {
     "easy":   { "reaction": 0.75, "aim_error": 3.2, "headshot": 0.08, "turn_speed": 220.0, "spot_range": 45.0 },
     "normal": { "reaction": 0.45, "aim_error": 1.8, "headshot": 0.18, "turn_speed": 360.0, "spot_range": 60.0 },

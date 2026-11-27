@@ -125,9 +125,25 @@ func _map_tests() -> void:
 			if o.x > room[0] and o.x < room[1] and o.z > room[2] and o.z < room[3] and FoundryMap.plant_site_at(o) == "":
 				in_spawn += 1
 	check(in_spawn == 10, "both teams start in their own spawn room, nobody on a site (%d/10)" % in_spawn)
-	# Defender barriers seal the defender spawn exits only.
+	# Defender barriers sit across the attackers' entrances (mains, links, mid top), never at spawn.
+	var entry_areas := ["a_choke", "b_choke", "mid_n", "a_link", "b_link"]
+	var sealed := {}
 	for spec in FoundryMap.BARRIERS["defend"]:
-		check(float(spec[1]) < -28.0, "defender barrier at z %.1f sits at the defender spawn" % float(spec[1]))
+		var hit := ""
+		for a in entry_areas:
+			var r: Array = FoundryMap.AREAS[a]
+			if float(spec[0]) >= r[0] and float(spec[0]) <= r[1] and float(spec[1]) >= r[2] and float(spec[1]) <= r[3]:
+				hit = a
+		check(hit != "", "defender barrier (%.1f, %.1f) sits across an attacker entrance (%s)" % [float(spec[0]), float(spec[1]), hit])
+		sealed[hit] = true
+	check(sealed.size() == 5, "defender barriers cover all five entrances (%d/5)" % sealed.size())
+	# Smokes and Sage's wall lock flush onto the entrances.
+	var sn := FoundryMap.snap_to_entrance(Vector3(-28.5, 0, -4.0))
+	check(sn.snapped and absf(sn.pos.x + 30.0) < 0.01 and absf(sn.pos.z + 6.0) < 0.01, "a smoke landing near A main's site entrance centres on it")
+	check(not FoundryMap.snap_to_entrance(Vector3(0, 0, 25)).snapped, "a smoke far from any entrance stays where it landed")
+	check(not FoundryMap.snap_to_entrance(Vector3(-30, 0, -4.0), Vector3(1, 0, 0), true).snapped, "a wall facing along the opening does not snap")
+	var wsn := FoundryMap.snap_to_entrance(Vector3(-30, 0, -4.0), Vector3(0, 0, -1), true)
+	check(wsn.snapped and absf(wsn.width - 8.0) < 0.01, "a wall facing the opening snaps across the 8 m entrance")
 	fm.free()
 
 

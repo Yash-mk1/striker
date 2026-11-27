@@ -13,6 +13,14 @@ var screen_shift := 0.0:
 		screen_shift = v
 		_aim_camera()
 
+## One big agent for the agent-select screen: closer camera, no side pads, drag to turn it.
+var solo := false:
+	set(v):
+		solo = v
+		_aim_camera()
+var inspect_yaw := 0.0
+var _idle_since := 0.0
+
 var _vp: SubViewport
 var _cam: Camera3D
 var _slots: Node3D
@@ -111,6 +119,10 @@ func _build_set() -> void:
 func _aim_camera() -> void:
 	if _cam == null:
 		return
+	if solo:
+		_cam.position = Vector3(0.0, 1.25, 3.9)
+		_cam.look_at(Vector3(0.0, 1.0, 0.0), Vector3.UP)
+		return
 	_cam.position = Vector3(-screen_shift * 2.2, 1.45, 6.4)
 	_cam.look_at(Vector3(-screen_shift * 2.2, 1.0, 0.0), Vector3.UP)
 
@@ -142,6 +154,8 @@ func set_lineup(entries: Array) -> void:
 			anim.get_animation("idle").loop_mode = Animation.LOOP_LINEAR
 			anim.play("idle")
 			anim.seek(randf() * 1.5, true)
+		if solo:
+			continue
 		_give_gun(body, ["vandal", "phantom", "spectre", "operator", "sheriff"][i])
 		var lbl := Label3D.new()
 		lbl.text = "%s\n%s" % [str(e.get("name", "")), str(def.get("name", "")).to_upper()] if str(e.get("name", "")) != "" else str(def.get("name", "")).to_upper()
@@ -200,8 +214,22 @@ func _add_pad(slot: Node3D, accent: Color, main: bool) -> void:
 		slot.add_child(spot)
 
 
+## Drag on the agent to turn it (inspect).
+func drag(dx: float) -> void:
+	inspect_yaw += dx * 0.012
+	_idle_since = 0.0
+
+
 func _process(dt: float) -> void:
 	_t += dt
+	_idle_since += dt
+	if solo and _slots and _slots.get_child_count() > 0:
+		if _idle_since > 2.5:
+			inspect_yaw += dt * 0.35     # slow showroom turn when nobody is dragging
+		for c in _slots.get_child(0).get_children():
+			if c is Node3D and c.find_child("Skeleton3D", true, false):
+				(c as Node3D).rotation.y = inspect_yaw
+		return
 	if _slots and _slots.get_child_count() > 0:
 		# Centre agent turns a little, like on a showroom stand.
 		var main := _slots.get_child(0)

@@ -12,7 +12,10 @@ var ability_input: AbilityInput
 
 
 func _ready() -> void:
-	manager = MatchManager.new()
+	if GameData.mode(str(GameData.match_setup.get("mode", ""))).get("free_for_all", false):
+		manager = DeathmatchManager.new()
+	else:
+		manager = MatchManager.new()
 	manager.name = "Match"
 	add_child(manager)
 	manager.setup(GameData.match_setup)
@@ -31,7 +34,7 @@ func _ready() -> void:
 	touch.visible = Settings.use_touch_ui()
 	ui.add_child(touch)
 	touch.set_shown("score", true)
-	touch.kit_provider = func(): return manager.human.kit if manager.human else null
+	touch.kit_provider = func(): return manager.human.kit if manager.human and not manager.is_ffa() else null
 	touch.weapon_provider = func(): return manager.human.weapons if manager.human else null
 	tactical = TacticalMap.new()
 	tactical.bounds = FoundryMap.BOUNDS

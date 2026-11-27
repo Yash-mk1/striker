@@ -42,6 +42,7 @@ var _combo_timer := 0.0
 
 
 func _ready() -> void:
+	add_to_group("assist_targets")
 	collision_layer = 8
 	collision_mask = 1
 	var cap := CapsuleShape3D.new()

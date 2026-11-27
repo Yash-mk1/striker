@@ -4,6 +4,8 @@ extends Control
 ## this round again to sell it back for a full refund.
 
 var manager: MatchManager
+var _quick_buttons := {}
+var _quick_colors := {}
 var _grid_box: VBoxContainer
 var _credits: Label
 var _timer: Label
@@ -57,6 +59,21 @@ func _ready() -> void:
 	close.pressed.connect(func(): visible = false)
 	header.add_child(close)
 
+	# Quick buy: three one-tap packs, like Valorant Mobile's quick buy. Each buys what you can afford.
+	var qrow := HBoxContainer.new()
+	qrow.add_theme_constant_override("separation", 8)
+	root.add_child(qrow)
+	for qd in [["eco", Color(0.6, 0.85, 0.7)], ["half", Color(0.95, 0.85, 0.5)], ["full", Color(1.0, 0.6, 0.5)]]:
+		var qb := Button.new()
+		qb.custom_minimum_size = Vector2(200, 56)
+		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		qb.add_theme_font_size_override("font_size", 18)
+		var tier: String = qd[0]
+		qb.pressed.connect(func(): quick_buy(tier))
+		_quick_buttons[tier] = qb
+		_quick_colors[tier] = qd[1]
+		qrow.add_child(qb)
+	_refresh_quick()
 	_grid_box = VBoxContainer.new()
 	_grid_box.add_theme_constant_override("separation", 8)
 	root.add_child(_grid_box)
@@ -125,15 +142,36 @@ func _item_button(kind: String, id: String) -> Button:
 	return b
 
 
+## Quick buy: runs the player's preset for this tier, or sends them to Settings to define it first.
+func quick_buy(tier: String) -> Array:
+	if not BuyPresets.is_set(tier):
+		var st := SettingsScreen.open(get_tree().current_scene, "Buy presets")
+		st.closed.connect(_refresh_quick)
+		return []
+	var bought := BuyPresets.run(manager, tier)
+	Sfx.play("buy", -4.0)
+	refresh()
+	return bought
+
+
+func _refresh_quick() -> void:
+	for tier in _quick_buttons:
+		var set_ := BuyPresets.is_set(tier)
+		var b: Button = _quick_buttons[tier]
+		b.text = ("QUICK: %s" % BuyPresets.NAMES[tier]) if set_ else ("SET %s PRESET FIRST" % BuyPresets.NAMES[tier])
+		b.modulate = _quick_colors[tier] if set_ else Color(0.75, 0.75, 0.75, 0.8)
+
+
 func _fit() -> void:
 	var sz := get_viewport_rect().size
-	var s := minf(sz.x / 1050.0, sz.y / 620.0)
+	var s := minf(sz.x / 1050.0, sz.y / 700.0)
 	_panel.scale = Vector2.ONE * s
 	_panel.position = sz * 0.5 - _panel.size * s * 0.5
 
 
 func open() -> void:
 	visible = true
+	_refresh_quick()
 	refresh()
 	_fit.call_deferred()
 

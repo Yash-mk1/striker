@@ -290,35 +290,14 @@ func _build_room() -> void:
 				col.add_child(_label(label, 20))
 		for i in range(count, 5):
 			col.add_child(_label("bot", 18, Color(1, 1, 1, 0.3)))
-	_content.add_child(_label("YOUR AGENT (one of each per team)", 16, Color(1, 0.6, 0.55)))
-	var arow := GridContainer.new()   # 4 per row so 8+ agents fit a phone screen
-	arow.columns = 4
-	arow.add_theme_constant_override("h_separation", 8)
-	arow.add_theme_constant_override("v_separation", 8)
 	var me_pl: Dictionary = Net.players.get(Net.my_peer(), {})
-	for id in GameData.agent_order:
-		var owner := Net.agent_taken_by(id, int(me_pl.get("team", 0)), Net.my_peer())
-		var taken := owner != 0
-		var a := GameData.agent(id)
-		var b := Button.new()
-		b.text = "%s\n%s" % [a.name, a.role]
-		if taken:
-			# Crossed out with who took it, so teammates can't double-pick.
-			b.text = "%s\nTAKEN: %s" % [a.name, str(Net.players[owner].name).substr(0, 10)]
-			b.add_child(TakenCross.new())
-		b.toggle_mode = true
-		b.button_pressed = me_pl.get("agent", "") == id
-		b.disabled = taken
-		b.custom_minimum_size = Vector2(0, 62)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 17)
-		var aid: String = id
-		b.pressed.connect(func(): Net.pick_agent(aid))
-		arow.add_child(b)
-	_content.add_child(arow)
+	var my_ag := str(me_pl.get("agent", ""))
+	var card_txt := "AGENT: %s  (tap to inspect & lock in)" % GameData.agent(my_ag).get("name", "").to_upper() if my_ag != "" else "CHOOSE YOUR AGENT  (random if you skip)"
+	_content.add_child(_button(card_txt, open_agent_select, Color(0.2, 0.3, 0.45), 72))
 	if host:
-		_content.add_child(_label("Tap a player to move them to the other team. Empty slots are filled with bots.", 15, Color(1, 1, 1, 0.5)))
-		_content.add_child(_setting_row("mode", [["swiftplay", "Swiftplay"], ["standard", "Standard"]]))
+		var dm: bool = GameData.mode(str(Net.settings.mode)).get("free_for_all", false)
+		_content.add_child(_label("Deathmatch: everyone for themselves, bots fill up to 8 players." if dm else "Tap a player to move them to the other team. Empty slots are filled with bots.", 15, Color(1, 1, 1, 0.5)))
+		_content.add_child(_setting_row("mode", [["swiftplay", "Swiftplay"], ["standard", "Standard"], ["deathmatch", "Deathmatch"]]))
 		_content.add_child(_setting_row("difficulty", [["easy", "Easy bots"], ["normal", "Normal bots"], ["hard", "Hard bots"]]))
 		_content.add_child(_setting_row("side", [["attack", "Team A attacks"], ["defend", "Team A defends"], ["random", "Random"]]))
 		_content.add_child(_button("START MATCH", func(): Net.start_match(), Color(1, 0.33, 0.3), 76))
@@ -330,6 +309,24 @@ func _build_room() -> void:
 		_build()))
 	_status = _label("", 18)
 	_content.add_child(_status)
+
+
+func open_agent_select() -> AgentSelect:
+	return AgentSelect.open(self, {
+		"current": str(Net.players.get(Net.my_peer(), {}).get("agent", "")),
+		"taken": func(id: String) -> String:
+			var team := int(Net.players.get(Net.my_peer(), {}).get("team", 0))
+			var owner := Net.agent_taken_by(id, team, Net.my_peer())
+			return str(Net.players[owner].name) if owner != 0 else "",
+		"mates": func() -> Array:
+			var out: Array = []
+			var team := int(Net.players.get(Net.my_peer(), {}).get("team", 0))
+			for p in Net.players:
+				var pl: Dictionary = Net.players[p]
+				if int(pl.team) == team and int(p) != Net.my_peer() and str(pl.get("agent", "")) != "":
+					out.append("%s  -  %s" % [pl.name, GameData.agent(str(pl.agent)).get("name", "")])
+			return out,
+		"on_lock": func(id: String): Net.pick_agent(id)})
 
 
 func _setting_row(key: String, options: Array) -> HBoxContainer:
