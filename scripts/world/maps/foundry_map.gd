@@ -10,6 +10,11 @@ extends Node3D
 ##   SITE A ── A link ─ courtyard ─ B link ── SITE B
 ##     A main      mid_s       B main
 ##     lobby_w ── Attacker spawn ── lobby_e   (south, +Z)
+##
+## Every way onto a site (main choke, link, heaven path) is exactly SITE_ENTRY_WIDTH wide:
+## the diameter of a controller smoke, so one smoke fully blocks an entry.
+
+const SITE_ENTRY_WIDTH := 8.0   # = 2 x controller smoke radius (Sky Smoke / Dark Cover, 4 m)
 
 const BOUNDS := Rect2(-50, -50, 100, 100)
 const CELL := 2.0
@@ -19,9 +24,11 @@ const WALL_HEIGHT := 5.0
 const AREAS := {
 	"atk_spawn": [-10, 10, 36, 48],
 	"lobby_w": [-36, -10, 34, 44],
-	"a_main": [-36, -26, -6, 44],
+	"a_main": [-36, -26, 2, 44],
+	"a_choke": [-34, -26, -6, 2],
 	"lobby_e": [10, 36, 34, 44],
-	"b_main": [26, 36, -6, 44],
+	"b_main": [26, 36, 2, 44],
+	"b_choke": [26, 34, -6, 2],
 	"mid_s": [-4, 4, 10, 36],
 	"courtyard": [-10, 10, -10, 10],
 	"mid_n": [-4, 4, -36, -10],
@@ -30,8 +37,8 @@ const AREAS := {
 	"site_a": [-42, -22, -28, -6],
 	"site_b": [22, 42, -28, -6],
 	"def_spawn": [-10, 10, -48, -30],
-	"def_w": [-34, -10, -38, -28],
-	"def_e": [10, 34, -38, -28],
+	"def_w": [-30, -10, -38, -28],
+	"def_e": [10, 30, -38, -28],
 }
 
 const CALLOUTS := {
@@ -39,6 +46,7 @@ const CALLOUTS := {
 	"b_main": "B Main", "mid_s": "Mid Bottom", "courtyard": "Courtyard", "mid_n": "Mid Top",
 	"a_link": "A Link", "b_link": "B Link", "site_a": "A Site", "site_b": "B Site",
 	"def_spawn": "Defender Spawn", "def_w": "A Heaven Path", "def_e": "B Heaven Path",
+	"a_choke": "A Main Choke", "b_choke": "B Main Choke",
 }
 
 # [center x, center z, size x, height, size z]
@@ -79,13 +87,12 @@ const EDGES := [
 	["a_site_e", "a_link_w"], ["a_link_w", "a_link_e"], ["a_link_e", "court_w"], ["court_w", "courtyard"],
 	["courtyard", "mid_s_low"], ["mid_s_low", "mid_s_high"], ["mid_s_high", "atk_spawn"],
 	["court_w", "court_n"], ["court_n", "mid_n_low"], ["mid_n_low", "mid_n_high"], ["mid_n_high", "def_spawn"],
-	["def_spawn", "def_w_e"], ["def_w_e", "def_w_w"], ["def_w_w", "a_site_back"], ["def_w_w", "a_site_w"],
+	["def_spawn", "def_w_e"], ["def_w_e", "def_w_w"], ["def_w_w", "a_site_back"],
 	["atk_spawn", "lobby_e"], ["lobby_e", "b_main_s"], ["b_main_s", "b_main_mid"], ["b_main_mid", "b_main_n"],
 	["b_main_n", "b_site_entry"], ["b_site_entry", "b_site"], ["b_site", "b_plant"], ["b_site", "b_site_back"],
 	["b_site", "b_site_e"], ["b_site", "b_site_w"], ["b_plant", "b_site_back"], ["b_plant", "b_site_e"],
 	["b_site_w", "b_link_e"], ["b_link_e", "b_link_w"], ["b_link_w", "court_e"], ["court_e", "courtyard"],
 	["court_e", "court_n"], ["def_spawn", "def_e_w"], ["def_e_w", "def_e_e"], ["def_e_e", "b_site_back"],
-	["def_e_e", "b_site_e"],
 ]
 
 # Hold spots: [waypoint, look-at x, look-at z]
@@ -102,14 +109,16 @@ const STAGING := {"A": "a_main_n", "B": "b_main_n"}
 const SITE_WAYPOINT := {"A": "a_site", "B": "b_site"}
 const PLANT_WAYPOINT := {"A": "a_plant", "B": "b_plant"}
 
+# Defenders start ON the sites they defend (A, B, A, B, A), facing the entrances.
 const SPAWNS := {
 	"attack": [[-6, 43], [-3, 41], [0, 43], [3, 41], [6, 43]],
-	"defend": [[-6, -43], [-3, -41], [0, -43], [3, -41], [6, -43]],
+	"defend": [[-33, -22], [33, -22], [-31, -13], [31, -13], [-36, -14]],
 }
-# Spawn barriers: [center x, center z, size x, size z]
+# Buy-phase barriers: [center x, center z, size x, size z]. Attackers wait in spawn;
+# defenders can set up anywhere on their half (sites, links, mid top) but can't push out.
 const BARRIERS := {
 	"attack": [[-10.25, 40, 0.5, 8], [10.25, 40, 0.5, 8], [0, 35.75, 8, 0.5]],
-	"defend": [[-10.25, -34, 0.5, 8], [10.25, -34, 0.5, 8], [0, -29.75, 8, 0.5]],
+	"defend": [[-30, 0.25, 8, 0.5], [30, 0.25, 8, 0.5], [-10.25, -7, 0.5, 6], [10.25, -7, 0.5, 6], [0, -10.25, 8, 0.5]],
 }
 
 var sun: DirectionalLight3D

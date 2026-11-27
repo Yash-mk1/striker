@@ -102,7 +102,7 @@
         "move_mult": 1.0,
         "scoped": false
       },
-      "model": "pistol_light",
+      "model": "gun_classic",
       "sound": "pistol"
     },
     {
@@ -157,7 +157,7 @@
         "move_mult": 1.0,
         "scoped": false
       },
-      "model": "pistol_suppressed",
+      "model": "gun_ghost",
       "sound": "pistol_suppressed"
     },
     {
@@ -212,7 +212,7 @@
         "move_mult": 1.0,
         "scoped": false
       },
-      "model": "revolver",
+      "model": "gun_sheriff",
       "sound": "heavy_pistol"
     },
     {
@@ -267,8 +267,26 @@
         "move_mult": 0.76,
         "scoped": false
       },
-      "model": "smg",
-      "sound": "smg"
+      "model": "gun_spectre",
+      "sound": "smg",
+      "reflex": {
+        "pos": [
+          0.0,
+          0.075,
+          -0.04
+        ],
+        "hide": [
+          "Micro_T_1_Short",
+          "Glass",
+          "Dial_Right_Small",
+          "Dial_Top",
+          "Dial_Right",
+          "Reticle",
+          "Mount_T_1",
+          "Mount_Left",
+          "Rear_Sight_KAC_Screw"
+        ]
+      }
     },
     {
       "id": "phantom",
@@ -328,8 +346,18 @@
         "move_mult": 0.76,
         "scoped": false
       },
-      "model": "rifle_suppressed",
-      "sound": "rifle_suppressed"
+      "model": "gun_phantom",
+      "sound": "rifle_suppressed",
+      "reflex": {
+        "pos": [
+          0.0,
+          0.097,
+          -0.05
+        ],
+        "hide": [
+          "derjat_low_M4_0"
+        ]
+      }
     },
     {
       "id": "vandal",
@@ -377,8 +405,16 @@
         "move_mult": 0.76,
         "scoped": false
       },
-      "model": "rifle_heavy",
-      "sound": "rifle"
+      "model": "gun_vandal",
+      "sound": "rifle",
+      "reflex": {
+        "pos": [
+          0.0,
+          0.087,
+          -0.085
+        ],
+        "hide": []
+      }
     },
     {
       "id": "operator",
@@ -429,7 +465,7 @@
         "move_mult": 0.5,
         "scoped": true
       },
-      "model": "sniper",
+      "model": "gun_operator",
       "sound": "sniper"
     },
     {
@@ -479,7 +515,7 @@
         "move_mult": 1.0,
         "scoped": false
       },
-      "model": "knife",
+      "model": "gun_knife",
       "sound": "knife"
     },
     {
@@ -535,7 +571,7 @@
         "move_mult": 1.0,
         "scoped": false
       },
-      "model": "knife",
+      "model": "gun_knife",
       "sound": "knife"
     },
     {
@@ -592,7 +628,7 @@
         "move_mult": 0.76,
         "scoped": false
       },
-      "model": "revolver",
+      "model": "gun_headhunter",
       "sound": "heavy_pistol"
     },
     {
@@ -646,7 +682,7 @@
         "move_mult": 0.6,
         "scoped": true
       },
-      "model": "sniper",
+      "model": "gun_operator",
       "sound": "sniper"
     }
   ]

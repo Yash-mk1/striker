@@ -103,6 +103,24 @@ static func blind_strength(left: float) -> float:
 	return clampf(left / 0.5, 0.0, 1.0)
 
 
+## Chamber: distance to your anchor, green while you can teleport, red when out of range.
+func _draw_anchor_info(sz: Vector2, u: float) -> void:
+	if player == null or player.kit == null or AbilityWorld.current == null:
+		return
+	var ab := player.kit.ability("E")
+	if str(ab.get("type", "")) != "rendezvous":
+		return
+	var anchor := AbilityWorld.current.anchor_of(player)
+	if anchor == null:
+		return
+	var reach := float(ab.get("params", {}).get("range", 20.0))
+	var d := Vector2(anchor.global_position.x - player.global_position.x, anchor.global_position.z - player.global_position.z).length()
+	var ok := d <= reach
+	var txt := ("ANCHOR %d m" % int(d)) if ok else ("ANCHOR OUT OF RANGE  %d / %d m" % [int(d), int(reach)])
+	var col := Color(0.55, 1.0, 0.6) if ok else Color(1.0, 0.45, 0.4)
+	_text(Vector2(sz.x * 0.5 - 80 * u, sz.y * 0.80), txt, int(17 * u), col)
+
+
 func _update_vision() -> void:
 	if player == null or not player.health.alive:
 		_vision.visible = false
@@ -160,8 +178,13 @@ func _draw() -> void:
 		_draw_feed(sz, u)
 		return
 
+	_draw_anchor_info(sz, u)
+
+	# Looking through a reflex sight (rifles / SMGs)
+	if w.is_reflex_view():
+		_draw_reflex(c, u, sz)
 	# Scope overlay
-	if w.is_scoped():
+	elif w.is_scoped():
 		var rad := sz.y * 0.47
 		var col := Color(0, 0, 0, 1)
 		draw_rect(Rect2(0, 0, c.x - rad, sz.y), col)
@@ -263,6 +286,49 @@ func _draw() -> void:
 		_text(Vector2(12 * u, 22 * u), "%d FPS" % Engine.get_frames_per_second(), int(14 * u), Color(0.6, 1, 0.6, 0.8))
 	if not player.match_mode:
 		_text(Vector2(12 * u, 44 * u), "TRAINING  •  CREDITS: MAX", int(14 * u), Color(0.45, 1.0, 0.65, 0.85))
+
+
+## The view through the reflex sight: the dark hood frame around a clear window, the sight's
+## body below it, and a green circle-dot reticle in the middle. No normal crosshair.
+const RETICLE_GREEN := Color(0.25, 1.0, 0.45)
+var _frame_box: StyleBoxFlat
+var _base_box: StyleBoxFlat
+
+func _draw_reflex(c: Vector2, u: float, sz: Vector2) -> void:
+	var ww := sz.y * 0.66
+	var wh := sz.y * 0.5
+	var border := sz.y * 0.075
+	var win := Rect2(c - Vector2(ww, wh) * 0.5, Vector2(ww, wh))
+	if _frame_box == null:
+		_frame_box = StyleBoxFlat.new()
+		_frame_box.draw_center = false
+		_frame_box.bg_color = Color(0, 0, 0, 0)
+		_frame_box.border_color = Color(0.05, 0.05, 0.06, 0.96)
+		_frame_box.shadow_color = Color(0.02, 0.02, 0.03, 0.55)
+		_frame_box.anti_aliasing_size = 2.0
+		_base_box = StyleBoxFlat.new()
+		_base_box.bg_color = Color(0.06, 0.06, 0.07, 0.97)
+		_base_box.shadow_color = Color(0.02, 0.02, 0.03, 0.5)
+	_frame_box.set_border_width_all(int(border))
+	_frame_box.set_corner_radius_all(int(sz.y * 0.08))
+	_frame_box.shadow_size = int(sz.y * 0.04)
+	# Soft out-of-focus edge: the frame is right in front of your eye.
+	draw_style_box(_frame_box, win.grow(border))
+	# Sight body / dial below the window.
+	var bw := ww * 0.62
+	_base_box.set_corner_radius_all(int(sz.y * 0.05))
+	_base_box.shadow_size = int(sz.y * 0.03)
+	draw_style_box(_base_box, Rect2(Vector2(c.x - bw * 0.5, win.end.y + border * 0.4), Vector2(bw, sz.y - win.end.y)))
+	# Faint glass tint inside the window.
+	draw_rect(win, Color(0.6, 0.8, 0.85, 0.05))
+	# Reticle: glowing circle with a centre dot and four short ticks.
+	var r := 13.0 * u
+	draw_arc(c, r, 0, TAU, 48, Color(RETICLE_GREEN, 0.25), 5.0 * u, true)
+	draw_arc(c, r, 0, TAU, 48, RETICLE_GREEN, 2.0 * u, true)
+	for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		draw_line(c + d * r * 0.45, c + d * r * 0.85, RETICLE_GREEN, 1.6 * u, true)
+	draw_circle(c, 2.0 * u, Color(RETICLE_GREEN, 0.35))
+	draw_circle(c, 1.2 * u, RETICLE_GREEN)
 
 
 func _draw_crosshair(c: Vector2, u: float, sz: Vector2) -> void:

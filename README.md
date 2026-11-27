@@ -63,16 +63,35 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
 - **Trademark** (Chamber's trap): spots an enemy within 7 m in its line of sight, arms for 0.5 s, then slows (50%, 6 s)
   and reveals them. It has 20 HP, so shoot it to destroy it. Press C again within 5 m to pick it back up (charge
   returned); a destroyed trap is gone for the round.
+- **Map**: every way onto a site (main choke, link, heaven path) is 8 m wide, exactly one controller smoke.
+  Defenders start on the sites (A, B, A, B, A) and can set up anywhere on their half during the buy phase.
+  Only attackers can pick up or plant the spike.
+- **Rendezvous**: the anchor is an object on the floor; teleport to it from anywhere within 20 m (the HUD shows the
+  distance, red when out of range). Stand on it and press E to pick it up and place it elsewhere.
+- **Flashpoint** needs a wall: the charge sticks to it, the far side glows as it builds up, then it bursts out the
+  far side. Flashes blind anyone looking at them, teammates included (never the thrower).
 - **Before the round** (buy phase) only Sage's Barrier Orb, Jett's Updraft and Chamber's Trademark can be used.
 - **Signatures**: Phoenix's Curveball (1 free, buy a 2nd, two kills give one back), Jett's Tailwind (two kills
   recharge it). Recharging: Sky Smoke and Dark Cover 30 s, Fault Line 35 s, Healing Orb 40 s, Recon Bolt 40 s,
   Rendezvous 30 s.
 - **Curveball** curves left or right: the arrow button next to the abilities (B on desktop) picks the side.
 - **Phoenix** starts healing as soon as he touches his own fire, and keeps healing for 3 s after.
-- **Rendezvous**: the first press places an anchor; a press within 18 m teleports you to it; further away it moves the anchor.
 - **Headhunter**: each bullet is one charge (up to 8). Press Q again to put it away. **Tour De Force**: kills leave a slow field.
 - **Run It Back**: if you die or 10 s pass, you return to the marker with full health. No kill is given.
 - **Blaze / Hot Hands** heal Phoenix when he touches them. **Paranoia** and **Fault Line** go through walls.
+- **Agents**: every agent and bot uses the same realistic soldier body (~10k triangles, same height and
+  hitboxes for all), tinted in that agent's colours, with glowing team armbands (blue = yours, red = enemy)
+  and role headgear: duelists a visor band, controllers a hood and mask, initiators goggles, sentinels a helmet.
+  Converted with `tools/characters/`.
+- **First-person arms** are cut from the soldier body (sleeves + hands, in the agent's colours).
+- **Reflex sight** on the Vandal, Phantom and Spectre: aiming shows the view through the sight (dark hood frame,
+  green circle-dot reticle). Pistols keep their iron sights; Operator / Tour De Force keep the scope.
+- **Crosshair** sits about 9 degrees above the middle of the screen, clear of the gun (bullets still land on it).
+- **Guns**: real 3D models (see CREDITS in the main menu): Classic pistol, Ghost (PB suppressed), Sheriff
+  (revolver), Spectre (MP5SD), Vandal (AK-12), Phantom (M4), Operator / Tour De Force (AWP), Headhunter
+  (PSX revolver), knife. Converted with `tools/guns/` (forward-facing, real size, hand markers, phone-sized textures).
+- **Flashed faces**: anyone blinded by a flash shows a yellow face for exactly as long as they're blind, so you can
+  see who your flash caught (works for bots, dummies and friends over the network).
 - Debuffs: blinded (white screen), nearsighted (dark tunnel vision), dazed (slower, less accurate, swaying view).
 - Desktop keys: Z = C, X = Q, E = E, V = X.
 - All ability numbers are in `data/agents.json`. Body models: `tools/blender/make_agents.py`

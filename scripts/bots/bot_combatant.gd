@@ -158,6 +158,7 @@ func assign_stats(s: CombatantStats, ally_of_viewer: bool) -> void:
 		add_child(_model)
 		if old:
 			old.queue_free()
+		_blind_mask = AgentVisuals.add_blind_mask(_model)
 		_gun = null
 		_anim = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		_anim_state = ""
@@ -277,11 +278,14 @@ func _build_gun() -> void:
 func _build_gun_model(def: Dictionary) -> void:
 	if _gun:
 		_gun.queue_free()
-	_gun = ModelFactory.weapon_model(def.get("model", ""))
+	_gun = ModelFactory.weapon_for(def)
 	if _anim:
 		_gun.position = Vector3(-0.1, 1.2, 0.34)
 		_gun.rotation.y = PI
 		_model.add_child(_gun)
+		_hand_skel = _model.find_child("Skeleton3D", true, false) as Skeleton3D
+		_hand_bone = _hand_skel.find_bone("CC_Base_R_Hand") if _hand_skel else -1
+		_follow_hand()
 		return
 	_gun.position = Vector3(0.22, 1.25, 0.25)   # model faces +Z, gun held forward
 	_gun.rotation.y = PI
@@ -790,7 +794,27 @@ func net_revive() -> void:
 	_model.position = Vector3.ZERO
 
 
+var _blind_mask: MeshInstance3D
+var _hand_skel: Skeleton3D
+var _hand_bone := -1
+
+
+## Soldier body: keep the gun in the right hand (it follows the animation), barrel forward.
+func _follow_hand() -> void:
+	if _gun == null or _hand_skel == null or _hand_bone < 0 or not is_instance_valid(_gun):
+		return
+	var hand := (_hand_skel.global_transform * _hand_skel.get_bone_global_pose(_hand_bone)).origin
+	var fwd := _model.global_transform.basis.z.normalized()
+	var right := Vector3.UP.cross(fwd).normalized()
+	# The gun's origin is the trigger hand; nudge it into the palm.
+	_gun.global_position = hand + fwd * 0.05 - right * 0.0 + Vector3(0, -0.02, 0)
+	_gun.global_rotation = _model.global_rotation + Vector3(0, PI, 0)
+
+
 func _update_anim(dt: float) -> void:
+	_follow_hand()
+	# Flashed: the face shows yellow for as long as the blind lasts.
+	AgentVisuals.update_blind_mask(_model, _blind_mask, status.has("blind") and health.alive and not intangible)
 	# Estimate speed from movement (works for AI, remote and puppet bodies).
 	var moved := Vector2(global_position.x - _prev_pos.x, global_position.z - _prev_pos.z).length()
 	_prev_pos = global_position

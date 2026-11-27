@@ -37,7 +37,7 @@ var _hitboxes: Array[Hitbox] = []
 const BASE_FOV := 70.0   # vertical FOV, ~103 deg horizontal on 16:9
 ## The view is tilted down a little so the aim point (and crosshair) sits above the
 ## middle of the screen, clear of the gun. Bullets still go exactly where the crosshair is.
-const AIM_RAISE_DEG := 5.0
+const AIM_RAISE_DEG := 9.0
 var _aim_raise := AIM_RAISE_DEG
 
 

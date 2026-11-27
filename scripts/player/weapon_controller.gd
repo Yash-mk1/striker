@@ -27,6 +27,7 @@ var ads := false
 var rng := RandomNumberGenerator.new()
 
 var _models: Dictionary = {}               # weapon id -> Node3D viewmodel
+var _sight_cache: Dictionary = {}          # model name -> sight-line height
 var _recoil_punch := Vector2.ZERO          # visual camera punch in degrees (yaw, pitch)
 var _kick := 0.0                           # viewmodel kickback 0..1
 var _bob_t := 0.0
@@ -113,7 +114,7 @@ func give(weapon_id: String) -> void:
 		return
 	slots[idx] = WeaponState.new(def)
 	if not _models.has(weapon_id):
-		var m := ModelFactory.weapon_model(def.get("model", ""))
+		var m := ModelFactory.weapon_for(def)
 		m.visible = false
 		vm_root.add_child(m)
 		_models[weapon_id] = m
@@ -161,6 +162,15 @@ func move_multiplier() -> float:
 func is_scoped() -> bool:
 	var s := state()
 	return s != null and ads and bool(s.def.get("ads", {}).get("scoped", false)) and equip_left <= 0.0
+
+
+## Aiming down a reflex sight (rifles, SMGs): the HUD shows the view through the sight.
+func is_reflex_view() -> bool:
+	var s := state()
+	return s != null and _ads_blend > 0.85 and s.def.has("reflex") and not s.reloading
+
+
+var _ads_blend := 0.0
 
 
 func current_spread() -> float:
@@ -350,7 +360,8 @@ func _animate(dt: float, s: WeaponState) -> void:
 	var m: Node3D = _models.get(s.def["id"])
 	if m == null:
 		return
-	m.visible = not is_scoped()
+	_ads_blend = move_toward(_ads_blend, 1.0 if ads and equip_left <= 0.0 else 0.0, dt * 7.0)
+	m.visible = not is_scoped() and not is_reflex_view()
 
 	# Recoil punch recovers smoothly.
 	_recoil_punch = _recoil_punch.lerp(Vector2.ZERO, clampf(dt * 9.0, 0.0, 1.0))
@@ -368,7 +379,7 @@ func _animate(dt: float, s: WeaponState) -> void:
 
 	var base_pos := HIP_POS
 	if ads:
-		base_pos = Vector3(0.0, -float(SIGHT_Y.get(s.def.get("model", ""), 0.08)), ADS_Z)
+		base_pos = Vector3(0.0, -_sight_height(s), ADS_Z)
 	if s.is_melee():
 		base_pos = MELEE_POS
 
@@ -411,3 +422,19 @@ func refill_all() -> void:
 		if st:
 			st.refill()
 	equip(0, true)
+
+
+## Sight-line height of a gun model above its origin: from its "Sight" marker when the
+## model has one (imported guns), otherwise the table for the built-in models.
+func _sight_height(s: WeaponState) -> float:
+	var model_name := str(s.def.get("model", ""))
+	if _sight_cache.has(model_name):
+		return _sight_cache[model_name]
+	var h := float(SIGHT_Y.get(model_name, 0.08))
+	var m: Node3D = _models.get(s.def.get("id", ""))
+	if m:
+		var mk := m.find_child("Sight", true, false) as Node3D
+		if mk:
+			h = mk.position.y
+	_sight_cache[model_name] = h
+	return h

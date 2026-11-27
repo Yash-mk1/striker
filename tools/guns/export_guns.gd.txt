@@ -1,0 +1,94 @@
+extends SceneTree
+## Converts the supplied guns into game-ready GLBs: barrel forward (-Z), origin at the
+## trigger hand, real-world size, hand/muzzle/sight markers, and textures shrunk for phones.
+## Marker positions were read off gridded side renders (centred coordinates, metres).
+
+const OUT := "/home/claude/strikefive/models/weapons/"
+# O = new origin (trigger-hand reference), M = muzzle, L = support hand, G = magazine,
+# S = sight-line height (y). "tex" = max texture size. Pistols keep the old support-hand pose.
+const MARKS := {
+	"classic":    {"O": [0.0073, 0.0384], "M": [0.0605, -0.103], "G": [-0.068, 0.078], "S": 0.0756, "tex": 512, "pistol": true},
+	"ghost":      {"O": [0.0237, 0.1226], "M": [0.0475, -0.1647], "G": [-0.0673, 0.1426], "S": 0.0673, "tex": 512, "pistol": true},
+	"sheriff":    {"O": [0.0156, 0.1104], "M": [0.0504, -0.1476], "G": [0.0324, 0.036], "S": 0.059, "tex": 512, "pistol": true},
+	"headhunter": {"O": [0.0286, 0.0802], "M": [0.0684, -0.149], "G": [0.0504, 0.013], "S": 0.0878, "tex": 256, "pistol": true},
+	"spectre":    {"O": [0.0058, 0.0485], "M": [0.0444, -0.2796], "L": [0.015, -0.17], "G": [-0.054, -0.054], "S": 0.094, "tex": 512},
+	"vandal":     {"O": [0.0138, 0.1878], "M": [0.0743, -0.4455], "L": [-0.0068, -0.105], "G": [-0.054, 0.0135], "S": 0.130, "tex": 1024},
+	"phantom":    {"O": [-0.010, 0.137], "M": [0.0504, -0.417], "L": [0.020, -0.141], "G": [-0.0806, 0.050], "S": 0.115, "tex": 1024},
+	"operator":   {"O": [-0.0432, 0.3247], "M": [0.0293, -0.606], "L": [-0.035, -0.0586], "G": [-0.0586, 0.1757], "S": 0.082, "tex": 512},
+	"knife":      {"O": [0.0, 0.074], "M": [0.0, -0.1427], "tex": 512, "knife": true},
+}
+
+
+func _init() -> void:
+	for id in MARKS:
+		var d := GunCommon.normalized(id)
+		var pivot: Node3D = d.root
+		var mk: Dictionary = MARKS[id]
+		var o := Vector3(0, mk.O[0], mk.O[1])
+		(pivot.get_node("Model") as Node3D).position -= o
+		var add := func(n: String, p: Vector3):
+			var m := Marker3D.new()
+			m.name = n
+			m.position = p
+			pivot.add_child(m)
+			m.owner = pivot
+		var rel := func(a: Array) -> Vector3: return Vector3(0, a[0], a[1]) - o
+		add.call("Muzzle", rel.call(mk.M))
+		if mk.get("knife", false):
+			add.call("GripR", Vector3(0, 0, 0.02))
+		else:
+			add.call("GripR", Vector3(0, -0.03, 0.012))
+			add.call("GripL", Vector3(-0.022, -0.06, 0.004) if mk.get("pistol", false) else rel.call(mk.L))
+			add.call("Mag", rel.call(mk.G))
+			add.call("Sight", Vector3(0, float(mk.S) - o.y, 0))
+		_shrink_textures(pivot, int(mk.tex))
+		_set_owners(pivot, pivot)
+		var doc := GLTFDocument.new()
+		doc.image_format = "JPEG"
+		doc.lossy_quality = 0.85
+		var state := GLTFState.new()
+		var err := doc.append_from_scene(pivot, state)
+		if err == OK:
+			err = doc.write_to_filesystem(state, OUT + "gun_%s.glb" % id)
+		print(id, " -> gun_%s.glb err=%d size=%d KB" % [id, err, FileAccess.get_file_as_bytes(OUT + "gun_%s.glb" % id).size() / 1024])
+		pivot.free()
+	quit()
+
+
+func _set_owners(n: Node, owner: Node) -> void:
+	for c in n.get_children():
+		if c.owner == null or c.owner != owner:
+			c.owner = owner
+		_set_owners(c, owner)
+
+
+var _done := {}
+
+func _shrink_textures(root: Node, max_size: int) -> void:
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		for s in mi.mesh.get_surface_count():
+			var mat = mi.get_active_material(s)
+			if not (mat is BaseMaterial3D):
+				continue
+			if not _done.has(mat):
+				var dup: BaseMaterial3D = mat.duplicate()
+				for prop in ["albedo_texture", "normal_texture", "metallic_texture", "roughness_texture", "ao_texture", "emission_texture", "orm_texture"]:
+					if not (prop in dup):
+						continue
+					var t: Texture2D = dup.get(prop)
+					if t == null:
+						continue
+					var img := t.get_image()
+					if img == null:
+						continue
+					if img.is_compressed():
+						img.decompress()
+					var w := img.get_width()
+					var h := img.get_height()
+					var sc := minf(1.0, float(max_size) / maxf(w, h))
+					if sc < 1.0:
+						img.resize(maxi(int(w * sc), 4), maxi(int(h * sc), 4), Image.INTERPOLATE_LANCZOS)
+					img.clear_mipmaps()
+					dup.set(prop, ImageTexture.create_from_image(img))
+				_done[mat] = dup
+			mi.set_surface_override_material(s, _done[mat])

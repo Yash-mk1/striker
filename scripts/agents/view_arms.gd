@@ -14,10 +14,17 @@ const POLE_L := Vector3(-0.75, -1.1, 0.1)
 var _right: Array[MeshInstance3D] = []   # upper, fore, hand
 var _left: Array[MeshInstance3D] = []
 var _agent: Dictionary = {}
+var _soldier := false
+var support_roll := 0.0   # degrees the support hand rolls (palm up under the handguard)
+var grip_roll := -90.0       # degrees the trigger hand rolls around the forearm
 
 
 func _ready() -> void:
-	var path := "res://models/characters/fp_arms.glb"
+	# Arms cut from the shared soldier body (sleeves + hands); the old arms are the fallback.
+	var path := "res://models/characters/fp_arms_soldier.glb"
+	_soldier = ResourceLoader.exists(path)
+	if not _soldier:
+		path = "res://models/characters/fp_arms.glb"
 	if not ResourceLoader.exists(path):
 		return
 	var src := (load(path) as PackedScene).instantiate()
@@ -87,4 +94,9 @@ func _solve(arm: Array[MeshInstance3D], shoulder: Vector3, hand: Vector3, pole: 
 	var hb := Basis.looking_at(target - elbow, gun_basis.y.normalized())
 	if mirror:
 		hb = hb.scaled(Vector3(-1, 1, 1))
+		if _soldier:
+			# Support hand: roll the palm up so the curled fingers wrap the handguard.
+			hb = hb * Basis(Vector3(0, 0, 1), deg_to_rad(support_roll))
+	elif _soldier:
+		hb = hb * Basis(Vector3(0, 0, 1), deg_to_rad(grip_roll))
 	arm[2].transform = Transform3D(hb, target - (target - elbow).normalized() * 0.04)

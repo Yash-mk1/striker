@@ -905,7 +905,9 @@ func net_bodies() -> Array:
 		var b: Node3D = bodies[s.id]
 		var yaw: float = b.global_rotation.y + (PI if b is Player else 0.0)
 		var crouch: bool = b.crouched if b is Player else b.crouching
-		out.append([s.id, b.global_position, yaw, crouch, b.current_weapon_id(), b.intangible])
+		# [.., hidden in transit, blind time left in 0.1 s] (clients show the yellow flashed face)
+		out.append([s.id, b.global_position, yaw, crouch, b.current_weapon_id(), b.intangible,
+			int(ceil(b.status.time_left("blind") * 10.0))])
 	return out
 
 
@@ -1137,6 +1139,12 @@ func apply_bodies(data: Array) -> void:
 		var b: Node3D = bodies.get(id)
 		if b is BotCombatant:
 			b.net_target(e[1], float(e[2]), bool(e[3]), str(e[4]))
+			if e.size() > 6:
+				var blind_left := int(e[6]) / 10.0
+				if blind_left > 0.0:
+					b.status.apply("blind", blind_left)
+				elif b.status.has("blind"):
+					b.status.effects.erase("blind")
 			var hidden: bool = e.size() > 5 and bool(e[5])
 			if hidden != b.intangible:
 				b.set_intangible(hidden)

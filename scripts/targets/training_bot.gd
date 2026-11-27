@@ -57,6 +57,7 @@ func _ready() -> void:
 		_model = _fallback_model()
 	add_child(_model)
 	_tint_model()
+	_blind_mask = AgentVisuals.add_blind_mask(_model, 1.67)
 
 	var head_shape := SphereShape3D.new()
 	head_shape.radius = Hitbox.HEAD_RADIUS
@@ -120,8 +121,12 @@ func set_armor(kind: String) -> void:
 	_tint_model()
 
 
+var _blind_mask: MeshInstance3D
+
+
 func _physics_process(dt: float) -> void:
 	_reveal.visible = health.alive and status.has("revealed")
+	AgentVisuals.update_blind_mask(_model, _blind_mask, status.has("blind") and health.alive)
 	_combo_timer -= dt
 	if _combo_timer <= 0.0 and _combo_label.modulate.a > 0.0:
 		_combo_label.modulate.a = move_toward(_combo_label.modulate.a, 0.0, dt * 3.0)

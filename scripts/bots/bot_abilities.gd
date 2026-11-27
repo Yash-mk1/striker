@@ -281,12 +281,13 @@ static func _chamber(bot, m, kit, side, ai, fighting, tdist) -> void:
 		if kit.can_use("C"):
 			_use(bot, m, "C", {"origin": bot.eye_position(), "dir": bot.facing()}, "chamber_trap")
 			return
-		if kit.can_use("E") and not bot.has_meta("anchor"):
+		if kit.can_use("E") and m.world.anchor_of(bot) == null:
 			_use(bot, m, "E", {}, "chamber_anchor")
 			return
 	# Escape back to the anchor when losing a fight.
-	if fighting and bot.health.health < 45 and kit.can_use("E") and bot.has_meta("anchor"):
-		var anchor: Node3D = bot.get_meta("anchor")
-		if is_instance_valid(anchor) and anchor.global_position.distance_to(bot.global_position) < 18.0 \
+	var anchor: Node3D = m.world.anchor_of(bot)
+	if fighting and bot.health.health < 45 and kit.can_use("E") and anchor != null:
+		var reach := float(kit.param("E", "range", 20.0))
+		if anchor.global_position.distance_to(bot.global_position) < reach \
 				and anchor.global_position.distance_to(bot.global_position) > 4.0:
 			_use(bot, m, "E", {})

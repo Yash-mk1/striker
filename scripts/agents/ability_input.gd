@@ -29,8 +29,18 @@ func _process(_dt: float) -> void:
 		Events.toast.emit("%s can't be used before the round starts" % ab0.get("name", "That ability"))
 		Sfx.play("dry_fire", -6.0)
 		return
-	# A placed trap can be picked back up even with no charges left.
-	var trap_pickup := str(ab0.get("type", "")) == "trap" and int(kit.charges.get(slot, 0)) <= 0
+	# Rendezvous: tell the player straight away when the anchor is too far.
+	if str(ab0.get("type", "")) == "rendezvous" and world:
+		var anchor := world.anchor_of(player)
+		if anchor != null:
+			var reach := float(ab0.get("params", {}).get("range", 20.0))
+			var d := Vector2(anchor.global_position.x - player.global_position.x, anchor.global_position.z - player.global_position.z).length()
+			if d > reach:
+				Events.toast.emit("Anchor out of range (%d m, max %d m)" % [int(d), int(reach)])
+				Sfx.play("dry_fire", -6.0)
+				return
+	# A placed trap (or anchor) can be picked back up even with no charges left.
+	var trap_pickup := str(ab0.get("type", "")) in ["trap", "rendezvous"] and int(kit.charges.get(slot, 0)) <= 0
 	if not (slot == "C" and drone_active) and not trap_pickup and not kit.can_use(slot):
 		var ab := kit.ability(slot)
 		if slot == "X":

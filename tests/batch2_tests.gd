@@ -553,6 +553,6 @@ func _match_tests() -> void:
 		if used.has(k):
 			batch2_kinds += 1
 	check(batch2_kinds >= 3, "bots use batch 2 abilities (%d kinds)" % batch2_kinds)
-	check(m.net_bodies()[0].size() == 6, "body snapshots carry the hidden-in-transit flag")
+	check(m.net_bodies()[0].size() >= 6, "body snapshots carry the hidden-in-transit flag")
 	root.queue_free()
 	await _wait(3)

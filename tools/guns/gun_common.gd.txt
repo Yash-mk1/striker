@@ -1,0 +1,169 @@
+class_name GunCommon
+extends RefCounted
+## Shared loading/normalising for the gun conversion tools.
+
+const SPECS := {
+	"classic":    {"rot": 180.0, "len": 0.21},
+	"ghost":      {"rot": 180.0, "len": 0.33},
+	"sheriff":    {"rot": 180.0, "len": 0.30},
+	"headhunter": {"rot": -90.0, "len": 0.30},
+	"spectre":    {"rot": 0.0,   "len": 0.56},
+	"vandal":     {"rot": 90.0,  "len": 0.90, "tilt": -10.4},
+	"phantom":    {"rot": 180.0, "len": 0.84},
+	"operator":   {"rot": 180.0, "len": 1.22},
+	"knife":      {"rot": 0.0,   "len": 0.29, "pca": true},
+}
+const AWP_PARTS := ["achterkant", "hendel", "scope", "bovenkantje", "barrel", "standaard", "middenstuk",
+	"ringen_achter", "magazijn", "achter_bovenkant"]
+
+
+static func rel(root: Node, n: Node) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var cur := n
+	while cur != root and cur != null:
+		if cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf
+
+
+static func load_raw(id: String) -> Node3D:
+	var dir := "res://src/%s/" % id
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".glb") or f.ends_with(".fbx"):
+			return (load(dir + f) as PackedScene).instantiate()
+		elif f.ends_with(".obj"):
+			var mesh: ArrayMesh = load(dir + f)
+			var mi := MeshInstance3D.new()
+			mi.name = "Body"
+			mi.mesh = mesh
+			if id == "operator":
+				for i in mesh.get_surface_count():
+					mi.set_surface_override_material(i, _awp_mat(dir, AWP_PARTS[i]))
+			var r := Node3D.new()
+			r.add_child(mi)
+			return r
+	return null
+
+
+static func _awp_mat(dir: String, part: String) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.resource_name = part
+	var base := dir + "AWP_export_" + part + "_"
+	if ResourceLoader.exists(base + "BaseColor.png"):
+		m.albedo_texture = load(base + "BaseColor.png")
+	if ResourceLoader.exists(base + "Normal.png"):
+		m.normal_enabled = true
+		m.normal_texture = load(base + "Normal.png")
+	if ResourceLoader.exists(base + "Metallic.png"):
+		m.metallic = 1.0
+		m.metallic_texture = load(base + "Metallic.png")
+	if ResourceLoader.exists(base + "Roughness.png"):
+		m.roughness_texture = load(base + "Roughness.png")
+	return m
+
+
+## All mesh vertices in root space.
+static func vertices(root: Node3D) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var xf := rel(root, mi)
+		var m: Mesh = mi.mesh
+		for s in m.get_surface_count():
+			var v: PackedVector3Array = m.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+			for p in v:
+				out.append(xf * p)
+	return out
+
+
+static func aabb_of(pts: PackedVector3Array) -> AABB:
+	var a := AABB(pts[0], Vector3.ZERO)
+	for p in pts:
+		a = a.expand(p)
+	return a
+
+
+## Principal axis (power iteration on the covariance matrix).
+static func principal_axis(pts: PackedVector3Array, c: Vector3) -> Vector3:
+	var cov := [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+	for p in pts:
+		var d := p - c
+		var a := [d.x, d.y, d.z]
+		for i in 3:
+			for j in 3:
+				cov[i][j] += a[i] * a[j]
+	var v := Vector3(1, 0.3, 0.2).normalized()
+	for it in 60:
+		var nv := Vector3(cov[0][0] * v.x + cov[0][1] * v.y + cov[0][2] * v.z,
+			cov[1][0] * v.x + cov[1][1] * v.y + cov[1][2] * v.z,
+			cov[2][0] * v.x + cov[2][1] * v.y + cov[2][2] * v.z)
+		v = nv.normalized()
+	return v
+
+
+## Wraps the raw model in a pivot node so it's barrel-forward (-Z), up +Y, scaled to length.
+## Returns {"root": Node3D (pivot with model inside), "aabb": AABB after normalising}.
+static func normalized(id: String) -> Dictionary:
+	var raw := load_raw(id)
+	var spec: Dictionary = SPECS[id]
+	var pivot := Node3D.new()
+	pivot.name = id
+	var holder := Node3D.new()
+	holder.name = "Model"
+	pivot.add_child(holder)
+	holder.add_child(raw)
+	var pts := vertices(pivot)
+	var basis := Basis(Vector3.RIGHT, deg_to_rad(float(spec.get("tilt", 0.0)))) * Basis(Vector3.UP, deg_to_rad(float(spec.rot)))
+	if spec.get("pca", false):
+		# Knife: point the long axis forward, blade (thin) end first, flat of the blade facing sideways.
+		var a0 := aabb_of(pts)
+		var c := a0.get_center()
+		var ax := principal_axis(pts, c)
+		# The blade end is the end with the thinner cross-section.
+		var end_sum := [0.0, 0.0]
+		var cnt := [0, 0]
+		var proj_min := INF
+		var proj_max := -INF
+		for p in pts:
+			var t := (p - c).dot(ax)
+			proj_min = minf(proj_min, t)
+			proj_max = maxf(proj_max, t)
+		for p in pts:
+			var t := (p - c).dot(ax)
+			var radial := ((p - c) - ax * t).length()
+			if t > proj_max * 0.6:
+				end_sum[1] += radial; cnt[1] += 1
+			elif t < proj_min * 0.6:
+				end_sum[0] += radial; cnt[0] += 1
+		var thin_pos: bool = float(end_sum[1]) / maxi(int(cnt[1]), 1) < float(end_sum[0]) / maxi(int(cnt[0]), 1)
+		var fwd := ax if thin_pos else -ax      # direction toward the tip
+		# Secondary axis across the blade: largest spread perpendicular to fwd (blade height).
+		var best := Vector3.ZERO
+		var best_s := -1.0
+		for k in 36:
+			var tmp := fwd.cross(Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.9 else Vector3.RIGHT).normalized()
+			var dir := tmp.rotated(fwd, deg_to_rad(k * 5.0))
+			var s := 0.0
+			for p in pts:
+				var t2 := (p - c).dot(fwd)
+				if t2 > 0.0:
+					s += absf((p - c).dot(dir))
+			if s > best_s:
+				best_s = s
+				best = dir
+		# Build basis: forward -> -Z, blade height -> +Y
+		var z := -fwd.normalized()
+		var y := (best - z * best.dot(z)).normalized()
+		var x := y.cross(z).normalized()
+		basis = Basis(x, y, z).inverse()
+	holder.transform = Transform3D(basis, Vector3.ZERO)
+	pts = vertices(pivot)
+	var a := aabb_of(pts)
+	var s := float(spec.len) / maxf(a.size.z, 0.0001)
+	holder.transform = Transform3D(basis.scaled(Vector3.ONE * s), Vector3.ZERO)
+	pts = vertices(pivot)
+	a = aabb_of(pts)
+	# Temporary origin: centre of the bounding box.
+	holder.position -= a.get_center()
+	pts = vertices(pivot)
+	return {"root": pivot, "aabb": aabb_of(pts), "points": pts}

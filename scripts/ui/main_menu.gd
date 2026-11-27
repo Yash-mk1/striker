@@ -58,6 +58,12 @@ func _ready() -> void:
 	col.add_child(_section("TRAINING"))
 	col.add_child(_big_button("TRAINING  (ranges • unlimited credits)", Color(0.25, 0.6, 0.7), func():
 		get_tree().change_scene_to_file("res://scenes/range.tscn")))
+	var credits := Button.new()
+	credits.text = "CREDITS"
+	credits.flat = true
+	credits.add_theme_font_size_override("font_size", 16)
+	credits.pressed.connect(_show_credits)
+	col.add_child(credits)
 	resized.connect(func():
 		var s := minf(size.x / 1100.0, size.y / 720.0)
 		col.scale = Vector2.ONE * clampf(s, 0.6, 1.4)
@@ -134,3 +140,41 @@ func _start_match() -> void:
 	Net.leave()
 	GameData.match_setup = {"mode": _mode, "side": _side, "difficulty": _diff, "human": true, "human_name": Settings.player_name, "agent": _agent}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
+
+
+## Credits for the supplied 3D models (CC-BY 4.0 requires naming the authors).
+func _show_credits() -> void:
+	var f := FileAccess.open("res://data/credits.json", FileAccess.READ)
+	var data: Dictionary = JSON.parse_string(f.get_as_text()) if f else {}
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.07, 0.09, 0.96)
+	panel.add_theme_stylebox_override("panel", sb)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 40)
+	margin.add_child(box)
+	panel.add_child(margin)
+	var title := Label.new()
+	title.text = "CREDITS"
+	title.add_theme_font_size_override("font_size", 30)
+	box.add_child(title)
+	var text := RichTextLabel.new()
+	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	text.add_theme_font_size_override("normal_font_size", 18)
+	var lines := [str(data.get("note", "")), ""]
+	for m in data.get("models", []):
+		lines.append("%s  —  \"%s\" by %s  (%s)  %s" % [m.used_for, m.title, m.author, m.license, m.source])
+	lines.append("")
+	lines.append("Agents, maps, effects and sounds: made for this game.")
+	text.text = "\n".join(lines)
+	box.add_child(text)
+	var close := Button.new()
+	close.text = "CLOSE"
+	close.custom_minimum_size = Vector2(200, 60)
+	close.pressed.connect(panel.queue_free)
+	box.add_child(close)
+	add_child(panel)

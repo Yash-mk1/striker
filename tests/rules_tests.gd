@@ -15,6 +15,7 @@ func _ready() -> void:
 	Settings.force_touch_ui = true
 	_data_tests()
 	_kit_tests()
+	_map_tests()
 	await _range_tests()
 	await _buy_phase_tests()
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
@@ -65,8 +66,61 @@ func _data_tests() -> void:
 	check(float(_ab("breach", "E").params.recharge) == 35.0, "Fault Line recharges in 35 s")
 	check(float(_ab("sage", "E").params.recharge) == 40.0, "Healing Orb recharges in 40 s")
 	check(Hitbox.HEAD_RADIUS >= 0.19, "head hitboxes are bigger (%.2f m)" % Hitbox.HEAD_RADIUS)
+	for wid in ["vandal", "phantom", "spectre", "classic", "ghost", "sheriff", "operator"]:
+		var gm := ModelFactory.weapon_for(GameData.weapon(wid))
+		var has_rx := gm.find_child("ReflexSight", true, false) != null
+		var want: bool = wid in ["vandal", "phantom", "spectre"]
+		check(has_rx == want, "%s %s the reflex sight" % [wid, "has" if want else "doesn't have"])
+		gm.free()
+	check(Player.AIM_RAISE_DEG >= 8.0, "crosshair sits higher, clear of the gun (%.0f deg)" % Player.AIM_RAISE_DEG)
+	check(ResourceLoader.exists("res://models/characters/fp_arms_soldier.glb"), "first-person arms come from the soldier body")
+	var body := AgentVisuals.body(GameData.agent("omen"), Color(0.25, 0.65, 1.0))
+	check(body.find_child("CC_Base_Body", true, false) != null, "agents use the shared soldier body")
+	var bands := body.find_children("*", "BoneAttachment3D", true, false).size()
+	check(bands >= 3, "with team armbands and role headgear attached to bones (%d)" % bands)
+	var ap := body.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	var anims_ok := ap != null
+	for an in ["idle", "walk", "run", "crouch", "death"]:
+		anims_ok = anims_ok and ap.has_animation(an)
+	check(anims_ok, "the soldier has idle, walk, run, crouch and death animations")
+	body.free()
+	for wid in ["classic", "ghost", "sheriff", "spectre", "vandal", "phantom", "operator", "knife", "headhunter", "tour_de_force"]:
+		var model := ModelFactory.weapon_model(str(GameData.weapon(wid).model))
+		var ok: bool = model.find_child("Muzzle", true, false) != null and model.find_child("GripR", true, false) != null
+		if wid != "knife":
+			ok = ok and model.find_child("GripL", true, false) != null and model.find_child("Sight", true, false) != null
+		check(ok and str(GameData.weapon(wid).model).begins_with("gun_"), "%s uses its new 3D model with hand/muzzle/sight markers" % wid)
+		model.free()
 	check(float(GameData.weapon("vandal").spread.base) <= 0.16 and float(GameData.weapon("phantom").spread.walk) <= 0.9,
 		"guns are more accurate (Vandal first shot %.2f deg)" % float(GameData.weapon("vandal").spread.base))
+
+
+## Width of the opening where two walkable areas touch.
+func _opening(a: String, b: String) -> float:
+	var r1: Array = FoundryMap.AREAS[a]
+	var r2: Array = FoundryMap.AREAS[b]
+	var ox := minf(r1[1], r2[1]) - maxf(r1[0], r2[0])
+	var oz := minf(r1[3], r2[3]) - maxf(r1[2], r2[2])
+	if is_equal_approx(ox, 0.0):
+		return oz   # touching along x = const: opening runs along z
+	if is_equal_approx(oz, 0.0):
+		return ox
+	return minf(ox, oz)
+
+
+func _map_tests() -> void:
+	section("Site entries & spawns")
+	var smoke := float(_ab("brimstone", "E").params.radius) * 2.0
+	for pair in [["a_choke", "site_a"], ["a_link", "site_a"], ["def_w", "site_a"],
+			["b_choke", "site_b"], ["b_link", "site_b"], ["def_e", "site_b"]]:
+		var wdt := _opening(pair[0], pair[1])
+		check(absf(wdt - smoke) <= 0.3, "%s -> %s entry is %.0f m, one smoke wide (%.1f m)" % [pair[0], pair[1], wdt, smoke])
+	var on_site := 0
+	for i in 5:
+		var xf := FoundryMap.new().spawn_transform("defend", i)
+		if FoundryMap.plant_site_at(xf.origin) != "":
+			on_site += 1
+	check(on_site == 5, "all 5 defenders start on a site (%d)" % on_site)
 
 
 func _kit_tests() -> void:
@@ -144,6 +198,85 @@ func _range_tests() -> void:
 	check(p.kit.charges.C == 0, "a destroyed trap is not refunded")
 	check(not w.activate(p, "C", {}), "and there's nothing to pick up")
 	p.kit.fill_for_training()
+
+	section("Rendezvous anchor (20 m)")
+	rs.set_agent("chamber")
+	w.clear_all()
+	var home := bot.global_position + Vector3(3, 0, 20)
+	p.global_position = home
+	await _wait(3)
+	check(w.activate(p, "E", {}), "anchor placed")
+	check(w.anchor_of(p) != null, "it's an object on the floor")
+	p.global_position = home + Vector3(0, 0, 19)
+	await _wait(3)
+	check(w.activate(p, "E", {}), "19 m away: teleport works")
+	await _wait(60)
+	check(Vector2(p.global_position.x - home.x, p.global_position.z - home.z).length() < 0.6, "arrived at the anchor")
+	check(w.anchor_of(p) != null, "the anchor stays for next time")
+	p.kit.fill_for_training()
+	p.global_position = home + Vector3(0, 0, 22)
+	await _wait(3)
+	check(not w.activate(p, "E", {}), "22 m away: out of range, no teleport")
+	check(w.anchor_of(p) != null and w.anchor_of(p).global_position.distance_to(home) < 0.6, "and the anchor doesn't move")
+	p.global_position = home + Vector3(0.5, 0, 0)
+	await _wait(3)
+	check(w.activate(p, "E", {}) and w.anchor_of(p) == null, "standing on it and pressing picks it up")
+	await _wait(3)
+
+	section("Flashpoint goes through the wall")
+	rs.set_agent("breach")
+	w.clear_all()
+	p.global_position = bot.global_position + Vector3(0, 0, 14)
+	p.rotation = Vector3.ZERO
+	await _wait(3)
+	check(not w.activate(p, "Q", {"origin": p.eye_position(), "dir": Vector3(0, 1, 0)}), "no wall in front: Flashpoint can't be used")
+	var wall := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(6, 3, 0.6)
+	cs.shape = bs
+	wall.add_child(cs)
+	rs.add_child(wall)
+	wall.global_position = bot.global_position + Vector3(0, 1.5, 6)
+	await _wait(3)
+	var bursts := []
+	var charges := []
+	var on_spawn := func(spec):
+		if spec.kind == "flash":
+			bursts.append(spec.pos)
+		elif spec.kind == "flash_charge":
+			charges.append(spec)
+	w.effect_spawned.connect(on_spawn)
+	var aim_pt := wall.global_position
+	var dir := (aim_pt - p.eye_position()).normalized()
+	check(w.activate(p, "Q", {"origin": p.eye_position(), "dir": dir}), "Flashpoint stuck to the wall")
+	await _wait(5)
+	check(charges.size() == 1 and absf(float((charges[0].far as Vector3).z) - (wall.global_position.z - 0.3)) < 0.1,
+		"it finds the far side of the wall")
+	var fc: Node = null
+	for e in w.effects.values():
+		if e is AbilityWorld.FlashCharge:
+			fc = e
+	check(fc != null and fc._far_glow.visible, "the far side glows while it charges (enemies can see it coming)")
+	await _wait(45)
+	check(bursts.size() == 1 and (bursts[0] as Vector3).z < wall.global_position.z - 0.3, "it bursts out the far side")
+	w.effect_spawned.disconnect(on_spawn)
+	wall.queue_free()
+	p.kit.fill_for_training()
+
+	section("Flashed faces turn yellow")
+	w.clear_all()
+	bot.status.clear()
+	var pop := bot.global_position + Vector3(0, 1.6, 0) + bot.look_direction() * 5.0
+	w.flash_pop(pop, 1.0, 35.0, null)
+	await _wait(2)
+	check(bot.status.has("blind") and bot._blind_mask.visible, "a blinded target's face shows yellow")
+	var left := bot.status.time_left("blind")
+	await _wait(int(left * 60.0) + 6)
+	check(not bot.status.has("blind") and not bot._blind_mask.visible, "the yellow lasts exactly as long as the blind (%.1f s)" % left)
+	w.flash_pop(bot.global_position + Vector3(0, 1.6, 0) - bot.look_direction() * 5.0, 1.0, 35.0, null)
+	await _wait(2)
+	check(not bot._blind_mask.visible, "no yellow when the flash didn't blind them")
 
 	section("Curveball left / right")
 	rs.set_agent("phoenix")
@@ -226,6 +359,38 @@ func _buy_phase_tests() -> void:
 	p.kit.ult_points = p.kit.ult_needed()
 	check(not m.world.activate(p, "X", {}), "ultimates are locked before the round")
 	await _wait(30)
+	var mate: BotCombatant = null
+	var foe: BotCombatant = null
+	for b in m.team_bodies(p.team):
+		if b is BotCombatant:
+			mate = b
+			break
+	for b in m.enemies_of(p.team):
+		if b is BotCombatant:
+			foe = b
+			break
+	if mate:
+		var look: Vector3 = mate.look_direction()
+		m.world.flash_pop(mate.eye_position() + look * 5.0, 2.0, 35.0, p)
+		check(mate.status.has("blind"), "your flash blinds a teammate who's looking at it")
+		mate.status.clear()
+	if foe:
+		foe.status.apply("blind", 1.5)
+		var snap := m.net_bodies()
+		var row: Array = []
+		for e in snap:
+			if int(e[0]) == foe.stats.id:
+				row = e
+		check(row.size() == 7 and int(row[6]) >= 14, "body snapshots tell clients who is blinded (%s)" % str(row.slice(5)))
+		foe.status.clear()
+		await _wait(5)
+		check(foe._blind_mask != null and not foe._blind_mask.visible, "match bots have the yellow face mask ready")
 	m.phase = MatchManager.Phase.COMBAT
+	if foe:
+		var dstats: CombatantStats = foe.stats
+		m.spike.state = Spike.State.DROPPED
+		m.spike.global_position = foe.global_position
+		m._tick_spike_pickup()
+		check(not dstats.has_spike and m.spike.state == Spike.State.DROPPED, "defenders can't pick up (or plant) the spike")
 	check(not m.abilities_locked(), "round started: abilities unlocked")
 	check(m.world.activate(p, "C", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Cloudburst works once the round starts")

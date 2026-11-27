@@ -173,10 +173,13 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 				"radius": p.radius, "delay": p.delay, "bursts": p.bursts, "interval": p.interval, "damage": p.damage,
 				"team": team, "caster": cid, "label": ab.name})
 		"flashpoint":
+			# Needs a wall: the charge sticks to the near face and bursts out of the FAR face.
+			var through := wall_through(origin, dir, float(p.reach), float(p.get("max_thickness", 4.0)))
+			if through.is_empty():
+				return false
 			kit.consume(slot)
-			var fw := _wall_hit(origin, dir, float(p.reach))
-			var fp: Vector3 = (fw.position + dir * float(p.beyond)) if not fw.is_empty() else origin + dir * minf(float(p.reach), 10.0)
-			spawn({"kind": "flash_charge", "pos": fw.position if not fw.is_empty() else origin + dir, "burst": fp,
+			spawn({"kind": "flash_charge", "pos": through.near, "normal": through.near_normal,
+				"far": through.far, "far_normal": through.far_normal, "burst": through.far + dir * float(p.beyond),
 				"delay": p.delay, "blind": p.blind, "range": p.range, "team": team, "caster": cid})
 		"fault_line", "rolling_thunder":
 			kit.consume(slot)
@@ -193,15 +196,23 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 				"reveal": p.reveal, "team": team, "caster": cid})
 			caster.set_meta("trap", trap_node)
 		"rendezvous":
-			var anchor: Node3D = caster.get_meta("anchor", null) if caster.has_meta("anchor") else null
-			if anchor == null or not is_instance_valid(anchor):
-				var a := spawn({"kind": "anchor", "pos": Vector3(caster.global_position.x, 0.0, caster.global_position.z), "team": team})
+			# The anchor is an object on the floor: teleport to it from anywhere within range.
+			# Stand next to it and press again to pick it up (then place it somewhere else).
+			var anchor := anchor_of(caster)
+			if anchor == null:
+				var a := spawn({"kind": "anchor", "pos": Vector3(caster.global_position.x, 0.0, caster.global_position.z),
+					"team": team, "caster": cid, "range": p.range})
 				caster.set_meta("anchor", a)
 				return true
-			if anchor.global_position.distance_to(caster.global_position) > float(p.range):
-				anchor.global_position = Vector3(caster.global_position.x, 0.0, caster.global_position.z)
-				world_event_move(anchor)
+			var dist := Vector2(anchor.global_position.x - caster.global_position.x,
+				anchor.global_position.z - caster.global_position.z).length()
+			if dist <= ANCHOR_PICKUP_RANGE:
+				caster.remove_meta("anchor")
+				anchor.finish()
+				Sfx.play_at("equip", caster.global_position, 0.0, 1.1)
 				return true
+			if dist > float(p.range):
+				return false   # out of range: can't teleport
 			if not kit.can_use(slot):
 				return false
 			kit.consume(slot)
@@ -458,6 +469,41 @@ func pre_round_allowed(ab: Dictionary) -> bool:
 
 
 const TRAP_PICKUP_RANGE := 5.0
+const ANCHOR_PICKUP_RANGE := 2.0
+
+
+## Chamber's anchor for this body (works on the host and on clients).
+func anchor_of(body: Node) -> Node3D:
+	if body.has_meta("anchor"):
+		var raw: Variant = body.get_meta("anchor")
+		if is_instance_valid(raw) and not (raw as Node).is_queued_for_deletion():
+			return raw
+		body.remove_meta("anchor")
+	var cid := _cid(body)
+	for e in effects.values():
+		if e is Anchor and is_instance_valid(e) and not e.is_queued_for_deletion() and int(e.spec.get("caster", -99)) == cid:
+			return e
+	return null
+
+
+## A wall in front within `reach`: where the aim hits it (near face) and where the same
+## line comes out the other side (far face). Empty if no wall or it's thicker than `max_thick`.
+func wall_through(origin: Vector3, dir: Vector3, reach: float, max_thick: float) -> Dictionary:
+	var space := get_world_3d().direct_space_state
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(origin, origin + dir * reach, Ballistics.MASK_WORLD))
+	if hit.is_empty():
+		return {}
+	var near: Vector3 = hit.position
+	# Walk back from beyond the wall toward it: the first surface met is the far face.
+	var back := space.intersect_ray(PhysicsRayQueryParameters3D.create(near + dir * max_thick, near + dir * 0.02, Ballistics.MASK_WORLD))
+	if back.is_empty():
+		return {}
+	var far: Vector3 = back.position
+	# Make sure the far side is open space (not the inside of another block).
+	var probe := space.intersect_ray(PhysicsRayQueryParameters3D.create(far + dir * 0.05, far + dir * 1.5, Ballistics.MASK_WORLD))
+	if not probe.is_empty() and (probe.position as Vector3).distance_to(far) < 0.5:
+		return {}
+	return {"near": near, "near_normal": hit.normal, "far": far, "far_normal": back.normal}
 const TOUCH_MARGIN := 0.6       # how close counts as touching Phoenix's fire (body radius + a little)
 const FIRE_HEAL_LINGER := 3.0   # seconds the heal keeps going after the last touch
 
@@ -1379,25 +1425,104 @@ class FlashBurst extends Effect:
 		light.light_energy = 5.0
 		light.omni_range = 10.0
 		add_child(light)
+		light.light_energy = 8.0
+		light.omni_range = 14.0
+		# Expanding shock ring so the burst reads clearly even from behind.
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.45
+		tm.outer_radius = 0.55
+		ring.mesh = tm
+		var ring_mat := AbilityWorld.mat_unshaded(Color(1, 1, 0.9), 0.9, true)
+		ring.material_override = ring_mat
+		add_child(ring)
 		var tw := m.create_tween()
 		tw.set_parallel(true)
-		tw.tween_property(m, "scale", Vector3.ONE * 3.0, 0.3)
+		tw.tween_property(m, "scale", Vector3.ONE * 3.5, 0.3)
 		tw.tween_property(mat, "albedo_color:a", 0.0, 0.3)
-		tw.tween_property(light, "light_energy", 0.0, 0.3)
+		tw.tween_property(light, "light_energy", 0.0, 0.35)
+		tw.tween_property(ring, "scale", Vector3.ONE * 6.0, 0.35)
+		tw.tween_property(ring_mat, "albedo_color:a", 0.0, 0.35)
 		Sfx.play_at("hit_head", global_position, 4.0, 0.5)
 
 
 class FlashCharge extends Effect:
+	## Breach's Flashpoint: a charge stuck to the near side of the wall, a growing glow
+	## on the FAR side (so both sides can see where it will come out), then the burst.
+	var _core: MeshInstance3D
+	var _core_mat: StandardMaterial3D
+	var _far_glow: MeshInstance3D
+	var _far_mat: StandardMaterial3D
+	var _beep := 0.0
+	var _far_light: OmniLight3D
+
 	func build() -> void:
 		duration = float(spec.delay)
-		var m := MeshInstance3D.new()
+		var col := Color(1.0, 0.85, 0.45)
+		# Near side: a pad on the wall with a pulsing core.
+		var pad := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.22
+		cm.bottom_radius = 0.26
+		cm.height = 0.06
+		pad.mesh = cm
+		var pad_mat := StandardMaterial3D.new()
+		pad_mat.albedo_color = Color(0.2, 0.22, 0.25)
+		pad_mat.metallic = 0.6
+		pad.material_override = pad_mat
+		add_child(pad)
+		_core = MeshInstance3D.new()
 		var sm := SphereMesh.new()
-		sm.radius = 0.12
-		sm.height = 0.24
-		m.mesh = sm
-		m.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.9, 0.5))
-		add_child(m)
-		Sfx.play_at("equip", global_position, 2.0, 1.4)
+		sm.radius = 0.1
+		sm.height = 0.2
+		_core.mesh = sm
+		_core_mat = AbilityWorld.mat_unshaded(col)
+		_core.material_override = _core_mat
+		_core.position.y = 0.05
+		pad.add_child(_core)
+		_orient(pad, spec.get("normal", Vector3.UP))
+		# Far side: a disc of light that swells as the charge builds up.
+		_far_glow = MeshInstance3D.new()
+		var dm := CylinderMesh.new()
+		dm.top_radius = 0.7
+		dm.bottom_radius = 0.7
+		dm.height = 0.02
+		_far_glow.mesh = dm
+		_far_mat = AbilityWorld.mat_unshaded(col, 0.0, true)
+		_far_glow.material_override = _far_mat
+		add_child(_far_glow)
+		_far_glow.global_position = (spec.get("far", global_position) as Vector3) + (spec.get("far_normal", Vector3.UP) as Vector3) * 0.03
+		_orient(_far_glow, spec.get("far_normal", Vector3.UP))
+		# A light on the far side so the glow also brightens the floor and walls around it.
+		_far_light = OmniLight3D.new()
+		_far_light.light_color = col
+		_far_light.omni_range = 4.0
+		_far_light.light_energy = 0.0
+		add_child(_far_light)
+		_far_light.global_position = (spec.get("far", global_position) as Vector3) + (spec.get("far_normal", Vector3.UP) as Vector3) * 0.4
+		Sfx.play_at("equip", global_position, 3.0, 1.4)
+
+	## Points the node's local +Y along the wall normal (so discs lie flat on the wall).
+	func _orient(n: Node3D, normal: Vector3) -> void:
+		var up := normal.normalized()
+		var side := Vector3.UP if absf(up.dot(Vector3.UP)) < 0.9 else Vector3.RIGHT
+		var x := side.cross(up).normalized()
+		var z := x.cross(up).normalized()
+		var pos := n.global_position
+		n.global_transform = Transform3D(Basis(x, up, z), pos)
+
+	func step(dt: float) -> void:
+		var k := clampf(t / maxf(duration, 0.01), 0.0, 1.0)
+		var pulse := 0.5 + 0.5 * sin(t * (10.0 + 30.0 * k))
+		_core.scale = Vector3.ONE * (1.0 + 0.6 * pulse + k)
+		_core_mat.albedo_color = Color(1.0, 0.85 - 0.3 * pulse, 0.45 - 0.3 * pulse)
+		_far_glow.scale = Vector3(0.6 + 1.6 * k, 1.0, 0.6 + 1.6 * k)
+		_far_mat.albedo_color.a = 0.5 + 0.5 * maxf(k, 0.3) * pulse
+		_far_light.light_energy = 1.0 + 4.0 * k * (0.6 + 0.4 * pulse)
+		_beep -= dt
+		if _beep <= 0.0:
+			_beep = maxf(0.08, 0.25 * (1.0 - k))
+			Sfx.play_at("spike_beep", global_position, 0.0, 1.8)
 
 	func finish() -> void:
 		if is_queued_for_deletion():
@@ -1613,16 +1738,50 @@ class Trap extends Effect:
 
 
 class Anchor extends Effect:
+	## Chamber's teleport anchor: a small device on the floor with a gold ring and beacon.
 	func build() -> void:
 		duration = 9999.0
+		var base := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.2
+		cm.bottom_radius = 0.28
+		cm.height = 0.12
+		base.mesh = cm
+		var shell := StandardMaterial3D.new()
+		shell.albedo_color = Color(0.18, 0.18, 0.2)
+		shell.metallic = 0.7
+		shell.roughness = 0.35
+		base.material_override = shell
+		base.position.y = 0.06
+		add_child(base)
 		var m := MeshInstance3D.new()
 		var tm := TorusMesh.new()
-		tm.inner_radius = 0.28
-		tm.outer_radius = 0.36
+		tm.inner_radius = 0.34
+		tm.outer_radius = 0.42
 		m.mesh = tm
 		m.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.78, 0.3), 0.95)
 		m.position.y = 0.04
 		add_child(m)
+		var post := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.025
+		pm.bottom_radius = 0.04
+		pm.height = 0.5
+		post.mesh = pm
+		post.material_override = shell
+		post.position.y = 0.37
+		add_child(post)
+		var light := MeshInstance3D.new()
+		var lm := SphereMesh.new()
+		lm.radius = 0.06
+		lm.height = 0.12
+		light.mesh = lm
+		light.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.85, 0.45))
+		light.position.y = 0.66
+		add_child(light)
+		var tw := light.create_tween().set_loops()
+		tw.tween_property(light, "scale", Vector3.ONE * 1.6, 0.6)
+		tw.tween_property(light, "scale", Vector3.ONE, 0.6)
 
 	func on_event(event: String, data: Variant) -> void:
 		if event == "move":

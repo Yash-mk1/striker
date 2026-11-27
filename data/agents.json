@@ -612,9 +612,10 @@
             "beyond": 1.5,
             "delay": 0.6,
             "blind": 2.0,
-            "range": 35.0
+            "range": 35.0,
+            "max_thickness": 6.0
           },
-          "description": "Set a blinding charge on a wall; it bursts out the other side."
+          "description": "Set a charge on a wall; after a short delay it bursts out the other side, blinding anyone looking toward it (teammates too). The far side glows as it charges."
         },
         "E": {
           "name": "Fault Line",
@@ -716,13 +717,13 @@
           "max": 1,
           "start": 1,
           "params": {
-            "range": 18.0,
+            "range": 20.0,
             "windup": 0.35,
             "transit": 0.3,
             "recover": 0.2,
             "recharge": 30.0
           },
-          "description": "First use places an anchor; use again near it to teleport back. Untouchable during transit.",
+          "description": "Place an anchor on the floor. While you're within 20 m of it, use again to teleport to it (untouchable in transit). Stand on it and press to pick it up and move it.",
           "signature": true
         },
         "X": {
