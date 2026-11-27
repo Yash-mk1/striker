@@ -76,12 +76,15 @@ func tick(dt: float) -> void:
 
 
 ## Signature ability refills to its free amount every round.
+## New round: free charges come back (signatures like Curveball, Tailwind, Sky Smoke).
 func round_reset() -> void:
-	var e := ability("E")
-	charges["E"] = maxi(int(charges["E"]), int(e.get("start", 0)))
-	kill_counter = 0
 	for slot in ["C", "Q", "E"]:
+		var start := int(ability(slot).get("start", 0))
+		if start > 0:
+			charges[slot] = maxi(int(charges[slot]), start)
 		recharge_left[slot] = 0.0
+	kill_counter = 0
+	_kills = {}
 
 
 func max_charges(slot: String) -> int:
@@ -100,15 +103,24 @@ func add_ult_point(n := 1) -> void:
 	ult_points = mini(ult_points + n, ult_needed())
 
 
-## Kill-based recharge (e.g. Jett's dash: two kills refill it).
+var _kills := {}   # slot -> kills counted toward its next charge
+
+
+## Kill-based recharge: every N kills gives one charge back
+## (Jett's Tailwind and Phoenix's Curveball: two kills).
 func on_kill() -> void:
-	var need := int(param("E", "kills_to_reset", 0))
-	if need <= 0:
-		return
 	kill_counter += 1
-	if kill_counter >= need:
-		kill_counter = 0
-		charges["E"] = max_charges("E")
+	for slot in ["C", "Q", "E"]:
+		var need := int(param(slot, "kills_to_reset", 0))
+		if need <= 0:
+			continue
+		if int(charges[slot]) >= max_charges(slot):
+			_kills[slot] = 0
+			continue
+		_kills[slot] = int(_kills.get(slot, 0)) + 1
+		if int(_kills[slot]) >= need:
+			_kills[slot] = 0
+			charges[slot] = mini(int(charges[slot]) + 1, max_charges(slot))
 
 
 func fill_for_training() -> void:

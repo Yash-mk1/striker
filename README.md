@@ -61,11 +61,18 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
   arrival (CAN be hit again, can't shoot until it ends). Everyone sees a marker at the destination.
   Shrouded Step: 0.5 s / 0.4 s / 0.3 s. From the Shadows: 1.6 s / 0.5 s / 0.6 s.
 - **Trademark** (Chamber's trap): spots an enemy within 7 m in its line of sight, arms for 0.5 s, then slows (50%, 6 s)
-  and reveals them. It has 20 HP, so shoot it to destroy it.
+  and reveals them. It has 20 HP, so shoot it to destroy it. Press C again within 5 m to pick it back up (charge
+  returned); a destroyed trap is gone for the round.
+- **Before the round** (buy phase) only Sage's Barrier Orb, Jett's Updraft and Chamber's Trademark can be used.
+- **Signatures**: Phoenix's Curveball (1 free, buy a 2nd, two kills give one back), Jett's Tailwind (two kills
+  recharge it). Recharging: Sky Smoke and Dark Cover 30 s, Fault Line 35 s, Healing Orb 40 s, Recon Bolt 40 s,
+  Rendezvous 30 s.
+- **Curveball** curves left or right: the arrow button next to the abilities (B on desktop) picks the side.
+- **Phoenix** starts healing as soon as he touches his own fire, and keeps healing for 3 s after.
 - **Rendezvous**: the first press places an anchor; a press within 18 m teleports you to it; further away it moves the anchor.
 - **Headhunter**: each bullet is one charge (up to 8). Press Q again to put it away. **Tour De Force**: kills leave a slow field.
 - **Run It Back**: if you die or 10 s pass, you return to the marker with full health. No kill is given.
-- **Blaze / Hot Hands** heal Phoenix while he stands in his own fire. **Paranoia** and **Fault Line** go through walls.
+- **Blaze / Hot Hands** heal Phoenix when he touches them. **Paranoia** and **Fault Line** go through walls.
 - Debuffs: blinded (white screen), nearsighted (dark tunnel vision), dazed (slower, less accurate, swaying view).
 - Desktop keys: Z = C, X = Q, E = E, V = X.
 - All ability numbers are in `data/agents.json`. Body models: `tools/blender/make_agents.py`
@@ -99,6 +106,7 @@ godot --headless --fixed-fps 60 --path . res://tests/match_tests.tscn           
 godot --headless --fixed-fps 60 --path . res://tests/agent_tests.tscn                 # agents & every ability
 godot --headless --fixed-fps 60 --path . res://tests/batch2_tests.tscn                # flashes, teleport window, trap, ...
 godot --headless --fixed-fps 60 --path . res://tests/fix_tests.tscn                   # buy menu, map taps, crosshair, bot paths
+godot --headless --fixed-fps 60 --path . res://tests/rules_tests.tscn                 # pre-round, signatures, trap pickup, curve side
 # multiplayer: run both at once on one machine
 godot --headless --path . res://tests/net_test.tscn -- --role=host
 godot --headless --path . res://tests/net_test.tscn -- --role=client

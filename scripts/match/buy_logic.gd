@@ -154,6 +154,7 @@ static func bot_buy(stats: CombatantStats, team_avg: int, pistol_round: bool, rn
 static func bot_buy_abilities(stats: CombatantStats) -> void:
 	if stats.kit == null:
 		return
-	for slot in ["C", "Q", "C", "Q", "C"]:
+	# Paid abilities in a sensible order (includes bought signatures like Phoenix's Hot Hands).
+	for slot in ["C", "Q", "E", "C", "Q", "E", "C"]:
 		if stats.kit.can_buy(slot) and stats.credits >= stats.kit.price(slot) + 200:
 			buy(stats, "ability", slot)

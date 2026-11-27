@@ -106,14 +106,14 @@ func _unit_tests() -> void:
 	var air := Ballistics.spread_deg(vandal, 0.0, false, false, false, 0.0, ws, rs)
 	var crouch := Ballistics.spread_deg(vandal, 0.0, true, true, false, 0.0, ws, rs)
 	var spray5 := Ballistics.spread_deg(vandal, 0.0, true, false, false, 5.0, ws, rs)
-	check(approx(still, 0.25), "standing first shot = base 0.25 deg (got %.3f)" % still)
+	check(approx(still, float(GameData.weapon("vandal").spread.base)), "standing first shot = base spread %.2f deg (got %.3f)" % [float(GameData.weapon("vandal").spread.base), still])
 	check(walk > still and run > walk, "run > walk > standing (%.2f > %.2f > %.2f)" % [run, walk, still])
-	check(run >= 3.5, "running is very inaccurate (%.2f deg)" % run)
+	check(run >= 2.0 and run > still * 10.0, "running is very inaccurate (%.2f deg)" % run)
 	check(air > run, "jumping is the least accurate (%.2f)" % air)
 	check(crouch < still, "crouching tightens spread")
 	check(spray5 > still, "spraying widens spread")
 	check(approx(Ballistics.spread_deg(op, 0.0, true, false, true, 0.0, ws, rs), 0.0), "Operator scoped & still = perfect")
-	check(Ballistics.spread_deg(op, 0.0, true, false, false, 0.0, ws, rs) >= 5.0, "Operator unscoped is inaccurate")
+	check(Ballistics.spread_deg(op, 0.0, true, false, false, 0.0, ws, rs) >= 3.0, "Operator unscoped is inaccurate")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
 	var fwd := Vector3.FORWARD

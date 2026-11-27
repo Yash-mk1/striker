@@ -16,6 +16,7 @@ var interact_held := false       # hold to plant / defuse
 var buy_requested := false
 var scoreboard_held := false
 var ability_slot := ""            # "C" / "Q" / "E" / "X" pressed this frame
+var curve_side := 1.0             # Phoenix's Curveball: 1 = curves right, -1 = curves left (arrow button / B key)
 var enabled := true
 
 var _mouse_captured := false
@@ -106,6 +107,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_X: ability_slot = "Q"
 			KEY_E: ability_slot = "E"
 			KEY_V: ability_slot = "X"
+			KEY_B: curve_side = -curve_side
 			KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				_mouse_captured = false

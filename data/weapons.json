@@ -78,14 +78,14 @@
         }
       ],
       "spread": {
-        "base": 0.4,
-        "walk": 1.1,
-        "run": 2.4,
-        "air": 4.0,
+        "base": 0.24,
+        "walk": 0.66,
+        "run": 1.44,
+        "air": 2.4,
         "crouch_mult": 0.85,
         "ads_mult": 1.0,
-        "per_shot": 0.25,
-        "max_shot_spread": 1.6
+        "per_shot": 0.15,
+        "max_shot_spread": 0.96
       },
       "recoil": {
         "vertical": 0.55,
@@ -133,14 +133,14 @@
         }
       ],
       "spread": {
-        "base": 0.3,
-        "walk": 1.0,
-        "run": 2.2,
-        "air": 4.0,
+        "base": 0.18,
+        "walk": 0.6,
+        "run": 1.32,
+        "air": 2.4,
         "crouch_mult": 0.85,
         "ads_mult": 1.0,
-        "per_shot": 0.25,
-        "max_shot_spread": 1.5
+        "per_shot": 0.15,
+        "max_shot_spread": 0.9
       },
       "recoil": {
         "vertical": 0.45,
@@ -188,14 +188,14 @@
         }
       ],
       "spread": {
-        "base": 0.25,
-        "walk": 1.5,
-        "run": 3.2,
-        "air": 5.0,
+        "base": 0.15,
+        "walk": 0.9,
+        "run": 1.92,
+        "air": 3.0,
         "crouch_mult": 0.85,
         "ads_mult": 1.0,
-        "per_shot": 0.9,
-        "max_shot_spread": 3.0
+        "per_shot": 0.54,
+        "max_shot_spread": 1.8
       },
       "recoil": {
         "vertical": 2.2,
@@ -243,14 +243,14 @@
         }
       ],
       "spread": {
-        "base": 0.4,
-        "walk": 0.9,
-        "run": 1.8,
-        "air": 4.0,
+        "base": 0.24,
+        "walk": 0.54,
+        "run": 1.08,
+        "air": 2.4,
         "crouch_mult": 0.85,
         "ads_mult": 0.8,
-        "per_shot": 0.12,
-        "max_shot_spread": 1.4
+        "per_shot": 0.072,
+        "max_shot_spread": 0.84
       },
       "recoil": {
         "vertical": 0.28,
@@ -304,14 +304,14 @@
         }
       ],
       "spread": {
-        "base": 0.2,
-        "walk": 1.4,
-        "run": 3.6,
-        "air": 6.0,
+        "base": 0.12,
+        "walk": 0.84,
+        "run": 2.16,
+        "air": 3.6,
         "crouch_mult": 0.85,
         "ads_mult": 0.75,
-        "per_shot": 0.14,
-        "max_shot_spread": 1.8
+        "per_shot": 0.084,
+        "max_shot_spread": 1.08
       },
       "recoil": {
         "vertical": 0.4,
@@ -353,14 +353,14 @@
         }
       ],
       "spread": {
-        "base": 0.25,
-        "walk": 1.5,
-        "run": 3.8,
-        "air": 6.0,
+        "base": 0.15,
+        "walk": 0.9,
+        "run": 2.28,
+        "air": 3.6,
         "crouch_mult": 0.85,
         "ads_mult": 0.75,
-        "per_shot": 0.16,
-        "max_shot_spread": 2.0
+        "per_shot": 0.096,
+        "max_shot_spread": 1.2
       },
       "recoil": {
         "vertical": 0.5,
@@ -402,17 +402,17 @@
         }
       ],
       "spread": {
-        "base": 5.0,
-        "walk": 3.0,
-        "run": 6.0,
-        "air": 10.0,
+        "base": 3.0,
+        "walk": 1.8,
+        "run": 3.6,
+        "air": 6.0,
         "crouch_mult": 0.9,
         "ads_mult": 0.0,
         "per_shot": 0.0,
         "max_shot_spread": 0.0,
         "ads_base": 0.0,
-        "ads_walk": 2.5,
-        "ads_run": 5.0
+        "ads_walk": 1.5,
+        "ads_run": 3.0
       },
       "recoil": {
         "vertical": 3.0,
@@ -568,14 +568,14 @@
         }
       ],
       "spread": {
-        "base": 0.25,
-        "walk": 1.5,
-        "run": 3.0,
-        "air": 5.0,
+        "base": 0.15,
+        "walk": 0.9,
+        "run": 1.8,
+        "air": 3.0,
         "crouch_mult": 0.85,
         "ads_mult": 0.5,
-        "per_shot": 0.6,
-        "max_shot_spread": 2.0
+        "per_shot": 0.36,
+        "max_shot_spread": 1.2
       },
       "recoil": {
         "vertical": 1.8,
@@ -619,17 +619,17 @@
         }
       ],
       "spread": {
-        "base": 5.0,
-        "walk": 3.0,
-        "run": 6.0,
-        "air": 10.0,
+        "base": 3.0,
+        "walk": 1.8,
+        "run": 3.6,
+        "air": 6.0,
         "crouch_mult": 0.9,
         "ads_mult": 0.0,
         "per_shot": 0.0,
         "max_shot_spread": 0.0,
         "ads_base": 0.0,
-        "ads_walk": 1.5,
-        "ads_run": 4.0
+        "ads_walk": 0.9,
+        "ads_run": 2.4
       },
       "recoil": {
         "vertical": 2.5,

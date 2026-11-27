@@ -53,6 +53,7 @@ jobs:
           ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/agent_tests.tscn
           ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/batch2_tests.tscn
           ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/fix_tests.tscn
+          ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/rules_tests.tscn
 
       - name: Export APK
         run: |

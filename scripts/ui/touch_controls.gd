@@ -61,6 +61,10 @@ func _ready() -> void:
 		var ab := TButton.new("ab_" + spec[0], spec[0], Vector2(spec[1], spec[2]), 27)
 		ab.shown = false
 		buttons.append(ab)
+	# Curveball direction (only for agents with a curving flash): tap to flip left/right.
+	var curve := TButton.new("curve", "", Vector2(0.686, 0.655), 25)
+	curve.shown = false
+	buttons.append(curve)
 	resized.connect(_layout)
 	Settings.changed.connect(_layout)
 	_layout()
@@ -172,6 +176,9 @@ func _press(b: TButton) -> void:
 		"use": PlayerInput.interact_held = true
 		"buy": PlayerInput.buy_requested = true
 		"score": PlayerInput.scoreboard_held = true
+		"curve":
+			PlayerInput.curve_side = -PlayerInput.curve_side
+			Sfx.play("equip", -10.0, 1.6)
 		_:
 			if b.id.begins_with("ab_"):
 				PlayerInput.ability_slot = b.id.substr(3)
@@ -207,7 +214,33 @@ func _process(_dt: float) -> void:
 	for b in buttons:
 		if b.id.begins_with("ab_"):
 			b.shown = kit != null
+		elif b.id == "curve":
+			b.shown = kit != null and kit_has_curve(kit)
 	queue_redraw()
+
+
+static func kit_has_curve(kit: AbilityKit) -> bool:
+	for slot in ["C", "Q", "E"]:
+		if str(kit.ability(slot).get("type", "")) == "curveball":
+			return true
+	return false
+
+
+## Left/right arrows; the side the flash will curve to is lit.
+func _draw_curve(b: TButton, a: float, unit: float) -> void:
+	var on := Color(1.0, 0.85, 0.4, minf(1.0, a * 1.8))
+	var off := Color(1, 1, 1, 0.3 * a / 0.55)
+	var s := b.r * 0.42
+	for side in [-1.0, 1.0]:
+		var cx := b.center + Vector2(side * b.r * 0.45, 0)
+		var tip := cx + Vector2(side * s * 0.6, 0)
+		var pts := PackedVector2Array([tip, cx + Vector2(-side * s * 0.5, -s * 0.75), cx + Vector2(-side * s * 0.5, s * 0.75)])
+		draw_colored_polygon(pts, on if side == PlayerInput.curve_side else off)
+	var fs := int(maxf(10.0 * unit, 9))
+	var label := "CURVE"
+	var ts := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
+	draw_string(_font, b.center + Vector2(-ts.x * 0.5, b.r + fs * 1.1), label, HORIZONTAL_ALIGNMENT_CENTER, -1, fs,
+		Color(1, 1, 1, minf(1.0, a * 1.4)))
 
 
 func _draw() -> void:
@@ -243,6 +276,9 @@ func _draw() -> void:
 		draw_arc(b.center, b.r, 0, TAU, 48, ring, 2.5 * unit, true)
 		if b.id.begins_with("ab_"):
 			_draw_ability(b, a, unit)
+			continue
+		if b.id == "curve":
+			_draw_curve(b, a, unit)
 			continue
 		var fs := int(maxf(b.r * (0.42 if b.label.length() <= 4 else 0.3), 10))
 		var tsize := _font.get_string_size(b.label, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)

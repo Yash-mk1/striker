@@ -1,5 +1,9 @@
 class_name Hitbox
 extends Area3D
+
+## Head hit sphere radius for every body (players, bots, training dummies), same for all
+## agents so it stays fair. 0.2 m (was 0.15) makes headshots a bit more forgiving.
+const HEAD_RADIUS := 0.2
 ## A damage zone (head / body / leg) belonging to an entity with a HealthComponent.
 
 @export var zone: String = "body"

@@ -265,6 +265,11 @@ func viewer_team() -> int:
 
 # --- Ability host interface (used by AbilityWorld) -----------------------------------
 
+## Buy phase: only "pre_round" abilities (Barrier Orb, Updraft, Trademark) may be used.
+func abilities_locked() -> bool:
+	return phase == Phase.BUY
+
+
 func ability_bodies() -> Array:
 	return bodies.values()
 
@@ -844,11 +849,12 @@ func _loadout_msg(s: CombatantStats, body: Node3D, reason: String) -> Dictionary
 # --- Host side -------------------------------------------------------------------------------
 
 func net_state() -> Dictionary:
-	var st := []
+	# Stats packed flat (8 ints per player) to keep the snapshot under one Wi-Fi packet.
+	var st := PackedInt32Array()
 	var spotted := []
 	var interacting := []
 	for s in stats:
-		st.append([s.id, s.alive, s.has_spike, s.kills, s.deaths, s.assists, s.score, s.credits])
+		st.append_array([s.id, int(s.alive), int(s.has_spike), s.kills, s.deaths, s.assists, s.score, s.credits])
 		if is_spotted(s):
 			spotted.append(s.id)
 		if bodies[s.id].interacting:
@@ -1057,7 +1063,9 @@ func apply_state(d: Dictionary) -> void:
 	plant_progress = d.pp
 	defuser_id = int(d.di)
 	defuse_progress = float(d.dp)
-	for row in d.st:
+	var flat: PackedInt32Array = d.st
+	for i in range(0, flat.size() - 7, 8):
+		var row := flat.slice(i, i + 8)
 		var s: CombatantStats = stats[int(row[0])]
 		s.alive = bool(row[1])
 		s.has_spike = bool(row[2])

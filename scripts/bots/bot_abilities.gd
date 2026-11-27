@@ -192,14 +192,15 @@ static func _phoenix(bot, m, kit, side, ai, fighting, tdist) -> void:
 		return
 	var th := _threat(bot, m, 20.0)
 	if not fighting and th != Vector3.INF and kit.can_use("Q") and bot.global_position.distance_to(th) < 20.0:
-		# Curveballs curve right: throw a little left of the corner so it pops toward them.
+		# Pick a side to curve, and throw the other way so it bends back toward them.
 		var to: Vector3 = th - bot.eye_position()
 		to.y = 0.0
-		var dir := to.normalized().rotated(Vector3.UP, deg_to_rad(30.0))
+		var curve := 1.0 if bot.rng.randf() < 0.5 else -1.0
+		var dir := to.normalized().rotated(Vector3.UP, deg_to_rad(30.0) * curve)
 		var pop: Vector3 = bot.eye_position() + dir * 7.0
 		if not _flash_risky(bot, m, pop):
 			bot._face_point(th, 1.0)
-			_use(bot, m, "Q", {"origin": bot.eye_position(), "dir": dir}, "phx_flash_%d" % kit.charges.Q)
+			_use(bot, m, "Q", {"origin": bot.eye_position(), "dir": dir, "side": curve}, "phx_flash_%d" % kit.charges.Q)
 
 
 static func _omen(bot, m, kit, side, ai, fighting, tdist) -> void:

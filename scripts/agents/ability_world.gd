@@ -36,9 +36,15 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 	if slot == "C" and caster.get("drone") != null and is_instance_valid(caster.drone):
 		caster.drone.fire_dart()
 		return true
+	var ab := kit.ability(slot)
+	# Before the round starts only a few setup abilities work (Barrier Orb, Updraft, Trademark).
+	if not pre_round_allowed(ab):
+		return false
+	# Trademark: pressing it again near your placed trap picks it back up (charge returned).
+	if str(ab.get("type", "")) == "trap" and _live_trap(caster) != null:
+		return _pick_up_trap(caster, slot)
 	if not kit.can_use(slot):
 		return false
-	var ab := kit.ability(slot)
 	var p: Dictionary = ab.get("params", {})
 	var origin: Vector3 = aim.get("origin", caster.eye_position())
 	var dir: Vector3 = (aim.get("dir", -caster.global_transform.basis.z) as Vector3).normalized()
@@ -128,8 +134,12 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 		"curveball":
 			kit.consume(slot)
 			var right := dir.cross(Vector3.UP).normalized()
-			var mv2: Vector3 = caster.move_direction()
-			var side := -1.0 if mv2.dot(right) < -0.2 else 1.0
+			# Curve direction from the left/right button (aim "side"); bots may leave it out.
+			var side := float(aim.get("side", 0.0))
+			if side == 0.0:
+				var mv2: Vector3 = caster.move_direction()
+				side = -1.0 if mv2.dot(right) < -0.2 else 1.0
+			side = signf(side)
 			spawn({"kind": "curveball", "pos": origin + dir * 0.6, "vel": dir * float(p.speed), "side": side,
 				"pop": p.pop_time, "curve": p.curve_deg, "blind": p.blind, "range": p.range, "team": team, "caster": cid})
 		"run_it_back":
@@ -178,9 +188,10 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 			kit.consume(slot)
 			var tdir := Vector3(dir.x, 0, dir.z).normalized()
 			var tp2 := caster.global_position + tdir * 1.0
-			spawn({"kind": "trap", "pos": Vector3(tp2.x, 0.0, tp2.z), "detect": p.detect_radius, "arm": p.arm_time,
+			var trap_node := spawn({"kind": "trap", "pos": Vector3(tp2.x, 0.0, tp2.z), "detect": p.detect_radius, "arm": p.arm_time,
 				"slow": p.slow, "slow_radius": p.slow_radius, "slow_duration": p.slow_duration, "health": p.health,
 				"reveal": p.reveal, "team": team, "caster": cid})
+			caster.set_meta("trap", trap_node)
 		"rendezvous":
 			var anchor: Node3D = caster.get_meta("anchor", null) if caster.has_meta("anchor") else null
 			if anchor == null or not is_instance_valid(anchor):
@@ -439,6 +450,55 @@ func _wall_hit(origin: Vector3, dir: Vector3, reach: float) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(q)
 
 
+## True if this ability may be used now (only "pre_round" abilities work in the buy phase).
+func pre_round_allowed(ab: Dictionary) -> bool:
+	if host == null or not host.has_method("abilities_locked") or not host.abilities_locked():
+		return true
+	return bool(ab.get("pre_round", false))
+
+
+const TRAP_PICKUP_RANGE := 5.0
+const TOUCH_MARGIN := 0.6       # how close counts as touching Phoenix's fire (body radius + a little)
+const FIRE_HEAL_LINGER := 3.0   # seconds the heal keeps going after the last touch
+
+
+## Phoenix touched his own fire: heal over time, refreshed while touching, lasting a bit after.
+static func start_fire_heal(w: AbilityWorld, body: Node3D, rate: float) -> void:
+	if not w.authority or body.health.health >= body.health.max_health:
+		return
+	if body.status.has("heal") and body.status.time_left("heal") > FIRE_HEAL_LINGER - 0.3:
+		return   # already refreshed this moment; avoid spamming the network
+	body.status.apply("heal", FIRE_HEAL_LINGER, rate, body)
+	w._notify_status(body, "heal", FIRE_HEAL_LINGER, rate)
+
+
+func _live_trap(caster: Node) -> Node3D:
+	if not caster.has_meta("trap"):
+		return null
+	var raw: Variant = caster.get_meta("trap")
+	if not is_instance_valid(raw):   # destroyed or triggered: freed, nothing to pick up
+		caster.remove_meta("trap")
+		return null
+	var t: Node3D = raw
+	if t.is_queued_for_deletion():
+		caster.remove_meta("trap")
+		return null
+	return t
+
+
+## Picks a placed (not destroyed, not triggered) trap back up and returns its charge.
+func _pick_up_trap(caster: Node3D, slot: String) -> bool:
+	var t := _live_trap(caster)
+	if t == null or t.global_position.distance_to(caster.global_position) > TRAP_PICKUP_RANGE:
+		return false
+	var kit: AbilityKit = caster.kit
+	kit.charges[slot] = mini(int(kit.charges[slot]) + 1, kit.max_charges(slot))
+	caster.remove_meta("trap")
+	Sfx.play_at("equip", t.global_position, 0.0, 1.2)
+	t.finish()
+	return true
+
+
 ## Tour De Force: a kill leaves a slowing field where the target fell.
 func on_kill_slow(pos: Vector3) -> void:
 	if authority:
@@ -530,6 +590,8 @@ func clear_all() -> void:
 		b.health.invulnerable = false
 		if b.has_meta("anchor"):
 			b.remove_meta("anchor")
+		if b.has_meta("trap"):
+			b.remove_meta("trap")
 	for id in effects.keys():
 		var n: Node = effects[id]
 		if is_instance_valid(n):
@@ -758,11 +820,11 @@ class AreaZone extends Effect:
 		_tick = 0.25
 		var c := caster()
 		var heal := float(spec.get("heal_caster", 0.0))
+		# Phoenix: just touching the edge of his flames starts a heal that keeps going.
+		if heal > 0.0 and c != null and c.health.alive and c in bodies_in(radius + AbilityWorld.TOUCH_MARGIN):
+			AbilityWorld.start_fire_heal(world, c, heal)
 		for b in bodies_in(radius):
 			if b == c and heal > 0.0:
-				# Phoenix's fire heals him while he stands in it.
-				b.status.apply("heal", 0.3, heal, c)
-				world._notify_status(b, "heal", 0.3, heal)
 				continue
 			if not enemy_of_team(b):
 				continue
@@ -1253,12 +1315,14 @@ class FireWall extends Effect:
 				continue
 			var side := (rel - fwd * along)
 			side.y = 0.0
+			if b == c:
+				# Touching the wall (not just standing inside it) starts Phoenix's heal.
+				if side.length() <= 0.4 + AbilityWorld.TOUCH_MARGIN and float(spec.heal) > 0.0:
+					AbilityWorld.start_fire_heal(world, b, float(spec.heal))
+				continue
 			if side.length() > 1.1:
 				continue
-			if b == c:
-				b.status.apply("heal", 0.3, float(spec.heal), c)
-				world._notify_status(b, "heal", 0.3, float(spec.heal))
-			elif enemy_of_team(b):
+			if enemy_of_team(b):
 				b.health.take_hit({"amount": maxi(1, int(round(float(spec.dps) * 0.25))), "zone": "body",
 					"attacker": c.display_name if c else "Ability", "attacker_node": c, "weapon": spec.get("label", "Blaze"),
 					"from": global_position})

@@ -24,7 +24,14 @@ func _process(_dt: float) -> void:
 	if slot == "" or (tactical and tactical.visible):
 		return
 	var kit := player.kit
-	if not (slot == "C" and drone_active) and not kit.can_use(slot):
+	var ab0 := kit.ability(slot)
+	if world and not world.pre_round_allowed(ab0):
+		Events.toast.emit("%s can't be used before the round starts" % ab0.get("name", "That ability"))
+		Sfx.play("dry_fire", -6.0)
+		return
+	# A placed trap can be picked back up even with no charges left.
+	var trap_pickup := str(ab0.get("type", "")) == "trap" and int(kit.charges.get(slot, 0)) <= 0
+	if not (slot == "C" and drone_active) and not trap_pickup and not kit.can_use(slot):
 		var ab := kit.ability(slot)
 		if slot == "X":
 			Events.toast.emit("%s: %d / %d points" % [ab.get("name", "Ultimate"), kit.ult_points, kit.ult_needed()])
@@ -44,9 +51,15 @@ func _process(_dt: float) -> void:
 
 func _activate(slot: String, extra: Dictionary) -> void:
 	var aim := {"origin": player.eye_position(), "dir": player.aim_direction()}
+	if str(player.kit.ability(slot).get("type", "")) == "curveball":
+		aim["side"] = PlayerInput.curve_side   # left/right arrow button
 	aim.merge(extra, true)
 	if Net.is_client():
 		Net.request_ability(slot, aim)
 	elif not world.activate(player, slot, aim):
-		Events.toast.emit("Can't use that right now")
+		var ab := player.kit.ability(slot)
+		if str(ab.get("type", "")) == "trap" and int(player.kit.charges.get(slot, 0)) <= 0:
+			Events.toast.emit("Get closer to your trap to pick it up")
+		else:
+			Events.toast.emit("Can't use that right now")
 		Sfx.play("dry_fire", -6.0)

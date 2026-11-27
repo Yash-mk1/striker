@@ -92,7 +92,7 @@ func _ready() -> void:
 	add_child(_model)
 
 	var head_shape := SphereShape3D.new()
-	head_shape.radius = 0.15
+	head_shape.radius = Hitbox.HEAD_RADIUS
 	var body_shape := BoxShape3D.new()
 	body_shape.size = Vector3(0.5, 0.65, 0.32)
 	var leg_shape := BoxShape3D.new()
