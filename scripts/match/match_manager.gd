@@ -837,6 +837,7 @@ func _on_body_died(info: Dictionary, victim: CombatantStats) -> void:
 		"headshot": info.get("headshot", false), "penetrated": info.get("penetrated", false),
 		"victim_is_player": body == human,
 		"attacker_team": killer.team if killer else -1, "victim_team": victim.team,
+		"attacker_id": killer.id if killer else -1,
 	})
 	if body == human:
 		_spec_delay = 2.0

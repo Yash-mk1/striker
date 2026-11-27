@@ -82,7 +82,37 @@ func _on_player_damaged(info: Dictionary) -> void:
 		_dmg_dirs.append({"angle": ang, "t": 1.4})
 
 
+var _kb_t := 0.0          # kill banner time left
+var _kb_head := false
+var _kb_count := 0
+var _kb_round := -1
+
+
+## True when the local player made this kill (and it wasn't a teammate or themselves).
+func is_my_kill(info: Dictionary) -> bool:
+	if player == null or info.get("victim_is_player", false):
+		return false
+	if info.get("attacker_is_player", false):
+		return true
+	if player.stats != null and info.has("attacker_id"):
+		return int(info.attacker_id) == player.stats.id and int(info.get("victim_team", -2)) != player.team
+	return false
+
+
+func _show_kill_banner(headshot: bool) -> void:
+	var mgr := player.get_parent() as MatchManager if player else null
+	var rn := mgr.round_no if mgr else -1
+	if rn != _kb_round or (mgr == null and _kb_t <= 0.0):
+		_kb_count = 0
+	_kb_round = rn
+	_kb_count += 1
+	_kb_head = headshot
+	_kb_t = KillBanner.SHOW_TIME
+
+
 func _on_kill(info: Dictionary) -> void:
+	if is_my_kill(info):
+		_show_kill_banner(bool(info.get("headshot", false)))
 	var weapon := str(info.get("weapon", ""))
 	var tags := ""
 	if info.get("headshot", false):
@@ -136,6 +166,7 @@ func _update_vision() -> void:
 func _process(dt: float) -> void:
 	_update_vision()
 	_hit_t = maxf(_hit_t - dt, 0.0)
+	_kb_t = maxf(_kb_t - dt, 0.0)
 	_toast_t = maxf(_toast_t - dt, 0.0)
 	_flash_t = maxf(_flash_t - dt, 0.0)
 	for d in _dmg_dirs:
@@ -266,8 +297,9 @@ func _draw() -> void:
 			draw_arc(aim_c, 26 * u, -PI * 0.5, -PI * 0.5 + TAU * t, 40, Color(1, 1, 1, 0.85), 3.0 * u, true)
 			_text(aim_c + Vector2(-60 * u, 52 * u), "RELOADING", int(14 * u), Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 120 * u)
 
-	# Weapon slots (top-centre) — hidden in matches, where the round timer lives there.
-	for i in (0 if player.match_mode else 3):
+	# Weapon list (top-centre, PC only): on phones the slot buttons show the loadout instead;
+	# hidden in matches, where the round timer lives there.
+	for i in (0 if player.match_mode or Settings.use_touch_ui() else 3):
 		var s2: WeaponState = w.slots[i]
 		if s2 == null:
 			continue
@@ -282,6 +314,11 @@ func _draw() -> void:
 	if _toast_t > 0.0:
 		_text(Vector2(0, sz.y * 0.22), _toast, int(22 * u), Color(1, 1, 1, minf(_toast_t, 1.0)), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 
+	if _kb_t > 0.0:
+		var pl: Array = KillBanner.placement()
+		var age := KillBanner.SHOW_TIME - _kb_t
+		KillBanner.draw_badge(self, (pl[0] as Vector2) * sz, KillBanner.RADIUS * float(pl[1]) * sz.y / 720.0, _kb_head,
+			clampf(_kb_t / 0.35, 0.0, 1.0), _kb_count, age / 0.15)
 	if Settings.show_fps:
 		# FPS plus what the GPU is drawing, so the map's cost can be checked on each phone.
 		_text(Vector2(12 * u, 22 * u), "%d FPS  •  %d draws  •  %dk tris" % [Engine.get_frames_per_second(),

@@ -96,30 +96,47 @@ func _section(text: String) -> Label:
 	return l
 
 
+## Simple agent list: one row per agent (name + role), tap to switch.
 func _build_agents() -> Control:
 	var scroll := ScrollContainer.new()
 	scroll.name = "Agents"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 6)
 	scroll.add_child(v)
-	v.add_child(_section("PICK AN AGENT  •  abilities are free and refill here, ultimate always ready"))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	v.add_child(grid)
+	var current := str(player.agent_id) if "agent_id" in player else ""
 	for id in GameData.agent_order:
 		var a := GameData.agent(id)
-		var abil := []
-		for slot in ["C", "Q", "E", "X"]:
-			abil.append("%s %s" % [slot, a.abilities[slot].name])
-		var b := _button("%s  —  %s\n%s" % [a.name, a.role, "   ".join(abil)], func():
-			range_ctl.set_agent(id)
+		var row := Button.new()
+		row.text = "   %s" % a.name
+		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.custom_minimum_size = Vector2(0, 58)
+		row.add_theme_font_size_override("font_size", 22)
+		var pal: Array = a.get("palette", {}).get("secondary", [1, 1, 1])
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.13, 0.14, 0.17) if id != current else Color(0.22, 0.24, 0.3)
+		sb.border_width_left = 6
+		sb.border_color = Color(float(pal[0]), float(pal[1]), float(pal[2]))
+		sb.set_corner_radius_all(6)
+		row.add_theme_stylebox_override("normal", sb)
+		row.add_theme_stylebox_override("hover", sb)
+		row.add_theme_stylebox_override("pressed", sb)
+		var role := Label.new()
+		role.text = str(a.role).to_upper() + ("   •   SELECTED" if id == current else "") + "   "
+		role.add_theme_font_size_override("font_size", 16)
+		role.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
+		role.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+		role.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		role.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		role.offset_left = -300
+		role.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(role)
+		var aid: String = id
+		row.pressed.connect(func():
+			range_ctl.set_agent(aid)
 			close())
-		b.custom_minimum_size = Vector2(430, 90)
-		b.add_theme_font_size_override("font_size", 17)
-		grid.add_child(b)
+		v.add_child(row)
 	return scroll
 
 
@@ -184,6 +201,18 @@ func _build_range() -> Control:
 	strafe.button_pressed = true
 	strafe.toggled.connect(func(on): range_ctl.set_bots_strafe(on))
 	v.add_child(strafe)
+	v.add_child(_section("AMMO"))
+	var inf := CheckButton.new()
+	inf.text = "Infinite ammo (magazine never empties, no reloading)"
+	inf.add_theme_font_size_override("font_size", 20)
+	inf.button_pressed = Settings.infinite_ammo
+	inf.toggled.connect(func(on):
+		Settings.infinite_ammo = on
+		Settings.save_settings()
+		if on and player.weapons:
+			player.weapons.refill_mags()
+		Events.toast.emit("Infinite ammo %s" % ("ON" if on else "OFF")))
+	v.add_child(inf)
 	v.add_child(_section("DUEL BOT"))
 	var duel := CheckButton.new()
 	duel.text = "Red duel bot shoots back (arena on the right)"

@@ -243,8 +243,23 @@ func _begin_reload_fx(s: WeaponState) -> void:
 	Sfx.play("reload", -4.0)
 
 
+## Training option: the magazine never empties and there's nothing to reload.
+func infinite_ammo() -> bool:
+	return Settings.infinite_ammo and player != null and not player.match_mode
+
+
+## Top up every magazine without switching weapons (infinite ammo turned on).
+func refill_mags() -> void:
+	for ws in slots:
+		if ws != null and not ws.is_melee() and not ws.def.has("ammo_from_kit"):
+			ws.cancel_reload()
+			ws.ammo = int(ws.def.get("mag", ws.ammo))
+
+
 func _fire(s: WeaponState) -> void:
 	var shot_idx := s.consume_shot()
+	if infinite_ammo() and not s.is_melee():
+		s.ammo += 1          # the shot is fired but the magazine count stays the same
 	s.cooldown /= player.status.fire_rate_mult()   # stim beacon: faster fire
 	if s.def.has("ammo_from_kit") and player.kit:
 		player.kit.consume(str(s.def.ammo_from_kit))   # Headhunter: each bullet is a charge

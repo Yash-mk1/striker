@@ -109,7 +109,13 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
 ## Phone controls
 - Left side: floating joystick. A light push walks (accurate, silent); a full push runs.
 - Right side: drag anywhere to aim. Dragging from the big **FIRE** button aims while shooting.
-- Buttons: FIRE (two: right and top-left), AIM, JUMP, CROUCH (toggle), R (reload), SWAP, II (menu).
+- Buttons: FIRE (two: right and top-left), AIM, JUMP, CROUCH (toggle), R (reload), II (menu).
+- **Weapon slots** (top right, like PUBG): primary, secondary and knife, each showing the gun's icon and
+  name; tap one to switch, the equipped slot is lit gold. On PC: 1 / 2 / 3, Q or the mouse wheel cycles.
+- **Kill banner**: killing an enemy pops a skull badge (red ring); a headshot kill shows a gold ring with a
+  bullet through the skull. Dots under it count your kills this round. It sits on the left by default and
+  can be moved/resized in Settings → Edit button layout, like the buttons.
+- **Headhunter** (Chamber) now has the reflex sight; aiming shows the same sight view as the rifles.
 - **Tap a dropped gun** to pick it up (it shows "TAP TO PICK UP" when you're within 4.5 m). Your
   current primary is dropped in its place. On PC: look at it and press **G**.
 - **Settings** (main menu gear, pause menu, or training menu): look / ADS sensitivity, **crosshair
@@ -124,12 +130,26 @@ Gameplay geometry is unchanged; the look is layered on top (`scripts/world/maps/
 - **B Site, loading dock**: corrugated iron, rolling shutter, roof trusses with lamps, containers over the wall.
 - **Mid, library**: bookshelves, wood floor, chandelier, and a bronze **tiger statue** on a marble plinth
   (the old centre pillar's spot; the plinth and the tiger's body block bullets).
-- Sunset sky, warm sun, haze, and an industrial skyline around the map.
+- Sunset sky, warm sun, haze, and an industrial skyline around the map: a painted 2D backdrop
+  (`assets/sky/skyline.png`, made by `tools/props/skyline.py`) wrapped on a ring far outside the walls,
+  so looking far always shows factories, cranes and chimneys (one draw call).
 - Textures and sky are CC0 from Poly Haven (1K colour, 512 normal/roughness maps, compressed for Android,
   about 20 MB). The tiger is original: `tools/props/tiger_sdf.py` sculpts it, `tiger_build.gd` makes the mesh.
 - Performance: walls and floors are merged into ~50 meshes; props into a few more. With the FPS counter
   on (Settings → Graphics), the readout shows draw calls and triangles. Low drops shadows, glow, lights,
   sparks and normal maps; High adds longer shadows and more sparks.
+
+## Training extras
+- Menu → **Range → Infinite ammo**: the magazine count never drops and there's nothing to reload (training only,
+  never in matches; the choice is remembered).
+- Menu → **Agents**: a simple list, one row per agent with its role; tap to switch.
+
+## Characters
+- Bots hold guns with both hands: the arms bend to the gun, the hands turn to the grip and the fingers wrap
+  around it (rifles at the shoulder, pistols out in front with the support hand cupping the shooting hand).
+- Smoother movement: bots ease into and out of movement and turns, the walk/run cycles play at the speed they
+  actually move (no skating), walking backwards plays the cycle in reverse, and when strafing the legs turn
+  toward the movement while the upper body keeps aiming.
 
 ## Lobby
 The main menu is a 3D lobby: your agent stands on the centre pad and the rest of the squad behind.

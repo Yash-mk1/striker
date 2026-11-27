@@ -11,6 +11,9 @@ extends RefCounted
 
 const SKY := "res://assets/sky/sunset_sky.jpg"
 const TIGER := "res://assets/props/tiger_statue.res"
+const SKYLINE := "res://assets/sky/skyline.png"
+const SKYLINE_RADIUS := 170.0
+const SKYLINE_HEIGHT := 100.0
 const GLOW := {
 	"orange": [Color(1.0, 0.45, 0.12), 5.0], "warm": [Color(1.0, 0.78, 0.5), 3.0],
 	"blue": [Color(0.25, 0.6, 1.0), 1.1], "red": [Color(1.0, 0.2, 0.15), 3.0], "hazard": [Color(1.0, 0.75, 0.1), 0.6],
@@ -18,7 +21,7 @@ const GLOW := {
 
 
 static func _box(batches: Dictionary, tex: String, center: Vector3, size: Vector3) -> void:
-	FoundryDressing.uv_box(FoundryDressing._batch(batches, tex), center, size, FoundryDressing.TILE.get(tex, 2.0))
+	FoundryDressing.uv_box(FoundryDressing._batch(batches, tex), center, size, FoundryDressing.TILE.get(tex.trim_prefix("far_"), 2.0) * (3.0 if tex.begins_with("far_") else 1.0))
 
 
 static func _glow(batches: Dictionary, col: String, center: Vector3, size: Vector3) -> void:
@@ -75,6 +78,11 @@ static func build(map: FoundryMap, root: Node3D) -> void:
 		if k.begins_with("glow_"):
 			var g: Array = GLOW[k.substr(5)]
 			mi.material_override = WorldStyle.emissive(g[0], g[1])
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif k.begins_with("far_"):
+			var fm := FoundryDressing.material(k.substr(4)).duplicate() as BaseMaterial3D
+			fm.albedo_color = Color(0.42, 0.36, 0.4)
+			mi.material_override = fm
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else:
 			mi.material_override = FoundryDressing.material(k)
@@ -232,7 +240,46 @@ static func _halls_and_spawns(b: Dictionary, root: Node3D) -> void:
 # ------------------------------------------------------------------ beyond the walls
 ## Ground around the map and low-detail factory silhouettes, so the intro flyover and the
 ## view over the walls show an industrial district instead of the sky photo's ground.
+## Distant skyline: one 2D image wrapped on a ring far outside the map (one draw call, unlit).
+static func skyline_ring() -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seg := 96
+	var y0 := -4.0
+	var y1 := y0 + SKYLINE_HEIGHT
+	for i in seg:
+		var a0 := TAU * i / seg
+		var a1 := TAU * (i + 1) / seg
+		var p0 := Vector3(cos(a0), 0, sin(a0)) * SKYLINE_RADIUS
+		var p1 := Vector3(cos(a1), 0, sin(a1)) * SKYLINE_RADIUS
+		var u0 := 2.0 * i / seg          # the image repeats twice around the ring
+		var u1 := 2.0 * (i + 1) / seg
+		var quad := [[p0 + Vector3(0, y0, 0), Vector2(u0, 1)], [p1 + Vector3(0, y0, 0), Vector2(u1, 1)],
+			[p1 + Vector3(0, y1, 0), Vector2(u1, 0)], [p0 + Vector3(0, y1, 0), Vector2(u0, 0)]]
+		for k in [0, 2, 1, 0, 3, 2]:
+			st.set_normal(-Vector3(cos(a0), 0, sin(a0)))
+			st.set_uv(quad[k][1])
+			st.add_vertex(quad[k][0])
+	var mi := MeshInstance3D.new()
+	mi.name = "Skyline"
+	mi.mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load(SKYLINE)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.35
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.disable_fog = true                 # the image already has its own haze layers
+	m.albedo_color = Color(0.92, 0.88, 0.9)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 10.0
+	return mi
+
+
 static func _surroundings(b: Dictionary, root: Node3D) -> void:
+	root.add_child(skyline_ring())
 	var g := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(420, 420)
@@ -252,7 +299,7 @@ static func _surroundings(b: Dictionary, root: Node3D) -> void:
 		var dist := rng.randf_range(72.0, 110.0)
 		var size := Vector3(rng.randf_range(14, 30), rng.randf_range(8, 22), rng.randf_range(12, 26))
 		var pos := Vector3(cos(a) * dist, size.y * 0.5, sin(a) * dist)
-		_box(b, texs[i % texs.size()], pos, size)
+		_box(b, "far_" + texs[i % texs.size()], pos, size)
 		if i % 4 == 0:
 			_cyl(root, "red_brick_03", pos + Vector3(size.x * 0.3, size.y * 0.5 + 9.0, 0), 1.6, 18.0, 10)
 

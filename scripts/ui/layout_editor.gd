@@ -63,4 +63,4 @@ func _on_select(id: String) -> void:
 	_size_slider.editable = true
 	var o: Array = Settings.button_layout.get(id, [])
 	_size_slider.set_value_no_signal(float(o[2]) if o.size() == 3 else 1.0)
-	_label.text = "Selected: %s  —  size" % id.replace("ab_", "ability ").to_upper()
+	_label.text = "Selected: %s  —  size" % ("KILL BANNER" if id == KillBanner.ID else id.replace("ab_", "ability ").to_upper())

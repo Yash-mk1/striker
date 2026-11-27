@@ -32,6 +32,7 @@ func _ready() -> void:
 	ui.add_child(touch)
 	touch.set_shown("score", true)
 	touch.kit_provider = func(): return manager.human.kit if manager.human else null
+	touch.weapon_provider = func(): return manager.human.weapons if manager.human else null
 	tactical = TacticalMap.new()
 	tactical.bounds = FoundryMap.BOUNDS
 	tactical.areas = FoundryMap.AREAS.values()

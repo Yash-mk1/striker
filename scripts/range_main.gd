@@ -41,6 +41,7 @@ func _ready() -> void:
 	touch = TouchControls.new()
 	touch.visible = Settings.use_touch_ui()
 	touch.kit_provider = func(): return player.kit
+	touch.weapon_provider = func(): return player.weapons
 	ui.add_child(touch)
 	tactical = TacticalMap.new()
 	tactical.bounds = Rect2(-45, -65, 90, 90)

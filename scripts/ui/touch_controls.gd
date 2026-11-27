@@ -30,12 +30,14 @@ class TButton:
 	var r := 0.0
 	var aims := false        # dragging this button also rotates the camera
 	var shown := true
+	var wide := 0.0          # > 0: rounded rectangle this many radii wide (weapon slots)
 	func _init(i: String, l: String, a: Vector2, rad: float) -> void:
 		id = i; label = l; anchor = a; radius = rad
 		default_anchor = a; default_radius = rad
 
 var buttons: Array[TButton] = []
 var kit_provider: Callable          # returns the local player's AbilityKit (or null)
+var weapon_provider: Callable       # returns the local player's WeaponController (or null)
 var _joy_touch := -1
 var _joy_origin := Vector2.ZERO
 var _joy_pos := Vector2.ZERO
@@ -57,7 +59,12 @@ func _ready() -> void:
 	var crouch := TButton.new("crouch", "CROUCH", Vector2(0.79, 0.57), 33)
 	crouch.toggle = true
 	var reload := TButton.new("reload", "R", Vector2(0.69, 0.92), 28)
-	var swap := TButton.new("switch", "SWAP", Vector2(0.95, 0.24), 30)
+	# Weapon slots (primary / secondary / knife): tap to switch, the equipped one is lit.
+	var slot_btns := []
+	for spec in [["slot_0", "1", 0.69], ["slot_1", "2", 0.80], ["slot_2", "3", 0.91]]:
+		var sbtn := TButton.new(spec[0], spec[1], Vector2(spec[2], 0.2), 31)
+		sbtn.wide = 2.7
+		slot_btns.append(sbtn)
 	var menu := TButton.new("menu", "II", Vector2(0.965, 0.06), 22)
 	# Match-only context buttons (hidden until enabled)
 	var use := TButton.new("use", "USE", Vector2(0.5, 0.56), 36)
@@ -66,7 +73,8 @@ func _ready() -> void:
 	buy.shown = false
 	var sb := TButton.new("score", "TAB", Vector2(0.885, 0.06), 22)
 	sb.shown = false
-	buttons = [fire, fire2, ads, jump, crouch, reload, swap, menu, use, buy, sb]
+	buttons = [fire, fire2, ads, jump, crouch, reload, menu, use, buy, sb]
+	buttons.append_array(slot_btns)
 	# Agent abilities (2x2 grid, right of centre)
 	for spec in [["C", 0.555, 0.655], ["Q", 0.62, 0.655], ["E", 0.555, 0.785], ["X", 0.62, 0.785]]:
 		var ab := TButton.new("ab_" + spec[0], spec[0], Vector2(spec[1], spec[2]), 27)
@@ -76,6 +84,10 @@ func _ready() -> void:
 	var curve := TButton.new("curve", "", Vector2(0.686, 0.655), 25)
 	curve.shown = false
 	buttons.append(curve)
+	# Kill banner: not a button; listed so the layout editor can move/resize it (the HUD draws it).
+	var kb := TButton.new(KillBanner.ID, "KILL", KillBanner.DEFAULT_ANCHOR, KillBanner.RADIUS)
+	kb.shown = false
+	buttons.append(kb)
 	resized.connect(_layout)
 	Settings.changed.connect(_layout)
 	_layout()
@@ -127,7 +139,13 @@ func set_shown(id: String, on: bool) -> void:
 
 func _button_at(pos: Vector2) -> TButton:
 	for b in buttons:
-		if b.shown and pos.distance_to(b.center) <= b.r * 1.15:
+		if not b.shown:
+			continue
+		if b.wide > 0.0:
+			var d := (pos - b.center).abs()
+			if d.x <= b.r * b.wide * 0.55 and d.y <= b.r * 0.9:
+				return b
+		elif pos.distance_to(b.center) <= b.r * 1.15:
 			return b
 	return null
 
@@ -243,7 +261,9 @@ func _press(b: TButton) -> void:
 			b.active = not b.active
 			PlayerInput.crouch_held = b.active
 		"reload": PlayerInput.reload_requested = true
-		"switch": PlayerInput.cycle_requested = true
+		"slot_0": PlayerInput.switch_slot = 0
+		"slot_1": PlayerInput.switch_slot = 1
+		"slot_2": PlayerInput.switch_slot = 2
 		"menu": menu_pressed.emit()
 		"use": PlayerInput.interact_held = true
 		"buy": PlayerInput.buy_requested = true
@@ -293,7 +313,45 @@ func _process(_dt: float) -> void:
 			b.shown = kit != null
 		elif b.id == "curve":
 			b.shown = kit != null and kit_has_curve(kit)
+		elif b.id == KillBanner.ID:
+			b.shown = false
 	queue_redraw()
+
+
+## Weapon slot: rounded box with the gun's silhouette and name; lit when equipped.
+func _draw_slot(b: TButton, a: float, unit: float) -> void:
+	var idx := int(b.id.substr(5))
+	var def := {}
+	var equipped := false
+	var wc = weapon_provider.call() if weapon_provider.is_valid() else null
+	if wc != null:
+		if idx < wc.slots.size() and wc.slots[idx] != null:
+			def = wc.slots[idx].def
+		equipped = wc.current == idx
+	if edit_mode and def.is_empty():
+		def = GameData.weapon(["vandal", "classic", "knife"][idx])
+	var w := b.r * b.wide
+	var h := b.r * 1.55
+	var rect := Rect2(b.center - Vector2(w, h) * 0.5, Vector2(w, h))
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(int(8 * unit))
+	sb.bg_color = Color(1.0, 0.82, 0.35, 0.3 * a / 0.55) if equipped else Color(0, 0, 0, 0.32 * a / 0.55)
+	sb.border_color = Color(1.0, 0.82, 0.35, 0.95 * a / 0.55) if equipped else Color(1, 1, 1, 0.4 * a / 0.55)
+	sb.set_border_width_all(int(maxf(2.5 * unit, 1.0)) if equipped else int(maxf(1.5 * unit, 1.0)))
+	draw_style_box(sb, rect)
+	if edit_mode and b.id == selected_id:
+		draw_rect(rect.grow(5 * unit), Color(1.0, 0.8, 0.3), false, 3.0 * unit)
+	var fs := int(maxf(h * 0.24, 9.0))
+	draw_string(_font, rect.position + Vector2(5 * unit, fs + 2 * unit), b.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+		Color(1, 1, 1, 0.75 * a / 0.55))
+	if def.is_empty():
+		draw_string(_font, rect.position + Vector2(0, h * 0.62), "EMPTY", HORIZONTAL_ALIGNMENT_CENTER, w, fs,
+			Color(1, 1, 1, 0.35 * a / 0.55))
+		return
+	var col := Color(1, 1, 1, (1.0 if equipped else 0.7) * a / 0.55)
+	WeaponIcons.draw(self, Rect2(rect.position + Vector2(w * 0.2, h * 0.1), Vector2(w * 0.72, h * 0.55)), WeaponIcons.kind_of(def), col)
+	draw_string(_font, rect.position + Vector2(0, h * 0.93), str(def.get("name", "")).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, w,
+		int(maxf(h * 0.2, 8.0)), col)
 
 
 static func kit_has_curve(kit: AbilityKit) -> bool:
@@ -339,6 +397,15 @@ func _draw() -> void:
 
 	for b in buttons:
 		if not b.shown:
+			continue
+		if b.wide > 0.0:
+			_draw_slot(b, a, unit)
+			continue
+		if b.id == KillBanner.ID:
+			# Layout editor preview of the kill banner (headshot version).
+			KillBanner.draw_badge(self, b.center, b.r, true, 1.0, 2)
+			if b.id == selected_id:
+				draw_arc(b.center, b.r + 6.0 * unit, 0, TAU, 48, Color(1.0, 0.8, 0.3), 3.0 * unit, true)
 			continue
 		var pressed := b.touch != -1 or (b.toggle and _is_toggled(b))
 		var fill := Color(1, 1, 1, (0.32 if pressed else 0.14) * a / 0.55)

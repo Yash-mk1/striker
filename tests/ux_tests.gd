@@ -21,7 +21,10 @@ func _ready() -> void:
 	await _settings_screen_tests()
 	await _stage_tests()
 	_map_art_tests()
+	_banner_tests()
+	_slot_tests()
 	await _match_tests()
+	await _training_tests()
 	Settings.button_layout = {}
 	Settings.crosshair_height = 3.0
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
@@ -306,6 +309,61 @@ func _map_art_tests() -> void:
 	fm.queue_free()
 
 
+func _banner_tests() -> void:
+	section("Kill banner, Headhunter sight, skyline")
+	Settings.button_layout = {}
+	var pl: Array = KillBanner.placement()
+	check((pl[0] as Vector2).x < 0.4, "kill banner sits on the left by default")
+	Settings.button_layout = {KillBanner.ID: [0.6, 0.3, 1.4]}
+	pl = KillBanner.placement()
+	check((pl[0] as Vector2).is_equal_approx(Vector2(0.6, 0.3)) and is_equal_approx(float(pl[1]), 1.4), "its position and size follow the button layout")
+	var tc := TouchControls.new()
+	add_child(tc)
+	tc._process(0.0)
+	var kb: TouchControls.TButton = null
+	for b in tc.buttons:
+		if b.id == KillBanner.ID:
+			kb = b
+	check(kb != null and not kb.shown, "the banner isn't a tappable button in play")
+	tc.edit_mode = true
+	tc._process(0.0)
+	check(kb.shown, "it shows up in the layout editor so it can be dragged")
+	tc.queue_free()
+	Settings.button_layout = {}
+	check(GameData.weapon("headhunter").has("reflex"), "Headhunter has the reflex sight")
+	var hh := ModelFactory.weapon_for(GameData.weapon("headhunter"))
+	var sight := hh.find_child("Sight", true, false) as Node3D
+	check(sight != null and sight.position.y > 0.06, "aiming goes through the sight window")
+	hh.free()
+	check(not GameData.weapon("classic").has("reflex") and not GameData.weapon("sheriff").has("reflex"), "other pistols stay as they were")
+	var ring := FoundryProps.skyline_ring()
+	check(ring.mesh != null and ring.get_aabb().size.x > 300.0, "skyline backdrop wraps the whole map")
+	check((ring.material_override as BaseMaterial3D).shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED, "the backdrop is a flat image (cheap, unlit)")
+	ring.free()
+
+
+func _slot_tests() -> void:
+	section("Weapon slots, gait")
+	var tc := TouchControls.new()
+	add_child(tc)
+	var ids := tc.buttons.map(func(b): return b.id)
+	check(not ids.has("switch"), "the SWAP button is gone")
+	check(ids.has("slot_0") and ids.has("slot_1") and ids.has("slot_2"), "primary / secondary / knife buttons instead")
+	var s1: TouchControls.TButton = null
+	for b in tc.buttons:
+		if b.id == "slot_1":
+			s1 = b
+	PlayerInput.switch_slot = -1
+	tc._press(s1)
+	check(PlayerInput.consume_switch() == 1, "tapping the secondary slot switches to the pistol")
+	await _wait(2)
+	check(tc._button_at(s1.center + Vector2(s1.r * 1.1, 0)) == s1, "the slot box is easy to hit (wide tap area)")
+	tc.queue_free()
+	check(WeaponIcons.kind_of(GameData.weapon("vandal")) == "rifle" and WeaponIcons.kind_of(GameData.weapon("classic")) == "pistol" \
+		and WeaponIcons.kind_of(GameData.weapon("knife")) == "knife" and WeaponIcons.kind_of(GameData.weapon("operator")) == "sniper",
+		"each slot shows the right gun icon")
+
+
 func _match_tests() -> void:
 	section("In a match")
 	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "phoenix",
@@ -379,4 +437,73 @@ func _match_tests() -> void:
 	# Signal wiring: a tap on screen reaches the match
 	var cam := get_viewport().get_camera_3d()
 	check(cam != null and ms.touch.tapped.is_connected(ms._on_world_tap), "screen taps are wired to picking up")
+	check(ms.touch.weapon_provider.is_valid() and ms.touch.weapon_provider.call() == p.weapons, "slot buttons read your loadout")
+	# Infinite ammo is training-only
+	Settings.infinite_ammo = true
+	check(not p.weapons.infinite_ammo(), "infinite ammo never applies in real matches")
+	Settings.infinite_ammo = false
+	# Smooth movement: eased acceleration, gait follows speed
+	if bot:
+		bot.set_physics_process(true)
+		bot.velocity = Vector3.ZERO
+		var v0 := Vector3(bot.velocity.x, 0, bot.velocity.z).length()
+		check(v0 < 0.01, "bot starts from standing")
+		bot.set_physics_process(false)
+		bot._vel_est = Vector3(0, 0, 0)
+		bot._anim_state = "walk"
+		bot._vel_est = bot.global_transform.basis.z * -3.0   # walking backwards
+		bot._update_gait(0.5)
+		check(bot._anim.speed_scale < 0.0, "walking backwards plays the walk cycle in reverse")
+		bot._vel_est = -bot.global_transform.basis.x * 3.5     # strafing right
+		for i in 20:
+			bot._update_gait(0.05)
+		check(absf(bot._twist) > 0.3 and is_equal_approx(bot._hold_ik.torso_twist, -bot._twist), "strafing turns the legs, the torso keeps aiming")
+		bot._vel_est = bot.global_transform.basis.z * 6.75
+		bot._anim_state = "run"
+		for i in 20:
+			bot._update_gait(0.05)
+		check(bot._anim.speed_scale > 1.0 and bot._anim.speed_scale < 1.3, "run cycle speed matches running speed (%.2f)" % bot._anim.speed_scale)
+	# Kill banner from real kill events
+	var hud = ms.hud
+	var foe_team := 1 - p.team
+	hud._kb_t = 0.0
+	Events.kill.emit({"attacker": p.display_name, "victim": "Bot", "headshot": false, "attacker_id": p.stats.id,
+		"attacker_team": p.team, "victim_team": foe_team})
+	check(hud._kb_t > 0.0 and not hud._kb_head and hud._kb_count == 1, "killing an enemy shows the skull banner")
+	Events.kill.emit({"attacker": p.display_name, "victim": "Bot2", "headshot": true, "attacker_id": p.stats.id,
+		"attacker_team": p.team, "victim_team": foe_team})
+	check(hud._kb_head and hud._kb_count == 2, "a headshot kill shows the bullet through the skull (2nd kill counted)")
+	hud._kb_t = 0.0
+	Events.kill.emit({"attacker": "Someone", "victim": "Bot3", "headshot": true, "attacker_id": 9999,
+		"attacker_team": p.team, "victim_team": foe_team})
+	check(hud._kb_t == 0.0, "other people's kills don't show your banner")
+	Events.kill.emit({"attacker": p.display_name, "victim": "Mate", "attacker_id": p.stats.id,
+		"attacker_team": p.team, "victim_team": p.team})
+	check(hud._kb_t == 0.0, "team kills don't show it")
 	m.phase = MatchManager.Phase.BUY
+
+
+func _training_tests() -> void:
+	section("Training: infinite ammo, agent list")
+	get_tree().change_scene_to_file("res://scenes/range.tscn")
+	await _wait(20)
+	var rs = get_tree().current_scene
+	var p: Player = rs.player
+	Settings.infinite_ammo = true
+	check(p.weapons.infinite_ammo(), "infinite ammo works in training")
+	p.weapons.refill_mags()
+	var st: WeaponState = p.weapons.state()
+	var before := st.ammo
+	for i in 5:
+		p.weapons._fire(st)
+	check(st.ammo == before, "shooting doesn't use bullets (%d -> %d)" % [before, st.ammo])
+	check(not st.can_reload(), "and there's nothing to reload")
+	Settings.infinite_ammo = false
+	p.weapons._fire(st)
+	check(st.ammo == before - 1, "turning it off makes shots count again")
+	var menu = rs.menu
+	var tab: Control = menu._build_agents()
+	var rows := tab.find_children("*", "Button", true, false)
+	check(rows.size() == GameData.agent_order.size(), "agents are a simple list, one row each (%d)" % rows.size())
+	tab.free()
+

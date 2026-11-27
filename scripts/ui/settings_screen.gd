@@ -6,8 +6,13 @@ extends Control
 signal closed
 
 static func open(parent: Node) -> SettingsScreen:
+	# Own canvas layer so it always draws above the match HUD and touch buttons.
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	parent.add_child(layer)
 	var s := SettingsScreen.new()
-	parent.add_child(s)
+	layer.add_child(s)
+	s.tree_exited.connect(layer.queue_free)
 	return s
 
 

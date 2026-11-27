@@ -14,8 +14,8 @@ const CHEST := "CC_Base_Spine02"
 # Where the gun's origin (trigger hand) sits, in skeleton space at the rest pose (model faces +Z,
 # the character's right is -X).
 const HOLD := {
-	"rifle": Vector3(-0.09, 1.30, 0.17),
-	"pistol": Vector3(-0.03, 1.33, 0.36),
+	"rifle": Vector3(-0.12, 1.37, 0.24),   # stock in the right shoulder pocket
+	"pistol": Vector3(-0.03, 1.38, 0.4),   # arms out in front at chest height
 	"knife": Vector3(-0.17, 1.12, 0.28),
 }
 const ARMS := {
@@ -23,6 +23,8 @@ const ARMS := {
 	"L": ["CC_Base_L_Upperarm", "CC_Base_L_Forearm", "CC_Base_L_Hand", Vector3(0.45, -0.85, -0.15)],
 }
 var _offset := Transform3D.IDENTITY
+## Radians the upper body turns back toward the aim while the legs strafe (set by the body).
+var torso_twist := 0.0
 var _offset_kind := ""
 
 
@@ -41,6 +43,11 @@ func _process_modification() -> void:
 	var chest := sk.find_bone(CHEST)
 	if chest < 0:
 		return
+	if absf(torso_twist) > 0.001:
+		var sp := sk.find_bone("CC_Base_Spine01")
+		if sp >= 0:
+			var g := sk.get_bone_global_pose(sp)
+			sk.set_bone_global_pose(sp, Transform3D(Basis(Vector3.UP, torso_twist) * g.basis, g.origin))
 	if _offset_kind != kind:
 		# HOLD is in character space (feet at 0); convert into skeleton space, which the
 		# imported model offsets and scales.
@@ -52,23 +59,84 @@ func _process_modification() -> void:
 		rest_xf.basis = rest_xf.basis.orthonormalized()
 		_offset = rest_xf
 		_offset_kind = kind
-	# The gun follows the chest's movement (crouch, bob) but stays level: idle and run
+	# The gun rides with the chest (crouch, bob, torso twist) but stays level: idle and run
 	# animations lean the torso, which would otherwise point the barrel at the floor.
-	var drift := sk.get_bone_global_pose(chest).origin - sk.get_bone_global_rest(chest).origin
-	var gun_xf := Transform3D(_offset.basis, _offset.origin + drift)
+	var twist := Basis(Vector3.UP, torso_twist)
+	var chest_rest := sk.get_bone_global_rest(chest).origin
+	var chest_now := sk.get_bone_global_pose(chest).origin
+	var gun_xf := Transform3D(twist * _offset.basis, chest_now + twist * (_offset.origin - chest_rest))
 	gun.transform = gun_xf
 	var gr := gun.find_child("GripR", true, false) as Node3D
 	var gl := gun.find_child("GripL", true, false) as Node3D
+	# Gun frame in skeleton space: forward (barrel), up, and the character's right.
+	var f := -gun_xf.basis.z.normalized()
+	var u := gun_xf.basis.y.normalized()
+	var r := f.cross(u).normalized()
 	if gr:
 		# Wrist sits a little behind and below the grip point.
 		_solve(sk, "R", gun_xf * (gr.position + Vector3(0, -0.025, 0.065)))
+		# Right hand: long axis forward-down along the grip, palm against the grip's right side.
+		_grip(sk, "R", (f - u * 0.45).normalized(), -r, 1.0)
 	if gl and kind != "knife":
 		var extra := Vector3(0, -0.05, 0.035) if kind == "rifle" else Vector3(0.0, -0.045, 0.06)
 		var want := gun_xf * (gl.position + extra)
 		if gr:
 			want = _reachable(sk, "L", gun_xf * (gr.position + Vector3(0, -0.04, -0.1)), want)
 		_solve(sk, "L", want)
+		if kind == "rifle":
+			# Support hand under the handguard: palm up, fingers across and over the far side.
+			_grip(sk, "L", (f * 0.6 + r * 0.8).normalized(), u, 0.9)
+		else:
+			# Pistol: support hand cups the shooting hand from the left.
+			_grip(sk, "L", (f - u * 0.5).normalized(), r, 0.8)
 
+
+const FINGERS := ["Index", "Mid", "Ring", "Pinky"]
+const CURL := [55.0, 70.0, 45.0]      # degrees per joint: knuckle, middle, tip
+
+
+## Turns the hand so its long axis is `fdir` and its palm faces `palm`, then curls the
+## fingers around the grip (`amount` 0..1). All in skeleton space, after the arm IK.
+func _grip(sk: Skeleton3D, side: String, fdir: Vector3, palm: Vector3, amount: float) -> void:
+	var hd := sk.find_bone("CC_Base_%s_Hand" % side)
+	var mid := sk.find_bone("CC_Base_%s_Mid1" % side)
+	var idx := sk.find_bone("CC_Base_%s_Index1" % side)
+	var pky := sk.find_bone("CC_Base_%s_Pinky1" % side)
+	if hd < 0 or mid < 0 or idx < 0 or pky < 0:
+		return
+	var h := sk.get_bone_global_pose(hd)
+	var cur_f := (sk.get_bone_global_pose(mid).origin - h.origin).normalized()
+	var a := sk.get_bone_global_pose(idx).origin - h.origin
+	var b := sk.get_bone_global_pose(pky).origin - h.origin
+	var cur_n := (a.cross(b) if side == "R" else b.cross(a)).normalized()   # out of the palm
+	cur_n = (cur_n - cur_f * cur_f.dot(cur_n)).normalized()
+	var tn := (palm - fdir * fdir.dot(palm)).normalized()
+	var from := Basis(cur_f, cur_n, cur_f.cross(cur_n))
+	var to := Basis(fdir, tn, fdir.cross(tn))
+	var rot := to * from.inverse()
+	var hand_basis := (rot * h.basis).orthonormalized()
+	sk.set_bone_global_pose(hd, Transform3D(hand_basis, h.origin))
+	# Curl: each finger joint rotates toward the palm about (finger x palm). Done on local
+	# rotations so the joints stack (the axis is the same in every joint's parent frame).
+	var axis := fdir.cross(tn).normalized()
+	for fname in FINGERS:
+		_curl_chain(sk, side, fname, [1, 2, 3], hand_basis, axis, CURL, amount)
+	_curl_chain(sk, side, "Thumb", [2, 3], Basis(), axis, [30.0, 30.0], amount, true)
+
+
+func _curl_chain(sk: Skeleton3D, side: String, fname: String, joints: Array, parent_basis: Basis,
+		axis: Vector3, angles: Array, amount: float, from_parent := false) -> void:
+	var p := parent_basis
+	for n in joints.size():
+		var bi := sk.find_bone("CC_Base_%s_%s%d" % [side, fname, joints[n]])
+		if bi < 0:
+			return
+		if n == 0 and from_parent:
+			p = sk.get_bone_global_pose(sk.get_bone_parent(bi)).basis.orthonormalized()
+		var local := Basis(sk.get_bone_pose_rotation(bi))
+		var a_local := (p.inverse() * axis).normalized()
+		sk.set_bone_pose_rotation(bi, (Basis(a_local, deg_to_rad(float(angles[n]) * amount)) * local).get_rotation_quaternion())
+		p = p * local
 
 ## The support hand slides back along the gun (handguard -> magwell) when the arm
 ## can't reach the front grip, instead of hovering in the air.

@@ -265,6 +265,7 @@ func _on_died(info: Dictionary) -> void:
 	Events.kill.emit({
 		"attacker": info.get("attacker", "?"), "victim": bot_name, "weapon": info.get("weapon", ""),
 		"headshot": info.get("headshot", false), "penetrated": info.get("penetrated", false),
+		"attacker_is_player": true,   # only the player shoots training bots
 	})
 
 

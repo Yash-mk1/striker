@@ -55,6 +55,7 @@ var _dash_vel := Vector3.ZERO
 var _last_move := Vector3.ZERO
 var _abil_t := 0.0
 var _prev_pos := Vector3.ZERO
+var _prev_pos_v := Vector3.ZERO
 var _speed_est := 0.0
 var cur := 1
 var rng := RandomNumberGenerator.new()
@@ -424,7 +425,10 @@ func _physics_process(dt: float) -> void:
 	var target_v := move_dir.normalized() * speed * status.speed_mult()
 	if move_dir != Vector3.ZERO:
 		_last_move = move_dir.normalized()
-	var hv := Vector3(velocity.x, 0, velocity.z).move_toward(target_v, 60.0 * dt)
+	# Ease in and out of movement (no instant starts/stops; path corners become curves).
+	var cur_hv := Vector3(velocity.x, 0, velocity.z)
+	var accel := 24.0 if target_v.length() >= cur_hv.length() else 30.0
+	var hv := cur_hv.move_toward(target_v, accel * dt)
 	velocity.x = hv.x
 	velocity.z = hv.z
 	if _dash_t > 0.0:
@@ -504,7 +508,10 @@ func _face_dir(dir: Vector3, dt: float) -> void:
 	if dir.length() < 0.01:
 		return
 	var want := atan2(dir.x, dir.z)   # model faces +Z
-	rotation.y = rotate_toward(rotation.y, want, deg_to_rad(float(difficulty.get("turn_speed", 360.0))) * dt)
+	# Eased turn (fast start, soft finish) capped by the bot's turn speed.
+	var eased := lerp_angle(rotation.y, want, 1.0 - exp(-dt * 12.0))
+	var cap := deg_to_rad(float(difficulty.get("turn_speed", 360.0))) * dt
+	rotation.y = rotate_toward(rotation.y, eased, cap)
 
 
 func _face_point(p: Vector3, dt: float) -> void:
@@ -827,6 +834,39 @@ static func _hold_kind(def: Dictionary) -> String:
 	return "rifle"
 
 
+const WALK_ANIM_SPEED := 3.2     # m/s the walk cycle is matched to (feet don't skate)
+const RUN_ANIM_SPEED := 6.0
+var _vel_est := Vector3.ZERO
+var _twist := 0.0
+
+
+## Playback speed follows ground speed; walking backwards plays the cycle in reverse;
+## strafing turns the legs toward the movement while the torso keeps aiming (HoldIK).
+func _update_gait(dt: float) -> void:
+	var v := _vel_est
+	var spd := Vector2(v.x, v.z).length()
+	var fwd_dir := global_transform.basis.z
+	var right_dir := -global_transform.basis.x
+	var fwd := v.dot(fwd_dir)
+	var side := v.dot(right_dir)
+	var scale := 1.0
+	var target_twist := 0.0
+	if _anim_state == "walk" or _anim_state == "run" or (_anim_state == "crouch" and spd > 0.4):
+		var ref := RUN_ANIM_SPEED if _anim_state == "run" else WALK_ANIM_SPEED
+		scale = clampf(spd / ref, 0.6, 1.5)
+		if fwd < -0.35 * spd:
+			scale = -scale                     # backpedal
+		target_twist = clampf(atan2(side, absf(fwd) + 0.001) * (1.0 if fwd >= -0.35 * spd else -1.0), -0.75, 0.75)
+	elif _anim_state == "crouch":
+		scale = 0.0 if spd < 0.2 else 1.0
+	_anim.speed_scale = lerpf(_anim.speed_scale, scale, clampf(dt * 8.0, 0.0, 1.0)) if signf(_anim.speed_scale) == signf(scale) else scale
+	_twist = lerpf(_twist, target_twist if health.alive else 0.0, clampf(dt * 7.0, 0.0, 1.0))
+	if _model and health.alive:
+		_model.rotation.y = _twist
+	if _hold_ik and is_instance_valid(_hold_ik):
+		_hold_ik.torso_twist = -_twist
+
+
 func _update_anim(dt: float) -> void:
 	if _hold_ik and is_instance_valid(_hold_ik):
 		# Hands on the gun while alive; when dead the arms follow the death animation.
@@ -837,6 +877,10 @@ func _update_anim(dt: float) -> void:
 	var moved := Vector2(global_position.x - _prev_pos.x, global_position.z - _prev_pos.z).length()
 	_prev_pos = global_position
 	_speed_est = lerpf(_speed_est, moved / maxf(dt, 0.001), clampf(dt * 10.0, 0.0, 1.0))
+	var step := global_position - _prev_pos_v
+	_prev_pos_v = global_position
+	if step.length() < 3.0:    # ignore teleports
+		_vel_est = _vel_est.lerp(Vector3(step.x, 0, step.z) / maxf(dt, 0.001), clampf(dt * 10.0, 0.0, 1.0))
 	if manager:
 		_reveal.visible = health.alive and stats != null and manager.is_spotted(stats) \
 			and stats.team != manager.viewer_team()
@@ -851,6 +895,14 @@ func _update_anim(dt: float) -> void:
 		want = "run"
 	elif _speed_est > 0.6:
 		want = "walk"
+	# Hysteresis so idle/walk/run don't flicker at the thresholds (walk 3.8 m/s, run 6.75 m/s).
+	if health.alive and not crouching:
+		var sp := _speed_est
+		match _anim_state:
+			"run": want = "run" if sp > 4.4 else ("walk" if sp > 0.35 else "idle")
+			"walk": want = "run" if sp > 5.0 else ("walk" if sp > 0.35 else "idle")
+			_: want = "run" if sp > 5.0 else ("walk" if sp > 0.7 else "idle")
 	if want != _anim_state:
 		_anim_state = want
-		_anim.play(want, 0.15)
+		_anim.play(want, 0.25)
+	_update_gait(dt)
