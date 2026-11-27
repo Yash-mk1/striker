@@ -9,18 +9,27 @@ var _name_edit: LineEdit
 var _code_edit: LineEdit
 var _ip_edit: LineEdit
 var _rooms_box: VBoxContainer
+var _bg: ColorRect
+var _scroll: ScrollContainer
+var _stage: LobbyStage
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	PlayerInput.release_mouse()
+	# In a room your team stands on the 3D stage; other screens use a plain background.
+	_stage = LobbyStage.new()
+	add_child(_stage)
+	_stage.screen_shift = 0.55
 	var bg := ColorRect.new()
 	bg.color = Color(0.06, 0.07, 0.09)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	_bg = bg
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(scroll)
+	_scroll = scroll
 	var center := CenterContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -104,6 +113,15 @@ func _set_status(t: String, error := false) -> void:
 func _build() -> void:
 	_clear()
 	_status = null
+	var room := _view == "room"
+	_stage.visible = room
+	_bg.color = Color(0.03, 0.04, 0.06, 0.78) if room else Color(0.06, 0.07, 0.09)
+	# Room: the menu takes the left side so the squad is visible on the right.
+	_scroll.anchor_right = 0.52 if room else 1.0
+	_bg.anchor_right = 0.52 if room else 1.0
+	_content.custom_minimum_size = Vector2(560 if room else 760, 0)
+	if room:
+		_refresh_stage()
 	match _view:
 		"choose": _build_choose()
 		"join": _build_join()
@@ -210,6 +228,28 @@ func _refresh_rooms() -> void:
 			Net.join_ip(r.ip))
 		b.disabled = not r.open
 		_rooms_box.add_child(b)
+
+
+## Your team on the stage: you in the centre, teammates beside you (names + agents).
+func _refresh_stage() -> void:
+	var me_pl: Dictionary = Net.players.get(Net.my_peer(), {})
+	var team := int(me_pl.get("team", 0))
+	var line: Array = []
+	var others: Array = []
+	for p in Net.players:
+		var pl: Dictionary = Net.players[p]
+		if int(pl.get("team", 0)) != team:
+			continue
+		var ag := str(pl.get("agent", ""))
+		var e := {"agent": ag if ag != "" else GameData.agent_order[(int(p) * 3) % GameData.agent_order.size()],
+			"name": str(pl.name) + ("" if ag != "" else " (random)"), "team": team}
+		if int(p) == Net.my_peer():
+			line.append(e)
+		else:
+			others.append(e)
+	line.append_array(others)
+	if not line.is_empty():
+		_stage.set_lineup(line)
 
 
 func _build_room() -> void:

@@ -279,13 +279,19 @@ func _build_gun_model(def: Dictionary) -> void:
 	if _gun:
 		_gun.queue_free()
 	_gun = ModelFactory.weapon_for(def)
+	var skel := _model.find_child("Skeleton3D", true, false) as Skeleton3D if _model else null
+	if skel and skel.find_bone(HoldIK.CHEST) >= 0:
+		# Soldier body: the gun sits in front of the chest and IK puts both hands on it.
+		skel.add_child(_gun)
+		if _hold_ik == null or not is_instance_valid(_hold_ik) or _hold_ik.get_parent() != skel:
+			_hold_ik = HoldIK.new()
+			skel.add_child(_hold_ik)
+		_hold_ik.set_gun(_gun, _hold_kind(def), _model)
+		return
 	if _anim:
 		_gun.position = Vector3(-0.1, 1.2, 0.34)
 		_gun.rotation.y = PI
 		_model.add_child(_gun)
-		_hand_skel = _model.find_child("Skeleton3D", true, false) as Skeleton3D
-		_hand_bone = _hand_skel.find_bone("CC_Base_R_Hand") if _hand_skel else -1
-		_follow_hand()
 		return
 	_gun.position = Vector3(0.22, 1.25, 0.25)   # model faces +Z, gun held forward
 	_gun.rotation.y = PI
@@ -480,7 +486,21 @@ func _follow_path() -> Vector3:
 	return Vector3.ZERO
 
 
+var _look_away_t := 0.0
+var _look_away_dir := Vector3.ZERO
+
+
+## Turn away for a moment (e.g. after throwing a flash, so the bot doesn't blind itself).
+func look_away(seconds: float, from_dir: Vector3) -> void:
+	_look_away_t = seconds
+	_look_away_dir = -Vector3(from_dir.x, 0, from_dir.z).normalized()
+	rotation.y = atan2(_look_away_dir.x, _look_away_dir.z)
+
+
 func _face_dir(dir: Vector3, dt: float) -> void:
+	if _look_away_t > 0.0:
+		_look_away_t -= dt
+		dir = _look_away_dir
 	if dir.length() < 0.01:
 		return
 	var want := atan2(dir.x, dir.z)   # model faces +Z
@@ -795,24 +815,22 @@ func net_revive() -> void:
 
 
 var _blind_mask: MeshInstance3D
-var _hand_skel: Skeleton3D
-var _hand_bone := -1
+var _hold_ik: HoldIK
 
 
-## Soldier body: keep the gun in the right hand (it follows the animation), barrel forward.
-func _follow_hand() -> void:
-	if _gun == null or _hand_skel == null or _hand_bone < 0 or not is_instance_valid(_gun):
-		return
-	var hand := (_hand_skel.global_transform * _hand_skel.get_bone_global_pose(_hand_bone)).origin
-	var fwd := _model.global_transform.basis.z.normalized()
-	var right := Vector3.UP.cross(fwd).normalized()
-	# The gun's origin is the trigger hand; nudge it into the palm.
-	_gun.global_position = hand + fwd * 0.05 - right * 0.0 + Vector3(0, -0.02, 0)
-	_gun.global_rotation = _model.global_rotation + Vector3(0, PI, 0)
+static func _hold_kind(def: Dictionary) -> String:
+	var model := str(def.get("model", ""))
+	if def.get("slot", "") == "melee" or "knife" in model:
+		return "knife"
+	if def.get("slot", "") == "sidearm" or model in ["gun_classic", "gun_ghost", "gun_sheriff", "gun_headhunter"]:
+		return "pistol"
+	return "rifle"
 
 
 func _update_anim(dt: float) -> void:
-	_follow_hand()
+	if _hold_ik and is_instance_valid(_hold_ik):
+		# Hands on the gun while alive; when dead the arms follow the death animation.
+		_hold_ik.influence = 1.0 if health.alive else 0.0
 	# Flashed: the face shows yellow for as long as the blind lasts.
 	AgentVisuals.update_blind_mask(_model, _blind_mask, status.has("blind") and health.alive and not intangible)
 	# Estimate speed from movement (works for AI, remote and puppet bodies).

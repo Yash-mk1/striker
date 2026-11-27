@@ -54,7 +54,7 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
 - **Healing Orb** heals the teammate you aim at, or yourself. **Resurrection** revives the fallen teammate you aim at.
 - **Flashes** (Curveball, Flashpoint): when a flash pops, each player in range with a clear view of it (walls and smokes
   block it) is blinded. Looking straight at it gives the full blind, seeing it from the side a shorter one, the edge of
-  vision a quick white-out, and facing away nothing. Your own flash never blinds you; it can blind teammates.
+  vision a quick white-out, and facing away nothing. Nobody is immune: your own flash blinds you too, and teammates, if you look at it.
   Blinded bots lose track of everyone and stop shooting.
 - **Teleports** (Shrouded Step, From the Shadows, Rendezvous) have three timed phases, set in `data/agents.json`:
   wind-up (still at the start, CAN be shot, can't shoot) -> transit (invisible, no hitboxes, CAN'T be hit) ->
@@ -69,7 +69,7 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
 - **Rendezvous**: the anchor is an object on the floor; teleport to it from anywhere within 20 m (the HUD shows the
   distance, red when out of range). Stand on it and press E to pick it up and place it elsewhere.
 - **Flashpoint** needs a wall: the charge sticks to it, the far side glows as it builds up, then it bursts out the
-  far side. Flashes blind anyone looking at them, teammates included (never the thrower).
+  far side. Flashes blind anyone looking at them, teammates and the thrower included.
 - **Before the round** (buy phase) only Sage's Barrier Orb, Jett's Updraft and Chamber's Trademark can be used.
 - **Signatures**: Phoenix's Curveball (1 free, buy a 2nd, two kills give one back), Jett's Tailwind (two kills
   recharge it). Recharging: Sky Smoke and Dark Cover 30 s, Fault Line 35 s, Healing Orb 40 s, Recon Bolt 40 s,
@@ -101,8 +101,17 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
 - Left side: floating joystick. A light push walks (accurate, silent); a full push runs.
 - Right side: drag anywhere to aim. Dragging from the big **FIRE** button aims while shooting.
 - Buttons: FIRE (two: right and top-left), AIM, JUMP, CROUCH (toggle), R (reload), SWAP, II (menu).
-- Menu → **Armory** (pick any gun, your armor), **Range** (target armor, strafing, duel bot), **Settings**
-  (sensitivity, ADS sensitivity, button size, opacity, graphics Low/Medium/High, FPS counter).
+- **Tap a dropped gun** to pick it up (it shows "TAP TO PICK UP" when you're within 4.5 m). Your
+  current primary is dropped in its place. On PC: look at it and press **G**.
+- **Settings** (main menu gear, pause menu, or training menu): look / ADS sensitivity, **crosshair
+  height** (0 = centre, default 3°), size and opacity of all buttons, graphics, FPS counter, your name.
+  **Edit button layout**: drag any button to move it, tap it and use the slider to resize just that
+  button, RESET puts everything back. The layout is saved on the phone.
+
+## Lobby
+The main menu is a 3D lobby: your agent stands on the centre pad and the rest of the squad behind.
+Pick an agent from the strip at the bottom. In a friends room, your team stands on the stage with
+their names and agents.
 
 ## Build the APK
 **Option A: GitHub Actions (no Android SDK needed).** Push this folder to a GitHub repo.
@@ -126,6 +135,7 @@ godot --headless --fixed-fps 60 --path . res://tests/agent_tests.tscn           
 godot --headless --fixed-fps 60 --path . res://tests/batch2_tests.tscn                # flashes, teleport window, trap, ...
 godot --headless --fixed-fps 60 --path . res://tests/fix_tests.tscn                   # buy menu, map taps, crosshair, bot paths
 godot --headless --fixed-fps 60 --path . res://tests/rules_tests.tscn                 # pre-round, signatures, trap pickup, curve side
+godot --headless --fixed-fps 60 --path . res://tests/ux_tests.tscn                    # settings, button layout, tap pickup, hands on guns, lobby
 # multiplayer: run both at once on one machine
 godot --headless --path . res://tests/net_test.tscn -- --role=host
 godot --headless --path . res://tests/net_test.tscn -- --role=client

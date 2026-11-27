@@ -1,0 +1,242 @@
+extends Node
+## UX batch tests: settings screen and button layout editor, crosshair height, tap-to-pick-up
+## guns, third-person gun holding (hands on the gun), the 3D lobby stage, and self-flash.
+## Run:  godot --headless --fixed-fps 60 --path . res://tests/ux_tests.tscn
+
+var _passed := 0
+var _failed := 0
+var _section := ""
+
+
+func _ready() -> void:
+	get_parent().remove_child.call_deferred(self)
+	get_tree().root.add_child.call_deferred(self)
+	await get_tree().create_timer(0.2).timeout
+	Settings.force_touch_ui = true
+	_pick_math_tests()
+	await _layout_tests()
+	await _settings_screen_tests()
+	await _stage_tests()
+	await _match_tests()
+	Settings.button_layout = {}
+	Settings.crosshair_height = 3.0
+	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func section(n: String) -> void:
+	_section = n
+	print("\n-- %s" % n)
+
+
+func check(c: bool, what: String) -> void:
+	if c:
+		_passed += 1
+		print("  PASS  %s" % what)
+	else:
+		_failed += 1
+		print("  FAIL  [%s] %s" % [_section, what])
+
+
+func _wait(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _pick_math_tests() -> void:
+	section("Tap-to-pick-up targeting")
+	var guns := [Vector3(0, 0.08, -3), Vector3(2.5, 0.08, -3), Vector3(0, 0.08, -9)]
+	var eye := Vector3(0, 1.6, 0)
+	var at_first: Vector3 = ((guns[0] as Vector3) - eye).normalized()
+	check(MatchManager.pick_target(guns, Vector3.ZERO, eye, at_first) == 0, "tapping on a gun selects that gun")
+	check(MatchManager.pick_target(guns, Vector3.ZERO, eye, (guns[1] - eye).normalized()) == 1, "tapping on the other gun selects it")
+	check(MatchManager.pick_target(guns, Vector3.ZERO, eye, (guns[2] - eye).normalized()) == -1, "guns too far away can't be picked up")
+	check(MatchManager.pick_target(guns, Vector3.ZERO, eye, Vector3(0, 0.3, -1).normalized()) == -1, "tapping the sky picks nothing")
+	check(MatchManager.pick_target(guns, Vector3.ZERO, eye, -at_first) == -1, "guns behind you aren't picked")
+
+
+func _layout_tests() -> void:
+	section("Touch buttons: custom layout and tap")
+	Settings.button_layout = {}
+	var tc := TouchControls.new()
+	add_child(tc)
+	await _wait(2)
+	var fire: TouchControls.TButton = null
+	for b in tc.buttons:
+		if b.id == "fire":
+			fire = b
+	check(fire != null, "fire button exists")
+	var default_anchor := fire.anchor
+	var default_r := fire.r
+	Settings.button_layout = {"fire": [0.5, 0.5, 1.5]}
+	tc._layout()
+	check(fire.anchor.is_equal_approx(Vector2(0.5, 0.5)), "a saved layout moves the button")
+	check(absf(fire.r - default_r * 1.5) < 0.5, "a saved layout resizes just that button (%.0f -> %.0f)" % [default_r, fire.r])
+	var snap := tc.layout_snapshot()
+	check(snap.has("fire") and snap.size() == 1, "only changed buttons are saved")
+	Settings.button_layout = {}
+	tc._layout()
+	check(fire.anchor.is_equal_approx(default_anchor), "reset layout puts buttons back")
+	# Edit mode: drag a button
+	tc.edit_mode = true
+	var sz := tc.get_viewport_rect().size
+	var down := InputEventScreenTouch.new()
+	down.index = 0
+	down.position = fire.center
+	down.pressed = true
+	tc._on_touch(down)
+	check(tc.selected_id == "fire", "edit mode: touching a button selects it")
+	var drag := InputEventScreenDrag.new()
+	drag.index = 0
+	drag.position = sz * Vector2(0.3, 0.4)
+	tc._on_drag(drag)
+	var up := InputEventScreenTouch.new()
+	up.index = 0
+	up.position = drag.position
+	up.pressed = false
+	tc._on_touch(up)
+	check(fire.anchor.distance_to(Vector2(0.3, 0.4)) < 0.01, "edit mode: dragging moves the button")
+	check(Settings.button_layout.has("fire"), "the new position is stored in settings")
+	tc.set_button_scale("fire", 1.3)
+	check(absf(float(Settings.button_layout.fire[2]) - 1.3) < 0.01, "size slider changes one button's size")
+	tc.edit_mode = false
+	Settings.button_layout = {}
+	tc._layout()
+	# Quick tap in the aiming area emits `tapped`
+	var got: Array = []
+	tc.tapped.connect(func(p): got.append(p))
+	var t0 := InputEventScreenTouch.new()
+	t0.index = 3
+	t0.position = sz * Vector2(0.55, 0.35)
+	t0.pressed = true
+	tc._on_touch(t0)
+	var t1 := t0.duplicate() as InputEventScreenTouch
+	t1.pressed = false
+	tc._on_touch(t1)
+	check(got.size() == 1, "a quick tap on the world is reported (for picking up guns)")
+	var d0 := t0.duplicate() as InputEventScreenTouch
+	d0.position = sz * Vector2(0.55, 0.35)
+	tc._on_touch(d0)
+	var d1 := d0.duplicate() as InputEventScreenTouch
+	d1.pressed = false
+	d1.position = sz * Vector2(0.75, 0.35)
+	tc._on_touch(d1)
+	check(got.size() == 1, "a swipe to look around is not a tap")
+	tc.queue_free()
+
+
+func _settings_screen_tests() -> void:
+	section("Settings screen")
+	var host := Control.new()
+	add_child(host)
+	var s := SettingsScreen.open(host)
+	await _wait(2)
+	check(s.is_inside_tree(), "settings screen opens")
+	var tabs := s.find_children("*", "TabContainer", true, false)
+	check(tabs.size() == 1 and (tabs[0] as TabContainer).get_tab_count() == 3, "it has Controls, Graphics and Profile tabs")
+	var sliders := s.find_children("*", "HSlider", true, false)
+	check(sliders.size() >= 5, "controls tab has sliders for sensitivity, crosshair, button size and opacity (%d)" % sliders.size())
+	var ed := LayoutEditor.new()
+	s.add_child(ed)
+	await _wait(2)
+	check(ed._touch.edit_mode, "layout editor shows the buttons in edit mode")
+	ed.queue_free()
+	var closed := [false]
+	s.closed.connect(func(): closed[0] = true)
+	s._close()
+	check(closed[0], "SAVE & CLOSE closes the screen")
+	host.queue_free()
+	check(Player.AIM_RAISE_MAX >= 8.0 and Settings.crosshair_height <= Player.AIM_RAISE_MAX, "crosshair height is adjustable from centre up")
+
+
+func _stage_tests() -> void:
+	section("3D lobby stage")
+	var st := LobbyStage.new()
+	add_child(st)
+	st.set_lineup([{"agent": "jett", "name": "Piyush", "team": 0}, {"agent": "sova", "name": "", "team": 0}, {"agent": "sage", "name": "", "team": 0}])
+	await _wait(3)
+	check(st._slots.get_child_count() == 3, "one pad per agent")
+	var bodies := st._slots.find_children("*", "Skeleton3D", true, false)
+	check(bodies.size() == 3, "agents stand on the pads")
+	var iks := st._slots.find_children("*", "HoldIK", true, false)
+	check(iks.size() == 3, "lobby agents hold their guns")
+	st.set_lineup([{"agent": "omen", "name": "Piyush", "team": 0}])
+	await _wait(2)
+	check(st._slots.get_child_count() == 1, "picking another agent rebuilds the line-up")
+	st.queue_free()
+
+
+func _match_tests() -> void:
+	section("In a match")
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "phoenix",
+		"overrides": {"buy_time": 60.0}}
+	get_tree().change_scene_to_file("res://scenes/match.tscn")
+	await _wait(30)
+	var ms = get_tree().current_scene
+	var m: MatchManager = ms.manager
+	var p: Player = m.human
+	# Self flash
+	m.phase = MatchManager.Phase.COMBAT
+	m.world.flash_pop(p.eye_position() + p.look_direction() * 4.0, 2.0, 35.0, p)
+	check(p.status.has("blind"), "your own flash blinds you if you look at it")
+	p.status.clear()
+	m.world.flash_pop(p.eye_position() - p.look_direction() * 4.0, 2.0, 35.0, p)
+	check(not p.status.has("blind"), "looking away keeps you safe")
+	p.status.clear()
+	# Hands on the gun
+	var bot: BotCombatant = null
+	for b in m.team_bodies(p.team):
+		if b is BotCombatant:
+			bot = b
+			break
+	check(bot != null and bot._hold_ik != null, "bots hold their gun with IK")
+	if bot:
+		bot.set_physics_process(false)
+		bot.give_primary("vandal")
+		await _wait(6)
+		var sk := bot._model.find_child("Skeleton3D", true, false) as Skeleton3D
+		await sk.skeleton_updated   # read the pose after the IK step
+		var hand := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("CC_Base_R_Hand"))).origin
+		var lhand := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("CC_Base_L_Hand"))).origin
+		var gr := bot._gun.find_child("GripR", true, false) as Node3D
+		var gl := bot._gun.find_child("GripL", true, false) as Node3D
+		check(gr != null and hand.distance_to(gr.global_position) < 0.16, "right hand is on the rifle grip (%.2f m)" % (hand.distance_to(gr.global_position) if gr else 9.0))
+		var on_gun := 9.0
+		if gl and gr:
+			on_gun = lhand.distance_to(Geometry3D.get_closest_point_to_segment(lhand, gr.global_position, gl.global_position))
+		check(on_gun < 0.14, "left hand is on the gun, between grip and handguard (%.2f m)" % on_gun)
+		bot.drop_primary()
+		bot._build_gun_model(GameData.weapon("classic"))
+		await _wait(6)
+		await sk.skeleton_updated
+		hand = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("CC_Base_R_Hand"))).origin
+		lhand = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("CC_Base_L_Hand"))).origin
+		check(hand.distance_to(lhand) < 0.2, "pistol: both hands together on the gun (%.2f m apart)" % hand.distance_to(lhand))
+		gr = bot._gun.find_child("GripR", true, false) as Node3D
+		check(gr != null and hand.distance_to(gr.global_position) < 0.16, "pistol: hand on the grip, not floating")
+	# Tap to pick up
+	m._spawn_pickup("operator", p.global_position + p.look_direction() * Vector3(2.5, 0, 2.5))
+	await _wait(2)
+	var gun_node: Node3D = m._pickups.back().node
+	check(gun_node.get_node_or_null("Hint") != null, "dropped guns show TAP TO PICK UP")
+	await _wait(2)
+	check((gun_node.get_node("Hint") as Label3D).visible, "the hint shows when you're close")
+	var eye := p.eye_position()
+	check(not m.tap_pickup(p, eye, Vector3.UP), "tapping the sky picks up nothing")
+	check(m.tap_pickup(p, eye, (gun_node.global_position - eye).normalized()), "tapping the gun picks it up")
+	check(p.loadout().primary == "operator", "you now hold the Operator")
+	m._spawn_pickup("spectre", p.global_position + p.look_direction() * Vector3(2.0, 0, 2.0))
+	await _wait(2)
+	var g2: Node3D = m._pickups.back().node
+	var n_before := m._pickups.size()
+	check(m.tap_pickup(p, eye, (g2.global_position - eye).normalized()), "tap another gun to swap")
+	check(p.loadout().primary == "spectre", "you hold the new gun")
+	var dropped_op := false
+	for e in m._pickups:
+		if e.id == "operator":
+			dropped_op = true
+	check(dropped_op and m._pickups.size() == n_before, "your old gun is dropped where the new one was")
+	# Signal wiring: a tap on screen reaches the match
+	var cam := get_viewport().get_camera_3d()
+	check(cam != null and ms.touch.tapped.is_connected(ms._on_world_tap), "screen taps are wired to picking up")
+	m.phase = MatchManager.Phase.BUY

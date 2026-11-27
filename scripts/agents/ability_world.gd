@@ -355,13 +355,14 @@ func _hunters_fury(caster: Node3D, p: Dictionary, label: String) -> void:
 
 ## Flash physics: everyone who can see the burst is blinded, longest when looking
 ## straight at it, shorter from the side, almost nothing when facing away.
-## Walls and smokes block it. The thrower is not affected by their own flash.
+## Walls and smokes block it. Nobody is immune: the thrower and teammates too.
 func flash_pop(pos: Vector3, blind_max: float, reach: float, thrower: Node) -> void:
 	spawn({"kind": "flash", "pos": pos})
 	if not authority:
 		return
 	for b in _bodies():
-		if b == thrower or not b.health.alive:
+		# Anyone looking at it is blinded, including the thrower and teammates.
+		if not b.health.alive:
 			continue
 		var eye: Vector3 = b.eye_position()
 		var d := eye.distance_to(pos)

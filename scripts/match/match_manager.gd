@@ -441,6 +441,10 @@ func _begin_combat() -> void:
 	Sfx.play("round_start", -2.0)
 
 
+func _process(_dt: float) -> void:
+	_update_pickup_hints()
+
+
 func _physics_process(dt: float) -> void:
 	if net_mode == "client":
 		_client_tick(dt)
@@ -532,6 +536,117 @@ func _tick_weapon_pickups() -> void:
 			break
 
 
+const TAP_PICKUP_RANGE := 4.5     # m from the player to a dropped gun
+const TAP_PICKUP_RAY := 0.9       # m from the tap ray to the gun
+
+
+## Index of the dropped gun the ray points at (within reach of `from`), or -1.
+static func pick_target(guns: Array, from: Vector3, origin: Vector3, dir: Vector3) -> int:
+	var best := -1
+	var best_d := TAP_PICKUP_RAY
+	for i in guns.size():
+		var p: Vector3 = guns[i]
+		if Vector2(p.x - from.x, p.z - from.z).length() > TAP_PICKUP_RANGE:
+			continue
+		var t := (p - origin).dot(dir)
+		if t < 0.0:
+			continue
+		var d := (origin + dir * t).distance_to(p + Vector3(0, 0.05, 0))
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+
+## Tap on a dropped gun to pick it up (host side). Swaps with your current primary.
+func tap_pickup(body: Node3D, origin: Vector3, dir: Vector3) -> bool:
+	var s: CombatantStats = null
+	for st in stats:
+		if bodies.get(st.id) == body:
+			s = st
+	if s == null or not s.alive:
+		return false
+	var positions: Array = []
+	for p in _pickups:
+		positions.append((p.node as Node3D).global_position)
+	var i := pick_target(positions, body.global_position, origin, dir.normalized())
+	if i < 0:
+		return false
+	var p: Dictionary = _pickups[i]
+	var at: Vector3 = (p.node as Node3D).global_position
+	(p.node as Node3D).queue_free()
+	_pickups.remove_at(i)
+	var old: String = body.drop_primary() if body.has_method("drop_primary") else ""
+	if body == human:
+		human.weapons.give(p.id)
+		human.weapons.equip(0, true)
+		Events.toast.emit("Picked up %s" % GameData.weapon(p.id).get("name", ""))
+	else:
+		body.give_primary(p.id)
+		if not s.is_bot:
+			Net.send_loadout(s.peer, _loadout_msg(s, body, "pickup"))
+	_spawn_pickup(old, at)
+	return true
+
+
+## Local player tapped the screen: pick up the gun under the tap (host or client).
+func request_tap_pickup(origin: Vector3, dir: Vector3) -> void:
+	if human == null or not human.health.alive:
+		return
+	if Net.online and not Net.is_host():
+		var positions: Array = []
+		for n in _client_pickups:
+			if is_instance_valid(n):
+				positions.append((n as Node3D).global_position)
+		if pick_target(positions, human.global_position, origin, dir.normalized()) >= 0:
+			Net.request_pickup(origin, dir)
+		return
+	tap_pickup(human, origin, dir)
+
+
+func remote_pickup(peer: int, origin: Vector3, dir: Vector3) -> void:
+	var s := stats_for_peer(peer)
+	if s == null:
+		return
+	var body: Node3D = bodies[s.id]
+	# The ray must start at the player's head (no picking up from across the map).
+	if origin.distance_to(body.global_position + Vector3(0, 1.5, 0)) > 1.5:
+		return
+	tap_pickup(body, origin, dir)
+
+
+## "TAP TO PICK UP" over dropped guns near the local player.
+func _update_pickup_hints() -> void:
+	if human == null:
+		return
+	var nodes: Array = []
+	for p in _pickups:
+		nodes.append(p.node)
+	nodes.append_array(_client_pickups)
+	for n in nodes:
+		if not is_instance_valid(n):
+			continue
+		var lbl := (n as Node3D).get_node_or_null("Hint") as Label3D
+		if lbl:
+			var d := Vector2((n as Node3D).global_position.x - human.global_position.x, (n as Node3D).global_position.z - human.global_position.z).length()
+			lbl.visible = human.health.alive and d <= TAP_PICKUP_RANGE
+
+
+static func _add_pickup_hint(holder: Node3D, weapon_id: String) -> void:
+	var lbl := Label3D.new()
+	lbl.name = "Hint"
+	lbl.text = "%s\nTAP TO PICK UP" % str(GameData.weapon(weapon_id).get("name", weapon_id)).to_upper()
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.font_size = 28
+	lbl.pixel_size = 0.0028
+	lbl.outline_size = 8
+	lbl.modulate = Color(1.0, 0.92, 0.55)
+	lbl.position = Vector3(0, 0.45, 0)
+	lbl.visible = false
+	holder.add_child(lbl)
+
+
 func _spawn_pickup(weapon_id: String, pos: Vector3) -> void:
 	if weapon_id == "":
 		return
@@ -541,6 +656,7 @@ func _spawn_pickup(weapon_id: String, pos: Vector3) -> void:
 	m.rotation = Vector3(0, rng.randf() * TAU, PI * 0.5)
 	add_child(holder)
 	holder.global_position = Vector3(pos.x, 0.08, pos.z)
+	_add_pickup_hint(holder, weapon_id)
 	_pickups.append({"node": holder, "id": weapon_id})
 
 
@@ -1128,6 +1244,7 @@ func _apply_pickups(pk: Array) -> void:
 		m.rotation = Vector3(0, 0.7, PI * 0.5)
 		add_child(holder)
 		holder.global_position = Vector3(float(e[0]), 0.08, float(e[1]))
+		_add_pickup_hint(holder, str(e[2]))
 		_client_pickups.append(holder)
 
 

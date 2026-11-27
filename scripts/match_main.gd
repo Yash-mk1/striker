@@ -48,6 +48,7 @@ func _ready() -> void:
 	ui.add_child(pause)
 
 	touch.menu_pressed.connect(_open_pause)
+	touch.tapped.connect(_on_world_tap)
 	manager.round_started.connect(func(_r):
 		if manager.human_stats and manager.human_stats.alive:
 			_open_buy())
@@ -98,6 +99,16 @@ func _open_pause() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_P:
 		pause.visible = not pause.visible
+	# Desktop: G while looking at a dropped gun picks it up.
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G and manager and manager.human:
+		_on_world_tap(manager.human.aim_screen_point())
+
+
+## Tap on the world: pick up the gun under your finger.
+func _on_world_tap(screen_pos: Vector2) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam and manager:
+		manager.request_tap_pickup(cam.project_ray_origin(screen_pos), cam.project_ray_normal(screen_pos))
 
 
 func _build_pause() -> Control:
@@ -132,19 +143,10 @@ func _build_pause() -> Control:
 		b.add_theme_font_size_override("font_size", 24)
 		b.pressed.connect(spec[1])
 		col.add_child(b)
-	var sl := HSlider.new()
-	sl.min_value = 0.2
-	sl.max_value = 3.0
-	sl.step = 0.05
-	sl.value = Settings.look_sensitivity
-	sl.custom_minimum_size = Vector2(460, 44)
-	var sl_label := Label.new()
-	sl_label.text = "Look sensitivity: %.2f" % Settings.look_sensitivity
-	sl_label.add_theme_font_size_override("font_size", 20)
-	sl.value_changed.connect(func(v):
-		Settings.look_sensitivity = v
-		sl_label.text = "Look sensitivity: %.2f" % v
-		Settings.save_settings())
-	col.add_child(sl_label)
-	col.add_child(sl)
+	var set_b := Button.new()
+	set_b.text = "SETTINGS"
+	set_b.custom_minimum_size = Vector2(460, 66)
+	set_b.add_theme_font_size_override("font_size", 24)
+	set_b.pressed.connect(func(): SettingsScreen.open(root))
+	col.add_child(set_b)
 	return root

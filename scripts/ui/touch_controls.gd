@@ -7,12 +7,22 @@ extends Control
 ## Everything is drawn in code so it scales cleanly with any screen.
 
 signal menu_pressed
+signal tapped(pos: Vector2)          # quick tap in the aiming area (used to pick up guns)
+signal button_selected(id: String)   # layout editor
+
+## Layout editor mode: every button is shown and can be dragged; no game input is sent.
+var edit_mode := false
+var selected_id := ""
+var _drag_id := ""
+var _tap_start := {}                 # touch index -> [position, time]
 
 class TButton:
 	var id: String
 	var label: String
 	var anchor: Vector2      # 0..1 of screen
 	var radius: float        # in reference pixels (720p)
+	var default_anchor := Vector2.ZERO
+	var default_radius := 0.0
 	var toggle := false
 	var active := false
 	var touch := -1
@@ -22,6 +32,7 @@ class TButton:
 	var shown := true
 	func _init(i: String, l: String, a: Vector2, rad: float) -> void:
 		id = i; label = l; anchor = a; radius = rad
+		default_anchor = a; default_radius = rad
 
 var buttons: Array[TButton] = []
 var kit_provider: Callable          # returns the local player's AbilityKit (or null)
@@ -74,8 +85,34 @@ func _layout() -> void:
 	var sz := get_viewport_rect().size
 	var unit := sz.y / 720.0 * Settings.button_scale
 	for b in buttons:
+		# Player's custom layout (Settings > Edit button layout) overrides the defaults.
+		var o: Array = Settings.button_layout.get(b.id, [])
+		if o.size() == 3:
+			b.anchor = Vector2(float(o[0]), float(o[1]))
+			b.radius = b.default_radius * float(o[2])
+		else:
+			b.anchor = b.default_anchor
+			b.radius = b.default_radius
 		b.center = b.anchor * sz
 		b.r = b.radius * unit
+
+
+## Current layout as saved in Settings (only buttons that differ from the default).
+func layout_snapshot() -> Dictionary:
+	var out := {}
+	for b in buttons:
+		var sc := b.radius / maxf(b.default_radius, 0.01)
+		if b.anchor.distance_to(b.default_anchor) > 0.002 or absf(sc - 1.0) > 0.01:
+			out[b.id] = [b.anchor.x, b.anchor.y, sc]
+	return out
+
+
+func set_button_scale(id: String, sc: float) -> void:
+	for b in buttons:
+		if b.id == id:
+			b.radius = b.default_radius * sc
+			Settings.button_layout[id] = [b.anchor.x, b.anchor.y, sc]
+	_layout()
 	queue_redraw()
 
 
@@ -108,6 +145,18 @@ func _input(event: InputEvent) -> void:
 
 func _on_touch(e: InputEventScreenTouch) -> void:
 	var sz := get_viewport_rect().size
+	if edit_mode:
+		_edit_touch(e)
+		return
+	if e.pressed:
+		_tap_start[e.index] = [e.position, Time.get_ticks_msec()]
+	else:
+		# A quick tap in the aiming area (not a drag) = "tap on the world" (pick up a gun...).
+		if _tap_start.has(e.index) and e.index == _look_touch:
+			var st: Array = _tap_start[e.index]
+			if Time.get_ticks_msec() - int(st[1]) < 280 and (st[0] as Vector2).distance_to(e.position) < 22.0 * sz.y / 720.0:
+				tapped.emit(e.position)
+		_tap_start.erase(e.index)
 	if e.pressed:
 		var b := _button_at(e.position)
 		if b and b.touch == -1:
@@ -134,8 +183,31 @@ func _on_touch(e: InputEventScreenTouch) -> void:
 	queue_redraw()
 
 
+func _edit_touch(e: InputEventScreenTouch) -> void:
+	if e.pressed:
+		var b := _button_at(e.position)
+		_drag_id = b.id if b else ""
+		if b:
+			selected_id = b.id
+			button_selected.emit(b.id)
+	else:
+		if _drag_id != "":
+			for b in buttons:
+				if b.id == _drag_id:
+					Settings.button_layout[b.id] = [b.anchor.x, b.anchor.y, b.radius / maxf(b.default_radius, 0.01)]
+		_drag_id = ""
+	queue_redraw()
+
+
 func _on_drag(e: InputEventScreenDrag) -> void:
 	var sz := get_viewport_rect().size
+	if edit_mode:
+		for b in buttons:
+			if b.id == _drag_id:
+				b.anchor = Vector2(clampf(e.position.x / sz.x, 0.03, 0.97), clampf(e.position.y / sz.y, 0.05, 0.95))
+				b.center = b.anchor * sz
+		queue_redraw()
+		return
 	if e.index == _joy_touch:
 		_joy_pos = e.position
 		var max_r := 90.0 * sz.y / 720.0
@@ -210,6 +282,11 @@ func reset_touches() -> void:
 
 
 func _process(_dt: float) -> void:
+	if edit_mode:
+		for b in buttons:
+			b.shown = true
+		queue_redraw()
+		return
 	var kit: AbilityKit = kit_provider.call() if kit_provider.is_valid() else null
 	for b in buttons:
 		if b.id.begins_with("ab_"):
@@ -274,6 +351,15 @@ func _draw() -> void:
 			ring = Color(1.0, 0.85, 0.4, 0.95 * a / 0.55)
 		draw_circle(b.center, b.r, fill)
 		draw_arc(b.center, b.r, 0, TAU, 48, ring, 2.5 * unit, true)
+		if edit_mode and b.id == selected_id:
+			draw_arc(b.center, b.r + 6.0 * unit, 0, TAU, 48, Color(1.0, 0.8, 0.3), 3.0 * unit, true)
+		if edit_mode and b.id.begins_with("ab_"):
+			var fs0 := int(maxf(b.r * 0.5, 10))
+			draw_string(_font, b.center + Vector2(-fs0 * 0.3, fs0 * 0.35), b.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs0, Color.WHITE)
+			continue
+		if edit_mode and b.id == "curve":
+			_draw_curve(b, a, unit)
+			continue
 		if b.id.begins_with("ab_"):
 			_draw_ability(b, a, unit)
 			continue

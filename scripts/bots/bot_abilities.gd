@@ -200,7 +200,8 @@ static func _phoenix(bot, m, kit, side, ai, fighting, tdist) -> void:
 		var pop: Vector3 = bot.eye_position() + dir * 7.0
 		if not _flash_risky(bot, m, pop):
 			bot._face_point(th, 1.0)
-			_use(bot, m, "Q", {"origin": bot.eye_position(), "dir": dir, "side": curve}, "phx_flash_%d" % kit.charges.Q)
+			if _use(bot, m, "Q", {"origin": bot.eye_position(), "dir": dir, "side": curve}, "phx_flash_%d" % kit.charges.Q):
+				bot.look_away(0.9, dir)   # flashes blind the thrower too
 
 
 static func _omen(bot, m, kit, side, ai, fighting, tdist) -> void:

@@ -12,6 +12,8 @@ var quality: int = 1                   # 0 low, 1 medium, 2 high
 var show_fps: bool = true
 var controls_opacity: float = 0.55
 var button_scale: float = 1.0
+var crosshair_height: float = 3.0      # degrees the crosshair sits above screen centre (0 = centred)
+var button_layout: Dictionary = {}     # touch button id -> [anchor x, anchor y, size scale] (custom layout)
 var force_touch_ui: bool = false
 var player_name: String = "Player%d" % (randi() % 900 + 100)        # show touch controls on desktop for testing
 
@@ -29,6 +31,8 @@ func load_settings() -> void:
 	mouse_sensitivity = cfg.get_value("controls", "mouse_sensitivity", mouse_sensitivity)
 	controls_opacity = cfg.get_value("controls", "opacity", controls_opacity)
 	button_scale = cfg.get_value("controls", "button_scale", button_scale)
+	crosshair_height = cfg.get_value("controls", "crosshair_height", crosshair_height)
+	button_layout = cfg.get_value("controls", "button_layout", button_layout)
 	quality = cfg.get_value("video", "quality", quality)
 	show_fps = cfg.get_value("video", "show_fps", show_fps)
 	player_name = cfg.get_value("profile", "name", player_name)
@@ -41,6 +45,8 @@ func save_settings() -> void:
 	cfg.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
 	cfg.set_value("controls", "opacity", controls_opacity)
 	cfg.set_value("controls", "button_scale", button_scale)
+	cfg.set_value("controls", "crosshair_height", crosshair_height)
+	cfg.set_value("controls", "button_layout", button_layout)
 	cfg.set_value("video", "quality", quality)
 	cfg.set_value("video", "show_fps", show_fps)
 	cfg.set_value("profile", "name", player_name)

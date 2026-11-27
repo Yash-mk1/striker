@@ -355,6 +355,16 @@ func request_buy(kind: String, item_id: String, sell: bool) -> void:
 	_rpc_buy.rpc_id(1, kind, item_id, sell)
 
 
+func request_pickup(origin: Vector3, dir: Vector3) -> void:
+	_rpc_pickup.rpc_id(1, origin, dir)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_pickup(origin: Vector3, dir: Vector3) -> void:
+	if is_host() and cur_match:
+		cur_match.remote_pickup(_sender(), origin, dir)
+
+
 func request_ability(slot: String, aim: Dictionary) -> void:
 	_rpc_ability.rpc_id(1, slot, aim)
 

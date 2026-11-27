@@ -235,6 +235,13 @@ func _build_settings() -> Control:
 	v.add_child(_slider("Aim (ADS) sensitivity", 0.2, 1.5, 0.05, Settings.ads_sensitivity, func(x): Settings.ads_sensitivity = x))
 	v.add_child(_slider("Button size", 0.7, 1.4, 0.05, Settings.button_scale, func(x): Settings.button_scale = x))
 	v.add_child(_slider("Controls opacity", 0.2, 1.0, 0.05, Settings.controls_opacity, func(x): Settings.controls_opacity = x))
+	v.add_child(_slider("Crosshair height", 0.0, Player.AIM_RAISE_MAX, 0.5, Settings.crosshair_height, func(x): Settings.crosshair_height = x))
+	var all_b := Button.new()
+	all_b.text = "ALL SETTINGS / EDIT BUTTON LAYOUT"
+	all_b.custom_minimum_size = Vector2(420, 56)
+	all_b.add_theme_font_size_override("font_size", 19)
+	all_b.pressed.connect(func(): SettingsScreen.open(get_tree().current_scene))
+	v.add_child(all_b)
 	var q := HBoxContainer.new()
 	var ql := Label.new()
 	ql.text = "Graphics quality"

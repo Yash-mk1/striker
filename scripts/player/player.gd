@@ -37,8 +37,8 @@ var _hitboxes: Array[Hitbox] = []
 const BASE_FOV := 70.0   # vertical FOV, ~103 deg horizontal on 16:9
 ## The view is tilted down a little so the aim point (and crosshair) sits above the
 ## middle of the screen, clear of the gun. Bullets still go exactly where the crosshair is.
-const AIM_RAISE_DEG := 9.0
-var _aim_raise := AIM_RAISE_DEG
+const AIM_RAISE_MAX := 10.0   # the Settings slider goes from 0 (centre) to this
+var _aim_raise := 3.0
 
 
 func _ready() -> void:
@@ -401,7 +401,7 @@ func equip_ult_weapon(id: String) -> void:
 
 func _process(dt: float) -> void:
 	# Aiming down sights centres the aim again (scopes and sights are in the middle).
-	var want := 0.0 if weapons != null and weapons.ads else AIM_RAISE_DEG
+	var want := 0.0 if weapons != null and weapons.ads else clampf(Settings.crosshair_height, 0.0, AIM_RAISE_MAX)
 	_aim_raise = move_toward(_aim_raise, want, dt * 60.0)
 	_update_drone_camera()
 

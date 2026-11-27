@@ -72,7 +72,8 @@ func _data_tests() -> void:
 		var want: bool = wid in ["vandal", "phantom", "spectre"]
 		check(has_rx == want, "%s %s the reflex sight" % [wid, "has" if want else "doesn't have"])
 		gm.free()
-	check(Player.AIM_RAISE_DEG >= 8.0, "crosshair sits higher, clear of the gun (%.0f deg)" % Player.AIM_RAISE_DEG)
+	check(Settings.crosshair_height >= 0.0 and Settings.crosshair_height <= Player.AIM_RAISE_MAX,
+		"crosshair height is a setting (now %.1f deg, 0-%.0f)" % [Settings.crosshair_height, Player.AIM_RAISE_MAX])
 	check(ResourceLoader.exists("res://models/characters/fp_arms_soldier.glb"), "first-person arms come from the soldier body")
 	var body := AgentVisuals.body(GameData.agent("omen"), Color(0.25, 0.65, 1.0))
 	check(body.find_child("CC_Base_Body", true, false) != null, "agents use the shared soldier body")
