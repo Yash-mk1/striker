@@ -55,7 +55,7 @@ func _unit_tests() -> void:
 	var sheriff: Dictionary = G.weapon("sheriff")
 
 	section("Weapon data")
-	check(G.weapon_order.size() == 9, "9 weapons loaded incl. the Blade Storm knives (got %d)" % G.weapon_order.size())
+	check(G.weapon_order.size() == 11, "11 weapons loaded incl. Blade Storm, Headhunter and Tour De Force (got %d)" % G.weapon_order.size())
 	for id in G.weapon_order:
 		var w: Dictionary = G.weapon(id)
 		for key in ["name", "slot", "fire_mode", "fire_rate", "damage", "spread", "recoil", "ads"]:

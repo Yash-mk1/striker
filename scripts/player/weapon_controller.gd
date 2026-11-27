@@ -56,10 +56,23 @@ func set_agent(agent_def: Dictionary) -> void:
 	arms.set_agent(agent_def)
 
 
-## Ultimate weapon (Blade Storm): takes slot 3 until its ammo runs out.
+## Ability/ultimate weapon (Blade Storm, Headhunter, Tour De Force): takes slot 3
+## until its ammo runs out. Kit-fed weapons (Headhunter) load the kit's charges.
 func equip_ult(id: String) -> void:
 	give(id)
+	var s: WeaponState = slots[3]
+	if s and s.def.has("ammo_from_kit") and player.kit:
+		s.ammo = int(player.kit.charges.get(str(s.def.ammo_from_kit), 0))
 	equip(3)
+
+
+func unequip_ult() -> void:
+	if slots[3] != null:
+		_drop_ult()
+
+
+func ult_weapon_id() -> String:
+	return str(slots[3].def.id) if slots[3] != null else ""
 
 
 func _drop_ult() -> void:
@@ -196,12 +209,14 @@ func tick(dt: float) -> void:
 
 	# Spread is always computed so the HUD crosshair can show it.
 	_last_spread = Ballistics.spread_deg(s.def, player.horizontal_speed(), player.is_on_floor(),
-		player.crouched, ads, s.spray, GameData.p("walk_speed", 3.8), GameData.p("run_speed", 6.75))
+		player.crouched, ads, s.spray, GameData.p("walk_speed", 3.8), GameData.p("run_speed", 6.75)) \
+		+ player.status.extra_spread()
 
 	# Fire
 	if not PlayerInput.fire_held:
 		s.trigger_released = true
-	var wants_fire := PlayerInput.fire_held and (s.is_auto() or s.trigger_released) and not player.interacting
+	var wants_fire := PlayerInput.fire_held and (s.is_auto() or s.trigger_released) and not player.interacting \
+		and player.status.can_act()
 	if wants_fire and equip_left <= 0.0:
 		if s.can_fire():
 			_fire(s)
@@ -221,6 +236,8 @@ func _begin_reload_fx(s: WeaponState) -> void:
 func _fire(s: WeaponState) -> void:
 	var shot_idx := s.consume_shot()
 	s.cooldown /= player.status.fire_rate_mult()   # stim beacon: faster fire
+	if s.def.has("ammo_from_kit") and player.kit:
+		player.kit.consume(str(s.def.ammo_from_kit))   # Headhunter: each bullet is a charge
 	var spread := _last_spread
 	var origin := player.eye_position()
 	var basis := player.aim_basis()
@@ -302,8 +319,10 @@ func _apply_hit(s: WeaponState, res: Dictionary) -> void:
 		Sfx.play("hit_body", -5.0)
 	if out.get("lethal", false):
 		Sfx.play("kill_confirm", -3.0)
-		if s.def.get("slot") == "ult":
+		if s.def.get("id") == "blade_storm":
 			s.ammo = int(s.def.get("mag", 0))   # Blade Storm: kills refill the knives
+		if s.def.get("on_kill_slow", false) and AbilityWorld.current:
+			AbilityWorld.current.on_kill_slow(ent.global_position)   # Tour De Force
 
 
 func _muzzle_node() -> Node3D:

@@ -537,6 +537,117 @@
       },
       "model": "knife",
       "sound": "knife"
+    },
+    {
+      "id": "headhunter",
+      "name": "Headhunter",
+      "category": "Ability",
+      "slot": "ult",
+      "price": 0,
+      "fire_mode": "semi",
+      "fire_rate": 2.2,
+      "mag": 8,
+      "reserve": 0,
+      "reload_time": 0.0,
+      "equip_time": 0.5,
+      "penetration": "medium",
+      "hidden": true,
+      "ammo_from_kit": "Q",
+      "damage": [
+        {
+          "range": 30,
+          "head": 159,
+          "body": 55,
+          "leg": 47
+        },
+        {
+          "range": 999,
+          "head": 145,
+          "body": 50,
+          "leg": 43
+        }
+      ],
+      "spread": {
+        "base": 0.25,
+        "walk": 1.5,
+        "run": 3.0,
+        "air": 5.0,
+        "crouch_mult": 0.85,
+        "ads_mult": 0.5,
+        "per_shot": 0.6,
+        "max_shot_spread": 2.0
+      },
+      "recoil": {
+        "vertical": 1.8,
+        "horizontal": 0.0,
+        "climb_shots": 1,
+        "left_shots": 1,
+        "right_shots": 2,
+        "creep": 0.0,
+        "jitter": 0.05,
+        "recovery": 0.3
+      },
+      "ads": {
+        "fov_zoom": 1.4,
+        "move_mult": 0.76,
+        "scoped": false
+      },
+      "model": "revolver",
+      "sound": "heavy_pistol"
+    },
+    {
+      "id": "tour_de_force",
+      "name": "Tour De Force",
+      "category": "Ultimate",
+      "slot": "ult",
+      "price": 0,
+      "fire_mode": "semi",
+      "fire_rate": 0.9,
+      "mag": 5,
+      "reserve": 0,
+      "reload_time": 0.0,
+      "equip_time": 1.2,
+      "penetration": "high",
+      "hidden": true,
+      "on_kill_slow": true,
+      "damage": [
+        {
+          "range": 999,
+          "head": 255,
+          "body": 150,
+          "leg": 120
+        }
+      ],
+      "spread": {
+        "base": 5.0,
+        "walk": 3.0,
+        "run": 6.0,
+        "air": 10.0,
+        "crouch_mult": 0.9,
+        "ads_mult": 0.0,
+        "per_shot": 0.0,
+        "max_shot_spread": 0.0,
+        "ads_base": 0.0,
+        "ads_walk": 1.5,
+        "ads_run": 4.0
+      },
+      "recoil": {
+        "vertical": 2.5,
+        "horizontal": 0.0,
+        "climb_shots": 1,
+        "left_shots": 1,
+        "right_shots": 2,
+        "creep": 0.0,
+        "jitter": 0.05,
+        "recovery": 0.3
+      },
+      "ads": {
+        "fov_zoom": 2.5,
+        "move_mult": 0.6,
+        "scoped": true
+      },
+      "model": "sniper",
+      "sound": "sniper"
     }
   ]
 }

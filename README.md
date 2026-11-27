@@ -1,4 +1,4 @@
-# StrikeFive: Milestone 4, batch 1 (agents & abilities)
+# StrikeFive: Milestone 4, batch 2 (8 agents)
 
 A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer).
 
@@ -11,8 +11,8 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
   4-letter code; friends join with the code (found automatically on the network), by tapping the room, or by IP.
   The host picks teams, mode and bot difficulty; empty slots become bots. If a friend disconnects, a bot takes over.
   After the match the host can bring everyone back to the room.
-- **Agents** (batch 1, one per role): Jett (Duelist), Brimstone (Controller), Sova (Initiator), Sage (Sentinel),
-  each with C / Q / E (signature) / X (ultimate). Pick your agent in Training (switch any time), in the main menu for bot
+- **Agents** (8): Jett, Phoenix (Duelists) · Brimstone, Omen (Controllers) · Sova, Breach (Initiators) ·
+  Sage, Chamber (Sentinels), each with C / Q / E (signature) / X (ultimate). Pick your agent in Training (switch any time), in the main menu for bot
   matches, and in the friends lobby (one of each per team). Every agent has the same height and hitboxes.
   Abilities are bought in the buy phase, the signature is free each round, and ultimates charge from kills, deaths,
   plants, defuses and the two ultimate orbs in mid. Bots use abilities too.
@@ -52,6 +52,21 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
   open the tactical map: tap spots, then CONFIRM.
 - **Owl Drone**: you steer it with your aim, FIRE tags an enemy, and it ends after 7 s or when shot down.
 - **Healing Orb** heals the teammate you aim at, or yourself. **Resurrection** revives the fallen teammate you aim at.
+- **Flashes** (Curveball, Flashpoint): when a flash pops, each player in range with a clear view of it (walls and smokes
+  block it) is blinded. Looking straight at it gives the full blind, seeing it from the side a shorter one, the edge of
+  vision a quick white-out, and facing away nothing. Your own flash never blinds you; it can blind teammates.
+  Blinded bots lose track of everyone and stop shooting.
+- **Teleports** (Shrouded Step, From the Shadows, Rendezvous) have three timed phases, set in `data/agents.json`:
+  wind-up (still at the start, CAN be shot, can't shoot) -> transit (invisible, no hitboxes, CAN'T be hit) ->
+  arrival (CAN be hit again, can't shoot until it ends). Everyone sees a marker at the destination.
+  Shrouded Step: 0.5 s / 0.4 s / 0.3 s. From the Shadows: 1.6 s / 0.5 s / 0.6 s.
+- **Trademark** (Chamber's trap): spots an enemy within 7 m in its line of sight, arms for 0.5 s, then slows (50%, 6 s)
+  and reveals them. It has 20 HP, so shoot it to destroy it.
+- **Rendezvous**: the first press places an anchor; a press within 18 m teleports you to it; further away it moves the anchor.
+- **Headhunter**: each bullet is one charge (up to 8). Press Q again to put it away. **Tour De Force**: kills leave a slow field.
+- **Run It Back**: if you die or 10 s pass, you return to the marker with full health. No kill is given.
+- **Blaze / Hot Hands** heal Phoenix while he stands in his own fire. **Paranoia** and **Fault Line** go through walls.
+- Debuffs: blinded (white screen), nearsighted (dark tunnel vision), dazed (slower, less accurate, swaying view).
 - Desktop keys: Z = C, X = Q, E = E, V = X.
 - All ability numbers are in `data/agents.json`. Body models: `tools/blender/make_agents.py`
   (one shared skeleton, four role body styles, colours per agent; first-person arms recoloured per agent).
@@ -82,6 +97,8 @@ as an artifact: Actions → latest run → *StrikeFive-apk*.
 godot --headless --path . res://tests/test_runner.tscn                              # gunplay
 godot --headless --fixed-fps 60 --path . res://tests/match_tests.tscn                 # rules, economy + full simulated bot match
 godot --headless --fixed-fps 60 --path . res://tests/agent_tests.tscn                 # agents & every ability
+godot --headless --fixed-fps 60 --path . res://tests/batch2_tests.tscn                # flashes, teleport window, trap, ...
+godot --headless --fixed-fps 60 --path . res://tests/fix_tests.tscn                   # buy menu, map taps, crosshair, bot paths
 # multiplayer: run both at once on one machine
 godot --headless --path . res://tests/net_test.tscn -- --role=host
 godot --headless --path . res://tests/net_test.tscn -- --role=client

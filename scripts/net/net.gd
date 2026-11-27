@@ -13,7 +13,7 @@ signal session_ended(reason: String)
 const GAME_PORT := 24556
 const DISCOVERY_PORT := 24557
 const MAX_CLIENTS := 9
-const PROTOCOL := 3
+const PROTOCOL := 4
 const TEAM_SIZE := 5
 const STATE_RATE := 0.1      # match state snapshot interval (s)
 const BODY_RATE := 0.05      # body transform snapshot interval (s)

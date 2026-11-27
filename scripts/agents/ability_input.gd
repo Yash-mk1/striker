@@ -36,6 +36,7 @@ func _process(_dt: float) -> void:
 	if targeting in ["map", "map_one"] and not drone_active and tactical:
 		var n := 1 if targeting == "map_one" else int(kit.charges.get(slot, 1))
 		tactical.player = player
+		PlayerInput.reset()   # stop moving/firing while choosing spots
 		tactical.open(n, func(points): _activate(slot, {"targets": points}), str(kit.ability(slot).get("name", "")))
 		return
 	_activate(slot, {})

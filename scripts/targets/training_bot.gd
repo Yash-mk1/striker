@@ -158,7 +158,7 @@ func _physics_process(dt: float) -> void:
 	velocity.y -= 16.0 * dt
 	move_and_slide()
 
-	if shoots_back and target and target.health.alive:
+	if shoots_back and target and target.health.alive and not status.has("blind") and status.can_act():
 		_combat(dt)
 
 
@@ -189,7 +189,7 @@ func _combat(dt: float) -> void:
 	# Bots aim at the body with some error; occasionally at the head.
 	if _rng.randf() < 0.2:
 		aim_point = target.global_position + Vector3(0, 1.62, 0)
-	var dir := Ballistics.apply_spread((aim_point - eye).normalized(), aim_error_deg, _rng)
+	var dir := Ballistics.apply_spread((aim_point - eye).normalized(), aim_error_deg + status.extra_spread(), _rng)
 	var space := get_world_3d().direct_space_state
 	var excl: Array[RID] = [get_rid()]
 	for hb in _hitboxes:
@@ -203,6 +203,21 @@ func _combat(dt: float) -> void:
 		var dmg := int(round(DamageModel.damage_for(_weapon.def, res.hitbox.zone, res.distance) * float(res.damage_mult)))
 		target.health.take_hit({"amount": dmg, "zone": res.hitbox.zone, "attacker": bot_name,
 			"weapon": _weapon.def.get("name", ""), "distance": res.distance, "from": eye})
+
+
+func eye_position() -> Vector3:
+	return global_position + Vector3(0, 1.6, 0)
+
+
+## Where the dummy is looking (its model faces +Z).
+func look_direction() -> Vector3:
+	return global_transform.basis.z
+
+
+func apply_impulse(kind: String, vec: Vector3, _duration: float) -> void:
+	if kind == "up":
+		velocity.y = vec.y
+		global_position.y += 0.05
 
 
 func _has_line_of_sight(from: Vector3, to: Vector3) -> bool:

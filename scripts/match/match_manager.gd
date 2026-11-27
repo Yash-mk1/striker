@@ -95,10 +95,14 @@ static func build_roster(humans: Array, team_size: int, rng_: RandomNumberGenera
 
 
 ## Unique agents per team while possible; repeats only once every agent is taken.
+static var agent_pool: Array = []   # optional: limit bot agent picks (tests, custom rooms)
+
+
 static func _pick_agent(taken: Array, rng_: RandomNumberGenerator) -> String:
-	var free := GameData.agent_order.filter(func(a): return not taken.has(a))
+	var pool: Array = agent_pool if not agent_pool.is_empty() else GameData.agent_order
+	var free := pool.filter(func(a): return not taken.has(a))
 	if free.is_empty():
-		free = GameData.agent_order.duplicate()
+		free = pool.duplicate()
 	return free[rng_.randi() % free.size()]
 
 
@@ -149,7 +153,9 @@ func setup(cfg: Dictionary) -> void:
 		var humans := []
 		if cfg.get("human", true):
 			humans.append({"name": cfg.get("human_name", "You"), "team": 0, "peer": my_peer, "agent": cfg.get("agent", "")})
+		agent_pool = cfg.get("agents", [])
 		roster = build_roster(humans, team_size, rng)
+		agent_pool = []
 	var my_team := 0
 	for e in roster:
 		if int(e.peer) == my_peer:
@@ -893,7 +899,7 @@ func net_bodies() -> Array:
 		var b: Node3D = bodies[s.id]
 		var yaw: float = b.global_rotation.y + (PI if b is Player else 0.0)
 		var crouch: bool = b.crouched if b is Player else b.crouching
-		out.append([s.id, b.global_position, yaw, crouch, b.current_weapon_id()])
+		out.append([s.id, b.global_position, yaw, crouch, b.current_weapon_id(), b.intangible])
 	return out
 
 
@@ -917,10 +923,11 @@ func remote_fire(peer: int, weapon_id: String, origin: Vector3, dir: Vector3) ->
 	if s == null or not s.alive or phase != Phase.COMBAT:
 		return {}
 	var body: BotCombatant = bodies[s.id]
-	if body.interacting:
+	if body.interacting or not body.status.can_act() or body.intangible:
 		return {}
 	var lo: Dictionary = body.loadout()
-	if not (weapon_id in [lo.primary, lo.sidearm, "knife"]):
+	var ult_id: String = body.ult_weapon_id()
+	if not (weapon_id in [lo.primary, lo.sidearm, "knife"] or (ult_id != "" and weapon_id == ult_id)):
 		return {}
 	var def := GameData.weapon(weapon_id)
 	var key := "%d:%s" % [peer, weapon_id]
@@ -929,6 +936,12 @@ func remote_fire(peer: int, weapon_id: String, origin: Vector3, dir: Vector3) ->
 	if now - int(_last_fire.get(key, 0)) < min_gap:
 		return {}
 	_last_fire[key] = now
+	if def.has("ammo_from_kit"):
+		# Headhunter: each bullet spends a kit charge; no charges, no shot.
+		if s.kit == null or not s.kit.consume(str(def.ammo_from_kit)):
+			return {}
+		if int(s.kit.charges.get(str(def.ammo_from_kit), 0)) <= 0:
+			body.weapons[2] = null
 	if origin.distance_to(body.eye_position()) > 3.0:
 		origin = body.eye_position()
 	var melee: bool = def.get("slot") == "melee"
@@ -954,6 +967,8 @@ func remote_fire(peer: int, weapon_id: String, origin: Vector3, dir: Vector3) ->
 	})
 	if out.is_empty():
 		return {}
+	if out.get("lethal", false) and def.get("on_kill_slow", false) and world:
+		world.on_kill_slow(ent.global_position)
 	return {"zone": hb.zone, "lethal": out.get("lethal", false), "amount": dmg}
 
 
@@ -1114,6 +1129,11 @@ func apply_bodies(data: Array) -> void:
 		var b: Node3D = bodies.get(id)
 		if b is BotCombatant:
 			b.net_target(e[1], float(e[2]), bool(e[3]), str(e[4]))
+			var hidden: bool = e.size() > 5 and bool(e[5])
+			if hidden != b.intangible:
+				b.set_intangible(hidden)
+				if not hidden:
+					b.global_position = e[1]   # appear at the teleport destination right away
 
 
 func apply_round_end(info: Dictionary) -> void:

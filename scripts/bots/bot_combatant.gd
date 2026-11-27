@@ -66,6 +66,8 @@ var _gun: Node3D
 var _death_t := 0.0
 # Network-driven movement (remote / puppet)
 var crouching := false
+var intangible := false        # teleport transit: no hitboxes, invisible
+var _tp_guard := 0.0           # after a teleport, ignore stale network positions
 var net_on_floor := true
 var _net_pos := Vector3.INF
 var _net_yaw := 0.0
@@ -146,6 +148,7 @@ func assign_stats(s: CombatantStats, ally_of_viewer: bool) -> void:
 	status.authority = controller == "ai" or controller == "remote"
 	_tag.text = "%s  •  %s" % [display_name, GameData.agent(s.agent_id).get("name", "")] if s.agent_id != "" else display_name
 	_tag.visible = ally_of_viewer
+	_tag.set_meta("shown", ally_of_viewer)
 	_tag.modulate = Color(0.55, 0.85, 1.0)
 	var accent := Color(0.25, 0.65, 1.0) if ally_of_viewer else Color(1.0, 0.28, 0.25)
 	if s.agent_id != "":
@@ -294,6 +297,13 @@ func set_order(o: Dictionary) -> void:
 		_path = manager.map.path_to(global_position, goal)
 		_path_i = 0
 		_path_goal = goal
+		# If the goal was inside cover the path ends at the nearest good spot: aim for that.
+		if not _path.is_empty():
+			var end := _path[_path.size() - 1]
+			if Vector2(end.x - goal.x, end.z - goal.z).length() > 0.5:
+				order = o.duplicate()
+				order["pos"] = end
+				_path_goal = end
 	_look_target = o.get("look", Vector3.INF)
 
 
@@ -334,13 +344,13 @@ func _physics_process(dt: float) -> void:
 	var speed := RUN_SPEED
 	wants_interact = false
 
-	if target and is_instance_valid(target) and target.health.alive:
+	if target and is_instance_valid(target) and target.health.alive and status.can_act():
 		_fight(dt, w)
 		var d := global_position.distance_to(target.global_position)
 		var otype := str(order.get("type", "idle"))
 		var tag := str(order.get("tag", ""))
-		var pushing := otype in ["plant", "pickup", "defuse", "move"] or tag in ["exec", "retake", "stage", "lurk", "post"] \
-			or tag.begins_with("rot_")
+		var pushing := otype in ["plant", "pickup", "defuse", "move"] or tag in ["exec", "retake", "post"] \
+			or tag.begins_with("rot_") or tag.begins_with("stage") or tag.begins_with("lurk")
 		var hold_dist := 10.0 if stats and stats.has_spike else 20.0
 		if pushing and d > hold_dist and not at_goal(1.2):
 			# Long-range contact while executing: keep walking toward the goal and shoot on the move.
@@ -381,17 +391,22 @@ func _physics_process(dt: float) -> void:
 	if interacting:
 		move_dir = Vector3.ZERO
 
-	# Unstick: if trying to move but not moving, sidestep briefly and re-path.
-	if move_dir != Vector3.ZERO and horizontal_speed() < 0.6:
+	# Unstick: judged by real progress, not speed (sliding along a wall still has speed).
+	if move_dir != Vector3.ZERO and _unstick_t <= 0.0:
 		_stuck_t += dt
-		if _stuck_t > 0.8:
+		if _stuck_t > 1.0:
+			var moved := Vector2(global_position.x - _prog_pos.x, global_position.z - _prog_pos.z).length()
 			_stuck_t = 0.0
-			_unstick = global_transform.basis.x * (1.0 if rng.randf() < 0.5 else -1.0)
-			_unstick_t = 0.5
-			_path_goal = Vector3.INF
-			set_order(order)
+			_prog_pos = global_position
+			if moved < 0.8:
+				_stuck_count += 1
+				_unstick_from_wall(move_dir)
+			else:
+				_stuck_count = 0
 	else:
-		_stuck_t = 0.0
+		if move_dir == Vector3.ZERO:
+			_stuck_t = 0.0
+			_prog_pos = global_position
 	if _unstick_t > 0.0:
 		_unstick_t -= dt
 		move_dir = (_unstick + move_dir * 0.3).normalized()
@@ -413,6 +428,41 @@ func _physics_process(dt: float) -> void:
 		if _abil_t <= 0.0:
 			_abil_t = 0.5
 			BotAbilities.think(self, manager)
+
+
+var _prog_pos := Vector3.ZERO
+var _stuck_count := 0
+
+
+## Escalating recovery when a bot isn't getting anywhere:
+## 1) step away from the wall and re-path, 2) skip the waypoint, 3) give up on the spot.
+func _unstick_from_wall(move_dir: Vector3) -> void:
+	var away := global_transform.basis.x * (1.0 if rng.randf() < 0.5 else -1.0)
+	if is_on_wall():
+		var n := get_wall_normal()
+		n.y = 0.0
+		# Slide along the wall, slightly away from it.
+		var along := n.cross(Vector3.UP).normalized()
+		if along.dot(move_dir) < 0.0:
+			along = -along
+		away = (along + n * 0.6).normalized()
+	_unstick = away
+	_unstick_t = 0.6
+	match _stuck_count:
+		1:
+			_path_goal = Vector3.INF
+			set_order(order)
+		2:
+			_path_i = mini(_path_i + 1, _path.size())
+		_:
+			# Hold where we are instead of pushing into the wall forever.
+			var here := global_position
+			order = order.duplicate()
+			order["pos"] = here
+			_path = PackedVector3Array([here])
+			_path_i = 1
+			_path_goal = here
+			_stuck_count = 0
 
 
 func _follow_path() -> Vector3:
@@ -448,8 +498,14 @@ func _perceive() -> void:
 	var best_d := INF
 	var eye := eye_position()
 	var spot_range := float(difficulty.get("spot_range", 60.0))
+	if status.has("blind"):
+		target = null      # flashed: can't see anything
+		_burst_left = 0
+		return
+	if status.has("nearsight"):
+		spot_range = 5.0
 	for e in manager.enemies_of(team):
-		if not e.health.alive:
+		if not e.health.alive or e.get("intangible"):
 			continue
 		var to: Vector3 = e.global_position - global_position
 		var d := to.length()
@@ -545,7 +601,10 @@ func _shoot(w: WeaponState) -> void:
 	if "velocity" in target:
 		aim_point += (target.velocity as Vector3) * 0.05
 	var dir := (aim_point - eye).normalized()
-	var spread := Ballistics.spread_deg(w.def, horizontal_speed(), is_on_floor(), false, false, w.spray, WALK_SPEED, RUN_SPEED)
+	var spread := Ballistics.spread_deg(w.def, horizontal_speed(), is_on_floor(), false, false, w.spray, WALK_SPEED, RUN_SPEED) \
+		+ status.extra_spread()
+	if w.def.has("ammo_from_kit") and kit:
+		kit.consume(str(w.def.ammo_from_kit))
 	var rec := Ballistics.recoil_offset(w.def, shot_idx + 1, rng) * 0.4   # bots partially control recoil
 	dir = dir.rotated(Vector3.UP, deg_to_rad(-rec.x))
 	dir = (dir + Vector3(0, deg_to_rad(rec.y), 0)).normalized()
@@ -575,8 +634,11 @@ func _shoot(w: WeaponState) -> void:
 				"penetrated": float(res.damage_mult) < 0.999,
 			})
 			Effects.blood_puff(get_parent(), res.position, res.normal)
-			if killed.get("lethal", false) and w.def.get("slot") == "ult":
-				w.ammo = int(w.def.get("mag", 0))
+			if killed.get("lethal", false):
+				if w.def.get("id") == "blade_storm":
+					w.ammo = int(w.def.get("mag", 0))
+				if w.def.get("on_kill_slow", false) and AbilityWorld.current:
+					AbilityWorld.current.on_kill_slow(ent.global_position)
 
 
 
@@ -584,6 +646,8 @@ func _shoot(w: WeaponState) -> void:
 
 ## Latest transform from the network (yaw: the direction the model faces, +Z forward).
 func net_target(pos: Vector3, yaw: float, crouch: bool, weapon_id: String) -> void:
+	if _tp_guard > 0.0 and Time.get_ticks_msec() / 1000.0 < _tp_guard and pos.distance_to(global_position) > 2.0:
+		return   # a client still reporting where it was before our teleport
 	if _net_pos == Vector3.INF or pos.distance_to(global_position) > 6.0:
 		global_position = pos   # first update or teleport (spawn)
 	_net_pos = pos
@@ -661,8 +725,53 @@ func apply_impulse(kind: String, vec: Vector3, duration: float) -> void:
 		_dash_t = duration
 
 
+func look_direction() -> Vector3:
+	if controller != "ai":
+		return _net_aim
+	return aim_direction()
+
+
+## Teleport transit: untouchable and unseen (hitboxes, body collision and model off).
+func set_intangible(on: bool) -> void:
+	intangible = on
+	health.invulnerable = on
+	collision_layer = 0 if on or not health.alive else 8
+	for hb in _hitboxes:
+		hb.collision_layer = 0 if on or not health.alive else Ballistics.MASK_HITBOX
+	_model.visible = not on
+	if _gun:
+		_gun.visible = not on
+	if _tag:
+		_tag.visible = not on and _tag.get_meta("shown", true)
+
+
+func teleport_to(p: Vector3) -> void:
+	global_position = p
+	velocity = Vector3.ZERO
+	_net_pos = p
+	_tp_guard = Time.get_ticks_msec() / 1000.0 + 0.6
+	if controller == "remote":
+		Net.send_impulse(stats.peer, "teleport", p, 0.0)
+
+
+func unequip_ult_weapon() -> void:
+	if weapons[2] == null:
+		return
+	weapons[2] = null
+	cur = 0 if weapons[0] else 1
+	if controller == "remote":
+		Net.send_ult_weapon(stats.peer, "")
+	_build_gun()
+
+
+func ult_weapon_id() -> String:
+	return str(weapons[2].def.id) if weapons[2] != null else ""
+
+
 func equip_ult_weapon(id: String) -> void:
 	weapons[2] = WeaponState.new(GameData.weapon(id))
+	if weapons[2].def.has("ammo_from_kit") and kit:
+		weapons[2].ammo = int(kit.charges.get(str(weapons[2].def.ammo_from_kit), 0))
 	cur = 2
 	if controller == "remote":
 		Net.send_ult_weapon(stats.peer, id)

@@ -118,11 +118,15 @@ func fill_for_training() -> void:
 	ult_points = ult_needed()
 
 
-func snapshot() -> Dictionary:
-	return {"c": charges.duplicate(), "r": recharge_left.duplicate(), "u": ult_points}
+## Compact network form: [C, Q, E charges, C, Q, E recharge (0.1 s), ult points].
+func snapshot() -> Array:
+	return [charges.C, charges.Q, charges.E, int(recharge_left.C * 10.0), int(recharge_left.Q * 10.0),
+		int(recharge_left.E * 10.0), ult_points]
 
 
-func apply_snapshot(d: Dictionary) -> void:
-	charges = d.get("c", charges)
-	recharge_left = d.get("r", recharge_left)
-	ult_points = int(d.get("u", ult_points))
+func apply_snapshot(d: Array) -> void:
+	if d.size() < 7:
+		return
+	charges = {"C": int(d[0]), "Q": int(d[1]), "E": int(d[2])}
+	recharge_left = {"C": d[3] / 10.0, "Q": d[4] / 10.0, "E": d[5] / 10.0}
+	ult_points = int(d[6])

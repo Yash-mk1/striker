@@ -27,18 +27,55 @@ func _ready() -> void:
 	_title.position = Vector2(24, 16)
 	add_child(_title)
 	_confirm = _btn("CONFIRM", Color(0.25, 0.7, 0.45))
-	_confirm.pressed.connect(func():
-		if _points.is_empty():
-			return
-		var pts := _points.duplicate()
+	_cancel = _btn("CANCEL", Color(0.4, 0.2, 0.2))
+	resized.connect(_layout)
+
+
+## Taps are read straight from the touchscreen (any finger), not from emulated mouse
+## clicks: Godot only turns the FIRST finger into a mouse click, so a tap made while
+## another finger rests on the joystick never reached the map before.
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	var pos := Vector2.INF
+	if event is InputEventScreenTouch and event.pressed:
+		pos = event.position
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+			and event.device != InputEvent.DEVICE_ID_EMULATION:
+		pos = event.position   # desktop mouse
+	elif event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouse:
+		get_viewport().set_input_as_handled()   # the map owns the screen while open
+		return
+	if pos == Vector2.INF:
+		return
+	get_viewport().set_input_as_handled()
+	tap(pos)
+
+
+## Handles one tap at screen position `pos`: confirm, cancel or place a spot.
+func tap(pos: Vector2) -> void:
+	if _confirm.get_global_rect().has_point(pos):
+		_do_confirm()
+	elif _cancel.get_global_rect().has_point(pos):
 		visible = false
 		closed.emit()
-		_cb.call(pts))
-	_cancel = _btn("CANCEL", Color(0.4, 0.2, 0.2))
-	_cancel.pressed.connect(func():
-		visible = false
-		closed.emit())
-	resized.connect(_layout)
+	elif _map_rect().has_point(pos):
+		if _points.size() >= _max:
+			_points.remove_at(0)
+		_points.append(_to_world(pos))
+		Sfx.play("equip", -8.0, 1.4)
+		_confirm.modulate = Color.WHITE
+		queue_redraw()
+
+
+func _do_confirm() -> void:
+	if _points.is_empty():
+		Sfx.play("dry_fire", -6.0)
+		return
+	var pts := _points.duplicate()
+	visible = false
+	closed.emit()
+	_cb.call(pts)
 
 
 func _btn(t: String, c: Color) -> Button:
@@ -52,6 +89,7 @@ func _btn(t: String, c: Color) -> Button:
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("hover", sb)
 	b.add_theme_stylebox_override("pressed", sb)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE   # taps are handled in _input
 	add_child(b)
 	return b
 
@@ -66,7 +104,8 @@ func open(max_points: int, cb: Callable, title: String) -> void:
 	_max = maxi(max_points, 1)
 	_cb = cb
 	_points.clear()
-	_title.text = "%s  —  tap up to %d spot%s" % [title, _max, "" if _max == 1 else "s"]
+	_title.text = "%s  —  tap up to %d spot%s, then CONFIRM" % [title, _max, "" if _max == 1 else "s"]
+	_confirm.modulate = Color(1, 1, 1, 0.45)   # lights up once a spot is placed
 	visible = true
 	_layout()
 	queue_redraw()
@@ -87,16 +126,6 @@ func _to_world(s: Vector2) -> Vector3:
 	var r := _map_rect()
 	var k := (s - r.position) / r.size
 	return Vector3(bounds.position.x + k.x * bounds.size.x, 0.0, bounds.position.y + k.y * bounds.size.y)
-
-
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if _map_rect().has_point(event.position):
-			if _points.size() >= _max:
-				_points.remove_at(0)
-			_points.append(_to_world(event.position))
-			queue_redraw()
-			accept_event()
 
 
 func _draw() -> void:

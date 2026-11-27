@@ -38,7 +38,7 @@ func _wait(n: int) -> void:
 
 func _kit_tests() -> void:
 	section("Agent data")
-	check(GameData.agent_order.size() == 4, "4 agents in batch 1")
+	check(GameData.agent_order.size() == 8, "8 agents (batches 1 + 2)")
 	var roles := {}
 	for id in GameData.agent_order:
 		var a := GameData.agent(id)
@@ -204,7 +204,7 @@ func _effect_tests() -> void:
 	await _wait(500)
 	check(p.drone == null or not is_instance_valid(p.drone), "drone ends after its duration")
 	await _wait(5)
-	check(p.camera.transform == Transform3D.IDENTITY, "camera returns to the player")
+	check(p.camera.transform.origin.length() < 0.01 and p.drone == null, "camera returns to the player")
 
 	# --- Jett: updraft, dash, blade storm
 	range_scene.set_agent("jett")
@@ -280,7 +280,9 @@ func _match_tests() -> void:
 	await _wait(3)
 	var m2 := MatchManager.new()
 	root.add_child(m2)
-	m2.setup({"mode": "swiftplay", "side": "attack", "human": false, "overrides": {"buy_time": 0.5}})
+	# 8 agents now: make sure a Sage is on the roster for this test.
+	m2.setup({"mode": "swiftplay", "side": "attack", "human": false, "agents": ["sage", "jett", "sova", "brimstone", "omen"],
+		"overrides": {"buy_time": 0.5}})
 	await _wait(60)
 	var sage_stats: CombatantStats = null
 	var mate: CombatantStats = null

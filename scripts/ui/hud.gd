@@ -16,9 +16,44 @@ var _toast_t := 0.0
 var _flash_t := 0.0
 
 
+var _vision: Control          # holds the two overlays below (visible when either is active)
+var _tunnel: TextureRect      # nearsight: dark edges, clear centre (radial gradient, no shader)
+var _white: ColorRect         # flash white-out
+
+
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Blind / nearsight overlays drawn above the whole HUD (flashes hide everything).
+	_vision = Control.new()
+	_vision.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vision.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vision.visible = false
+	_vision.z_index = 10
+	add_child(_vision)
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.03, 0.0, 0.05, 0.0))
+	grad.set_color(1, Color(0.03, 0.0, 0.05, 0.97))
+	grad.add_point(0.35, Color(0.03, 0.0, 0.05, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 256
+	gt.height = 256
+	_tunnel = TextureRect.new()
+	_tunnel.texture = gt
+	_tunnel.stretch_mode = TextureRect.STRETCH_SCALE
+	_tunnel.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_tunnel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tunnel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vision.add_child(_tunnel)
+	_white = ColorRect.new()
+	_white.color = Color(1.0, 1.0, 0.96)
+	_white.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vision.add_child(_white)
 	_font = ThemeDB.fallback_font
 	Events.player_hit_confirmed.connect(_on_hit_confirmed)
 	Events.player_damaged.connect(_on_player_damaged)
@@ -63,7 +98,25 @@ func _on_kill(info: Dictionary) -> void:
 		_feed.pop_back()
 
 
+## Flash white-out strength: full until the last half second, then fades.
+static func blind_strength(left: float) -> float:
+	return clampf(left / 0.5, 0.0, 1.0)
+
+
+func _update_vision() -> void:
+	if player == null or not player.health.alive:
+		_vision.visible = false
+		return
+	var b := blind_strength(player.status.time_left("blind"))
+	var n := clampf(player.status.time_left("nearsight") / 0.4, 0.0, 1.0)
+	_vision.visible = b > 0.0 or n > 0.0
+	_vision.size = get_viewport_rect().size
+	_white.modulate.a = b
+	_tunnel.modulate.a = n * (1.0 - b)
+
+
 func _process(dt: float) -> void:
+	_update_vision()
 	_hit_t = maxf(_hit_t - dt, 0.0)
 	_toast_t = maxf(_toast_t - dt, 0.0)
 	_flash_t = maxf(_flash_t - dt, 0.0)
@@ -87,6 +140,7 @@ func _draw() -> void:
 	var sz := get_viewport_rect().size
 	var u := sz.y / 720.0
 	var c := sz * 0.5
+	var aim_c := player.aim_screen_point() if player.drone == null else c   # crosshair sits on the real aim point
 	var w := player.weapons
 	var st := w.state()
 
@@ -118,7 +172,7 @@ func _draw() -> void:
 		draw_line(Vector2(c.x, c.y - rad), Vector2(c.x, c.y + rad), Color(0, 0, 0, 0.9), 1.5 * u)
 		draw_circle(c, 2.0 * u, Color(1, 0.2, 0.2))
 	else:
-		_draw_crosshair(c, u, sz)
+		_draw_crosshair(aim_c, u, sz)
 
 	# Hit marker
 	if _hit_t > 0.0:
@@ -127,7 +181,7 @@ func _draw() -> void:
 		var g := 5.0 * u
 		var col2 := Color(_hit_color, k)
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-			draw_line(c + d * g, c + d * (g + s), col2, 2.4 * u, true)
+			draw_line(aim_c + d * g, aim_c + d * (g + s), col2, 2.4 * u, true)
 
 	# Damage direction indicators
 	for d in _dmg_dirs:
@@ -158,6 +212,12 @@ func _draw() -> void:
 		tags.append(["STIM", Color(0.4, 1.0, 0.6)])
 	if player.status.has("heal"):
 		tags.append(["HEALING", Color(0.5, 1.0, 0.7)])
+	if player.status.has("concuss"):
+		tags.append(["DAZED", Color(1.0, 0.75, 0.4)])
+	if player.status.has("nearsight"):
+		tags.append(["NEARSIGHTED", Color(0.75, 0.6, 1.0)])
+	if player.status.has("channel"):
+		tags.append(["TELEPORTING", Color(0.8, 0.7, 1.0)])
 	if player.drone != null and is_instance_valid(player.drone):
 		tags.append(["DRONE — aim to steer, FIRE to tag", Color(1.0, 0.75, 0.35)])
 	for i in tags.size():
@@ -180,8 +240,8 @@ func _draw() -> void:
 			Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 300 * u)
 		if st.reloading:
 			var t := 1.0 - st.reload_left / maxf(float(st.def.get("reload_time", 1.0)), 0.01)
-			draw_arc(c, 26 * u, -PI * 0.5, -PI * 0.5 + TAU * t, 40, Color(1, 1, 1, 0.85), 3.0 * u, true)
-			_text(c + Vector2(-60 * u, 52 * u), "RELOADING", int(14 * u), Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 120 * u)
+			draw_arc(aim_c, 26 * u, -PI * 0.5, -PI * 0.5 + TAU * t, 40, Color(1, 1, 1, 0.85), 3.0 * u, true)
+			_text(aim_c + Vector2(-60 * u, 52 * u), "RELOADING", int(14 * u), Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 120 * u)
 
 	# Weapon slots (top-centre) — hidden in matches, where the round timer lives there.
 	for i in (0 if player.match_mode else 3):

@@ -35,6 +35,10 @@ var _respawn_left := 0.0
 var _hitboxes: Array[Hitbox] = []
 
 const BASE_FOV := 70.0   # vertical FOV, ~103 deg horizontal on 16:9
+## The view is tilted down a little so the aim point (and crosshair) sits above the
+## middle of the screen, clear of the gun. Bullets still go exactly where the crosshair is.
+const AIM_RAISE_DEG := 5.0
+var _aim_raise := AIM_RAISE_DEG
 
 
 func _ready() -> void:
@@ -178,7 +182,7 @@ func _physics_process(dt: float) -> void:
 		hv = hv.move_toward(target, GameData.p("accel_air", 9.0) * dt) if mag > 0.05 else hv
 		velocity.y -= GameData.p("gravity", 16.0) * dt
 
-	if on_floor and PlayerInput.consume_jump() and not crouched:
+	if on_floor and PlayerInput.consume_jump() and not crouched and status.can_act():
 		velocity.y = GameData.p("jump_velocity", 4.8)
 		Sfx.play("jump", -6.0)
 	else:
@@ -349,6 +353,34 @@ func aim_direction() -> Vector3:
 	return -head.global_transform.basis.z
 
 
+func look_direction() -> Vector3:
+	return aim_direction()
+
+
+var intangible := false
+
+## Teleport transit: hits pass through and the body can't be touched.
+func set_intangible(on: bool) -> void:
+	intangible = on
+	health.invulnerable = on
+	collision_layer = 0 if on else 2
+	for hb in _hitboxes:
+		hb.collision_layer = 0 if on or not health.alive else Ballistics.MASK_HITBOX
+
+
+func teleport_to(p: Vector3) -> void:
+	global_position = p
+	velocity = Vector3.ZERO
+
+
+func unequip_ult_weapon() -> void:
+	weapons.unequip_ult()
+
+
+func ult_weapon_id() -> String:
+	return weapons.ult_weapon_id()
+
+
 ## kind "up": vertical launch; "dash": horizontal burst for `duration` seconds.
 func apply_impulse(kind: String, vec: Vector3, duration: float) -> void:
 	if kind == "up":
@@ -356,19 +388,42 @@ func apply_impulse(kind: String, vec: Vector3, duration: float) -> void:
 	elif kind == "dash":
 		_dash_vel = vec
 		_dash_t = duration
+	elif kind == "teleport":
+		teleport_to(vec)
 
 
 func equip_ult_weapon(id: String) -> void:
-	weapons.equip_ult(id)
+	if id == "":
+		weapons.unequip_ult()
+	else:
+		weapons.equip_ult(id)
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	# Aiming down sights centres the aim again (scopes and sights are in the middle).
+	var want := 0.0 if weapons != null and weapons.ads else AIM_RAISE_DEG
+	_aim_raise = move_toward(_aim_raise, want, dt * 60.0)
 	_update_drone_camera()
 
 
 func _update_drone_camera() -> void:
 	if drone != null and is_instance_valid(drone):
 		camera.global_transform = drone.global_transform
-	elif camera.transform != Transform3D.IDENTITY:
-		camera.transform = Transform3D.IDENTITY
-		drone = null
+		return
+	drone = null
+	var xf := Transform3D(Basis(Vector3.RIGHT, -deg_to_rad(_aim_raise)), Vector3.ZERO)
+	if status.has("concuss"):
+		# Dazed: the view sways and bobs.
+		var tt := Time.get_ticks_msec() / 1000.0
+		var k := clampf(status.time_left("concuss"), 0.0, 1.0)
+		xf = Transform3D(Basis(Vector3.FORWARD, sin(tt * 6.0) * 0.05 * k)
+			.rotated(Vector3.RIGHT, sin(tt * 4.3) * 0.02 * k), Vector3(0, sin(tt * 8.0) * 0.02 * k, 0)) * xf
+	camera.transform = xf
+
+
+## Screen position of the real aim point (where bullets go), for the crosshair.
+func aim_screen_point() -> Vector2:
+	var p := eye_position() - aim_basis().z * 50.0
+	if camera.is_position_behind(p):
+		return get_viewport().get_visible_rect().size * 0.5
+	return camera.unproject_position(p)

@@ -11,10 +11,16 @@ signal effect_event(id: int, event: String, data: Variant)
 
 const MASK_SMOKE := 32      # physics layer 6: blocks vision rays only
 
+static var current: AbilityWorld   # the active scene's ability world (used by weapons for on-kill effects)
+
 var host: Node              # MatchManager or Training scene: ability_bodies(), body_by_id(), dead_allies_of()
 var authority := true
 var effects: Dictionary = {}   # id -> node
 var _next_id := 1
+
+
+func _ready() -> void:
+	current = self
 
 
 # =============================================================================
@@ -24,7 +30,7 @@ var _next_id := 1
 ## aim: {origin: Vector3, dir: Vector3, targets: Array[Vector3] (map abilities)}
 func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 	var kit: AbilityKit = caster.kit
-	if kit == null or not caster.health.alive or caster.interacting:
+	if kit == null or not caster.health.alive or caster.interacting or not caster.status.can_act():
 		return false
 	# Owl Drone: pressing the ability again while flying fires the dart.
 	if slot == "C" and caster.get("drone") != null and is_instance_valid(caster.drone):
@@ -50,7 +56,8 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 		"molly":
 			kit.consume(slot)
 			_throw(origin, dir, p, team, cid, {"kind": "area", "style": "fire", "radius": p.radius,
-				"duration": p.duration, "dps": p.dps, "team": team, "caster": cid, "label": ab.name})
+				"duration": p.duration, "dps": p.dps, "team": team, "caster": cid, "label": ab.name,
+				"heal_caster": p.get("heal_caster", 0.0)})
 		"slow_orb":
 			kit.consume(slot)
 			_throw(origin, dir, p, team, cid, {"kind": "slow", "radius": p.radius, "duration": p.duration, "slow": p.slow})
@@ -98,6 +105,96 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 		"blade_storm":
 			kit.consume(slot)
 			caster.equip_ult_weapon(str(p.weapon))
+		"ability_weapon":
+			# Headhunter: equipping is free; each shot spends one charge. Press again to holster.
+			var held: String = caster.ult_weapon_id()
+			if held == str(p.weapon):
+				caster.unequip_ult_weapon()
+				return true
+			if held != "" and GameData.weapon(held).get("category", "") == "Ultimate":
+				return false   # don't throw away a held ultimate weapon
+			caster.equip_ult_weapon(str(p.weapon))
+		"fire_wall":
+			kit.consume(slot)
+			var fdir := Vector3(dir.x, 0, dir.z).normalized()
+			var start := caster.global_position + fdir * 1.2
+			var length := float(p.length)
+			var q := PhysicsRayQueryParameters3D.create(start + Vector3.UP * 0.5, start + Vector3.UP * 0.5 + fdir * length, 1)
+			var hit := get_world_3d().direct_space_state.intersect_ray(q)
+			if not hit.is_empty():
+				length = maxf(start.distance_to(hit.position) - 0.3, 1.5)
+			spawn({"kind": "firewall", "pos": Vector3(start.x, 0.0, start.z), "yaw": atan2(fdir.x, fdir.z), "length": length,
+				"height": p.height, "duration": p.duration, "dps": p.dps, "heal": p.heal_caster, "team": team, "caster": cid, "label": ab.name})
+		"curveball":
+			kit.consume(slot)
+			var right := dir.cross(Vector3.UP).normalized()
+			var mv2: Vector3 = caster.move_direction()
+			var side := -1.0 if mv2.dot(right) < -0.2 else 1.0
+			spawn({"kind": "curveball", "pos": origin + dir * 0.6, "vel": dir * float(p.speed), "side": side,
+				"pop": p.pop_time, "curve": p.curve_deg, "blind": p.blind, "range": p.range, "team": team, "caster": cid})
+		"run_it_back":
+			kit.consume(slot)
+			_run_it_back(caster, float(p.duration))
+		"teleport_short":
+			var dest := _aim_ground(origin, dir, float(p.range))
+			if dest == Vector3.INF:
+				return false
+			kit.consume(slot)
+			_teleport(caster, dest, p)
+		"teleport_global":
+			var tg: Array = aim.get("targets", [])
+			if tg.is_empty():
+				return false
+			var gd := _ground_at(tg[0])
+			if gd == Vector3.INF:
+				return false
+			kit.consume(slot)
+			_teleport(caster, gd, p)
+		"paranoia":
+			kit.consume(slot)
+			spawn({"kind": "paranoia", "pos": origin, "dir": dir, "range": p.range, "width": p.width, "speed": p.speed,
+				"nearsight": p.nearsight, "team": team, "caster": cid})
+		"aftershock":
+			var wall := _wall_hit(origin, dir, float(p.reach))
+			if wall.is_empty():
+				return false
+			kit.consume(slot)
+			spawn({"kind": "aftershock", "pos": wall.position, "center": wall.position + dir * float(p.depth),
+				"radius": p.radius, "delay": p.delay, "bursts": p.bursts, "interval": p.interval, "damage": p.damage,
+				"team": team, "caster": cid, "label": ab.name})
+		"flashpoint":
+			kit.consume(slot)
+			var fw := _wall_hit(origin, dir, float(p.reach))
+			var fp: Vector3 = (fw.position + dir * float(p.beyond)) if not fw.is_empty() else origin + dir * minf(float(p.reach), 10.0)
+			spawn({"kind": "flash_charge", "pos": fw.position if not fw.is_empty() else origin + dir, "burst": fp,
+				"delay": p.delay, "blind": p.blind, "range": p.range, "team": team, "caster": cid})
+		"fault_line", "rolling_thunder":
+			kit.consume(slot)
+			var hdir := Vector3(dir.x, 0, dir.z).normalized()
+			spawn({"kind": "quake", "pos": Vector3(caster.global_position.x, 0.0, caster.global_position.z), "dir": hdir,
+				"length": p.length, "width": p.get("width", 0.0), "angle": p.get("angle", 0.0), "delay": p.delay,
+				"concuss": p.concuss, "knockup": p.get("knockup", 0.0), "team": team, "caster": cid})
+		"trap":
+			kit.consume(slot)
+			var tdir := Vector3(dir.x, 0, dir.z).normalized()
+			var tp2 := caster.global_position + tdir * 1.0
+			spawn({"kind": "trap", "pos": Vector3(tp2.x, 0.0, tp2.z), "detect": p.detect_radius, "arm": p.arm_time,
+				"slow": p.slow, "slow_radius": p.slow_radius, "slow_duration": p.slow_duration, "health": p.health,
+				"reveal": p.reveal, "team": team, "caster": cid})
+		"rendezvous":
+			var anchor: Node3D = caster.get_meta("anchor", null) if caster.has_meta("anchor") else null
+			if anchor == null or not is_instance_valid(anchor):
+				var a := spawn({"kind": "anchor", "pos": Vector3(caster.global_position.x, 0.0, caster.global_position.z), "team": team})
+				caster.set_meta("anchor", a)
+				return true
+			if anchor.global_position.distance_to(caster.global_position) > float(p.range):
+				anchor.global_position = Vector3(caster.global_position.x, 0.0, caster.global_position.z)
+				world_event_move(anchor)
+				return true
+			if not kit.can_use(slot):
+				return false
+			kit.consume(slot)
+			_teleport(caster, anchor.global_position + Vector3(0, 0.05, 0), p)
 		"drone":
 			kit.consume(slot)
 			var d := spawn({"kind": "drone", "pos": origin + dir * 0.7, "yaw": atan2(-dir.x, -dir.z),
@@ -232,6 +329,127 @@ func _hunters_fury(caster: Node3D, p: Dictionary, label: String) -> void:
 				b.status.apply("revealed", float(p.reveal))
 
 
+# --- Batch 2 helpers ------------------------------------------------------------------
+
+## Flash physics: everyone who can see the burst is blinded, longest when looking
+## straight at it, shorter from the side, almost nothing when facing away.
+## Walls and smokes block it. The thrower is not affected by their own flash.
+func flash_pop(pos: Vector3, blind_max: float, reach: float, thrower: Node) -> void:
+	spawn({"kind": "flash", "pos": pos})
+	if not authority:
+		return
+	for b in _bodies():
+		if b == thrower or not b.health.alive:
+			continue
+		var eye: Vector3 = b.eye_position()
+		var d := eye.distance_to(pos)
+		if d > reach or not _clear_line(pos, eye, MASK_SMOKE):
+			continue
+		var dur := flash_duration(b.look_direction(), (pos - eye).normalized(), d, blind_max, reach)
+		if dur <= 0.0:
+			continue
+		b.status.apply("blind", dur, 1.0)
+		_notify_status(b, "blind", dur, 1.0)
+
+
+## Blind time from the angle between where you look and where the flash is.
+static func flash_duration(look: Vector3, to_flash: Vector3, dist: float, blind_max: float, reach: float) -> float:
+	var dot := look.normalized().dot(to_flash)
+	var dur := 0.0
+	if dot > 0.5:
+		dur = blind_max            # looking at it (within ~60 degrees)
+	elif dot > 0.0:
+		dur = blind_max * 0.55     # in your side vision
+	elif dot > -0.3:
+		dur = 0.25                 # edge of vision: a quick white-out
+	else:
+		return 0.0                 # facing away
+	return dur * clampf(1.15 - dist / reach * 0.5, 0.6, 1.0)
+
+
+## Three-phase teleport: wind-up (vulnerable, can't shoot) -> transit (untouchable,
+## invisible) -> arrival (vulnerable again, still can't shoot). Durations from data.
+func _teleport(caster: Node3D, dest: Vector3, p: Dictionary) -> void:
+	var windup := float(p.get("windup", 0.5))
+	var transit := float(p.get("transit", 0.4))
+	var recover := float(p.get("recover", 0.3))
+	var total := windup + transit + recover
+	caster.status.apply("channel", total)
+	_notify_status(caster, "channel", total, 1.0)
+	spawn({"kind": "marker", "pos": dest, "duration": windup + transit, "team": caster.team})
+	var epoch := _epoch
+	Sfx.play_at("equip", caster.global_position, 2.0, 0.6)
+	await get_tree().create_timer(windup).timeout
+	if not is_instance_valid(caster) or not caster.health.alive or epoch != _epoch:
+		return
+	caster.set_intangible(true)
+	await get_tree().create_timer(transit).timeout
+	if not is_instance_valid(caster) or epoch != _epoch:
+		return
+	caster.teleport_to(dest)
+	caster.set_intangible(false)
+	Sfx.play_at("land", dest, 2.0, 0.7)
+
+
+func _run_it_back(caster: Node3D, duration: float) -> void:
+	var home := caster.global_position
+	var marker := spawn({"kind": "marker", "pos": home, "duration": duration, "team": caster.team, "style": "fire"})
+	var state := {"done": false, "marker_id": int(marker.spec.id) if marker else -1}
+	var go_home := func(_info := {}):
+		if state.done or not is_instance_valid(caster):
+			return
+		state.done = true
+		caster.health.death_guard = Callable()
+		caster.teleport_to(home)
+		caster.health.health = caster.health.max_health
+		caster.health.changed.emit(caster.health.health, caster.health.armor)
+		caster.status.clear()
+		var mk: Node = effects.get(state.marker_id)
+		if mk != null and is_instance_valid(mk):
+			mk.finish()
+		if "stats" in caster and caster.stats and not caster.stats.is_bot and Net.is_host():
+			Net.send_damage(caster.stats.peer, caster.health.health, caster.health.armor, {})
+		Sfx.play_at("spike_plant", home, 0.0, 1.6)
+	caster.health.death_guard = go_home
+	var epoch := _epoch
+	await get_tree().create_timer(duration).timeout
+	if is_instance_valid(caster) and caster.health.alive and epoch == _epoch:
+		go_home.call()
+
+
+## Point on the floor where the aim lands (or the farthest reachable point), for short teleports.
+func _aim_ground(origin: Vector3, dir: Vector3, reach: float) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * reach, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var p: Vector3 = (hit.position - dir * 0.6) if not hit.is_empty() else origin + dir * reach
+	return _ground_at(p)
+
+
+## Floor height below `p` if it is open floor (not on top of a wall).
+func _ground_at(p: Vector3) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 6.0, p.z), Vector3(p.x, -2.0, p.z), 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or hit.position.y > 1.3:
+		return Vector3.INF
+	return hit.position + Vector3(0, 0.05, 0)
+
+
+func _wall_hit(origin: Vector3, dir: Vector3, reach: float) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * reach, 1)
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+
+## Tour De Force: a kill leaves a slowing field where the target fell.
+func on_kill_slow(pos: Vector3) -> void:
+	if authority:
+		spawn({"kind": "slow", "pos": Vector3(pos.x, 0.0, pos.z), "radius": 4.0, "duration": 4.0, "slow": 0.5})
+
+
+func world_event_move(node: Node3D) -> void:
+	if authority and node.get("spec"):
+		effect_event.emit(int(node.spec.id), "move", node.global_position)
+
+
 ## Called by the Training/match code when a body dies with an active drone, etc.
 func release_caster(caster: Node) -> void:
 	if caster.get("drone") != null and is_instance_valid(caster.drone):
@@ -258,6 +476,16 @@ func spawn(spec: Dictionary) -> Node3D:
 		"pulse": node = ReconPulse.new()
 		"beam": node = Beam.new()
 		"drone": node = Drone.new()
+		"firewall": node = FireWall.new()
+		"curveball": node = Curveball.new()
+		"flash": node = FlashBurst.new()
+		"flash_charge": node = FlashCharge.new()
+		"paranoia": node = Paranoia.new()
+		"aftershock": node = Aftershock.new()
+		"quake": node = Quake.new()
+		"trap": node = Trap.new()
+		"anchor": node = Anchor.new()
+		"marker": node = TeleportMarker.new()
 		_: return null
 	node.set("world", self)
 	node.set("spec", spec)
@@ -288,7 +516,20 @@ func apply_event(id: int, event: String, data: Variant) -> void:
 		n.on_event(event, data)
 
 
+var _epoch := 0   # bumped every round so in-flight teleports/Run It Back from last round stop
+
+
 func clear_all() -> void:
+	_epoch += 1
+	for b in _bodies():
+		if not is_instance_valid(b):
+			continue
+		if b.has_method("set_intangible") and b.get("intangible"):
+			b.set_intangible(false)
+		b.health.death_guard = Callable()
+		b.health.invulnerable = false
+		if b.has_meta("anchor"):
+			b.remove_meta("anchor")
 	for id in effects.keys():
 		var n: Node = effects[id]
 		if is_instance_valid(n):
@@ -516,7 +757,13 @@ class AreaZone extends Effect:
 			return
 		_tick = 0.25
 		var c := caster()
+		var heal := float(spec.get("heal_caster", 0.0))
 		for b in bodies_in(radius):
+			if b == c and heal > 0.0:
+				# Phoenix's fire heals him while he stands in it.
+				b.status.apply("heal", 0.3, heal, c)
+				world._notify_status(b, "heal", 0.3, heal)
+				continue
 			if not enemy_of_team(b):
 				continue
 			b.health.take_hit({"amount": maxi(1, int(round(float(spec.dps) * 0.25))), "zone": "body",
@@ -556,7 +803,10 @@ class SlowField extends Effect:
 	func step(_dt: float) -> void:
 		if not authority:
 			return
+		var owner_body := caster() if spec.has("caster") else null
 		for b in bodies_in(float(spec.radius)):
+			if spec.has("team") and (not enemy_of_team(b) or b == owner_body):
+				continue   # e.g. Chamber's trap only slows enemies
 			b.status.apply("slow", 0.3, float(spec.slow))
 			world._notify_status(b, "slow", 0.3, float(spec.slow))
 
@@ -924,3 +1174,418 @@ class Drone extends Effect:
 			if c and c.get("drone") == self:
 				c.drone = null
 		super.on_event(event, data)
+
+
+
+# =============================================================================
+# Batch 2 effects
+# =============================================================================
+
+class FireWall extends Effect:
+	var _blockers: Array = []
+
+	func build() -> void:
+		rotation.y = float(spec.yaw)
+		var length := float(spec.length)
+		var n := maxi(int(ceil(length / 1.5)), 1)
+		var col := Color(1.0, 0.38, 0.06)
+		for i in n:
+			var z := (i + 0.5) * length / n
+			# Vision blocker (like smoke): bullets and movement pass.
+			var b := StaticBody3D.new()
+			b.collision_layer = MASK_SMOKE
+			b.collision_mask = 0
+			var cs := CollisionShape3D.new()
+			var bs := BoxShape3D.new()
+			bs.size = Vector3(0.8, float(spec.height), length / n + 0.05)
+			cs.shape = bs
+			b.add_child(cs)
+			b.position = Vector3(0, float(spec.height) * 0.5, z)
+			add_child(b)
+			_blockers.append(b)
+			var parts := CPUParticles3D.new()
+			parts.amount = 14
+			parts.lifetime = 0.9
+			parts.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+			parts.emission_box_extents = Vector3(0.3, 0.2, length / n * 0.5)
+			parts.direction = Vector3.UP
+			parts.spread = 10.0
+			parts.gravity = Vector3(0, 3.0, 0)
+			parts.initial_velocity_min = 1.0
+			parts.initial_velocity_max = 2.4
+			var qm := QuadMesh.new()
+			qm.size = Vector2(0.6, 0.9)
+			parts.mesh = qm
+			var pm := AbilityWorld.mat_unshaded(col.lerp(Color(1.0, 0.75, 0.2), 0.3), 0.8)
+			pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			parts.material_override = pm
+			parts.position = Vector3(0, 0.2, z)
+			add_child(parts)
+			var glow := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.5, float(spec.height) * 0.8, length / n)
+			glow.mesh = bm
+			glow.material_override = AbilityWorld.mat_unshaded(col, 0.45)
+			glow.position = Vector3(0, float(spec.height) * 0.4, z)
+			add_child(glow)
+		Sfx.play_at("land", global_position, 2.0, 1.5)
+
+	var _tick := 0.0
+
+	func step(dt: float) -> void:
+		if duration - t < 0.6:
+			for b in _blockers:
+				b.collision_layer = 0
+		if not authority:
+			return
+		_tick -= dt
+		if _tick > 0.0:
+			return
+		_tick = 0.25
+		var c := caster()
+		var fwd := global_transform.basis.z
+		for b in world._bodies():
+			if not b.health.alive:
+				continue
+			var rel: Vector3 = b.global_position - global_position
+			var along := rel.dot(fwd)
+			if along < -0.5 or along > float(spec.length) + 0.5:
+				continue
+			var side := (rel - fwd * along)
+			side.y = 0.0
+			if side.length() > 1.1:
+				continue
+			if b == c:
+				b.status.apply("heal", 0.3, float(spec.heal), c)
+				world._notify_status(b, "heal", 0.3, float(spec.heal))
+			elif enemy_of_team(b):
+				b.health.take_hit({"amount": maxi(1, int(round(float(spec.dps) * 0.25))), "zone": "body",
+					"attacker": c.display_name if c else "Ability", "attacker_node": c, "weapon": spec.get("label", "Blaze"),
+					"from": global_position})
+
+
+class Curveball extends Effect:
+	var vel := Vector3.ZERO
+	var _orb: MeshInstance3D
+
+	func build() -> void:
+		vel = spec.vel
+		duration = float(spec.pop) + 0.05
+		_orb = MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.09
+		sm.height = 0.18
+		_orb.mesh = sm
+		_orb.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.8, 0.4))
+		add_child(_orb)
+
+	func step(dt: float) -> void:
+		# Curve sideways over its short flight, then pop.
+		var rate := deg_to_rad(float(spec.curve)) / maxf(float(spec.pop), 0.05) * float(spec.side)
+		vel = vel.rotated(Vector3.UP, -rate * dt)
+		var to := global_position + vel * dt
+		var q := PhysicsRayQueryParameters3D.create(global_position, to, 1)
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			global_position = hit.position + hit.normal * 0.15
+			finish()
+			return
+		global_position = to
+
+	func finish() -> void:
+		if is_queued_for_deletion():
+			return
+		if authority:
+			world.flash_pop(global_position, float(spec.blind), float(spec.range), caster())
+		queue_free()
+
+
+class FlashBurst extends Effect:
+	func build() -> void:
+		duration = 0.35
+		var m := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.5
+		sm.height = 1.0
+		m.mesh = sm
+		var mat := AbilityWorld.mat_unshaded(Color(1, 1, 0.95), 1.0, true)
+		m.material_override = mat
+		add_child(m)
+		var light := OmniLight3D.new()
+		light.light_energy = 5.0
+		light.omni_range = 10.0
+		add_child(light)
+		var tw := m.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(m, "scale", Vector3.ONE * 3.0, 0.3)
+		tw.tween_property(mat, "albedo_color:a", 0.0, 0.3)
+		tw.tween_property(light, "light_energy", 0.0, 0.3)
+		Sfx.play_at("hit_head", global_position, 4.0, 0.5)
+
+
+class FlashCharge extends Effect:
+	func build() -> void:
+		duration = float(spec.delay)
+		var m := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.12
+		sm.height = 0.24
+		m.mesh = sm
+		m.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.9, 0.5))
+		add_child(m)
+		Sfx.play_at("equip", global_position, 2.0, 1.4)
+
+	func finish() -> void:
+		if is_queued_for_deletion():
+			return
+		if authority:
+			world.flash_pop(spec.burst, float(spec.blind), float(spec.range), caster())
+		queue_free()
+
+
+class Paranoia extends Effect:
+	var _hit := {}
+	var _dir := Vector3.FORWARD
+	var _mesh: MeshInstance3D
+
+	func build() -> void:
+		_dir = (spec.dir as Vector3).normalized()
+		duration = float(spec.range) / maxf(float(spec.speed), 1.0)
+		_mesh = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(float(spec.width), 2.0, 0.4)
+		_mesh.mesh = bm
+		_mesh.material_override = AbilityWorld.mat_unshaded(Color(0.15, 0.1, 0.2), 0.55)
+		add_child(_mesh)
+		look_at(global_position + Vector3(_dir.x, 0.0001, _dir.z), Vector3.UP)
+		Sfx.play_at("death", global_position, -4.0, 1.4)
+
+	func step(dt: float) -> void:
+		global_position += _dir * float(spec.speed) * dt
+		if not authority:
+			return
+		for b in world._bodies():
+			if not b.health.alive or _hit.has(b) or not enemy_of_team(b) or b == caster():
+				continue
+			var c: Vector3 = b.global_position + Vector3(0, 1.0, 0)
+			if c.distance_to(global_position) < float(spec.width) * 0.5 + 0.6:
+				_hit[b] = true
+				b.status.apply("nearsight", float(spec.nearsight))
+				world._notify_status(b, "nearsight", float(spec.nearsight), 1.0)
+
+
+class Aftershock extends Effect:
+	var _left := 0
+	var _next := 0.0
+
+	func build() -> void:
+		_left = int(spec.bursts)
+		_next = float(spec.delay)
+		duration = float(spec.delay) + float(spec.interval) * _left + 0.3
+		var m := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.25, 0.25, 0.1)
+		m.mesh = bm
+		m.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.6, 0.2))
+		add_child(m)
+		Sfx.play_at("equip", global_position, 2.0, 0.8)
+
+	func step(_dt: float) -> void:
+		if _left <= 0 or t < _next:
+			return
+		_left -= 1
+		_next = t + float(spec.interval)
+		var center: Vector3 = spec.center
+		world.spawn({"kind": "shock", "pos": center, "radius": spec.radius, "damage": 0.0, "team": spec.team, "caster": spec.caster})
+		if not authority:
+			return
+		var c := caster()
+		for b in world._bodies():
+			if not b.health.alive or not enemy_of_team(b) or b == c:
+				continue
+			if b.global_position.distance_to(Vector3(center.x, b.global_position.y, center.z)) <= float(spec.radius) \
+					and absf(b.global_position.y - center.y) < 2.5:
+				b.health.take_hit({"amount": int(spec.damage), "zone": "body", "attacker": c.display_name if c else "Ability",
+					"attacker_node": c, "weapon": spec.get("label", "Aftershock"), "from": center})
+
+
+class Quake extends Effect:
+	var _fired := false
+
+	func build() -> void:
+		duration = float(spec.delay) + 0.6
+		var dir: Vector3 = spec.dir
+		var length := float(spec.length)
+		var cone := float(spec.angle) > 0.0
+		var m := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		var w := float(spec.width) if not cone else 2.0 * length * tan(deg_to_rad(float(spec.angle)))
+		bm.size = Vector3(w, 0.04, length)
+		m.mesh = bm
+		var mat := AbilityWorld.mat_unshaded(Color(0.85, 0.45, 0.12), 0.55)
+		m.material_override = mat
+		m.position = Vector3(0, 0.05, length * 0.5)
+		# Cracks pulse brighter as the quake is about to hit.
+		var tw := m.create_tween().set_loops(int(ceil(float(spec.delay) / 0.3)))
+		tw.tween_property(mat, "albedo_color:a", 0.85, 0.15)
+		tw.tween_property(mat, "albedo_color:a", 0.45, 0.15)
+		add_child(m)
+		# Local +Z runs along the quake: look_at points -Z, so look the opposite way.
+		look_at(global_position - Vector3(dir.x, 0, dir.z), Vector3.UP)
+		Sfx.play_at("land", global_position, 4.0, 0.5)
+
+	func step(_dt: float) -> void:
+		if _fired or t < float(spec.delay):
+			return
+		_fired = true
+		Sfx.play_at("spike_explode", global_position + (spec.dir as Vector3) * float(spec.length) * 0.5, -6.0, 1.8)
+		if not authority:
+			return
+		var dir: Vector3 = spec.dir
+		var length := float(spec.length)
+		var cone := float(spec.angle) > 0.0
+		var c := caster()
+		for b in world._bodies():
+			if not b.health.alive or not enemy_of_team(b) or b == c:
+				continue
+			var rel: Vector3 = b.global_position - global_position
+			rel.y = 0.0
+			var along := rel.dot(dir)
+			if along < 0.0 or along > length:
+				continue
+			var inside := false
+			if cone:
+				inside = rad_to_deg(dir.angle_to(rel.normalized())) <= float(spec.angle)
+			else:
+				inside = (rel - dir * along).length() <= float(spec.width) * 0.5
+			if not inside:
+				continue
+			b.status.apply("concuss", float(spec.concuss))
+			world._notify_status(b, "concuss", float(spec.concuss), 1.0)
+			if float(spec.knockup) > 0.0:
+				b.apply_impulse("up", Vector3.UP * float(spec.knockup), 0.0)
+
+
+class Trap extends Effect:
+	var health: HealthComponent
+	var team := -1
+	var stats: CombatantStats = null
+	var _target: Node3D = null
+	var _arm_left := -1.0
+	var _scan := 0.0
+	var _light: MeshInstance3D
+
+	func build() -> void:
+		duration = 9999.0
+		team = int(spec.team)
+		var base := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.16
+		cm.bottom_radius = 0.2
+		cm.height = 0.14
+		base.mesh = cm
+		var shell := StandardMaterial3D.new()
+		shell.albedo_color = Color(0.2, 0.2, 0.22)
+		shell.metallic = 0.6
+		base.material_override = shell
+		base.position.y = 0.07
+		add_child(base)
+		_light = MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.05
+		sm.height = 0.1
+		_light.mesh = sm
+		_light.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.85, 0.4))
+		_light.position.y = 0.17
+		add_child(_light)
+		health = HealthComponent.new()
+		health.max_health = int(spec.health)
+		add_child(health)
+		health.reset(0)
+		health.died.connect(func(_i):
+			Effects.impact(world, global_position + Vector3(0, 0.1, 0), Vector3.UP)
+			finish())
+		var shape := SphereShape3D.new()
+		shape.radius = 0.25
+		add_child(Hitbox.make("body", self, shape, Vector3(0, 0.12, 0)))
+
+	func step(dt: float) -> void:
+		if not authority:
+			return
+		if _arm_left >= 0.0:
+			_arm_left -= dt
+			if _arm_left <= 0.0:
+				world.spawn({"kind": "slow", "pos": global_position, "radius": spec.slow_radius,
+					"duration": spec.slow_duration, "slow": spec.slow, "team": spec.team, "caster": spec.caster})
+				if is_instance_valid(_target) and _target.health.alive:
+					_target.status.apply("revealed", float(spec.reveal))
+				finish()
+			return
+		_scan -= dt
+		if _scan > 0.0:
+			return
+		_scan = 0.1
+		var owner_body := caster()
+		for b in world._bodies():
+			if not b.health.alive or not enemy_of_team(b) or b == owner_body:
+				continue
+			if b.global_position.distance_to(global_position) > float(spec.detect):
+				continue
+			if world._clear_line(global_position + Vector3(0, 0.3, 0), b.global_position + Vector3(0, 1.0, 0), MASK_SMOKE):
+				_target = b
+				_arm_left = float(spec.arm)
+				b.status.apply("revealed", float(spec.reveal))
+				Sfx.play_at("spike_beep", global_position, 4.0, 1.5)
+				world.effect_event.emit(int(spec.id), "armed", null)
+				_light.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.2, 0.15))
+				return
+
+	func on_event(event: String, data: Variant) -> void:
+		if event == "armed":
+			_light.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.2, 0.15))
+			Sfx.play_at("spike_beep", global_position, 4.0, 1.5)
+		else:
+			super.on_event(event, data)
+
+
+class Anchor extends Effect:
+	func build() -> void:
+		duration = 9999.0
+		var m := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.28
+		tm.outer_radius = 0.36
+		m.mesh = tm
+		m.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.78, 0.3), 0.95)
+		m.position.y = 0.04
+		add_child(m)
+
+	func on_event(event: String, data: Variant) -> void:
+		if event == "move":
+			global_position = data
+		else:
+			super.on_event(event, data)
+
+
+class TeleportMarker extends Effect:
+	func build() -> void:
+		var fire: bool = spec.get("style", "") == "fire"
+		var col := Color(1.0, 0.5, 0.2) if fire else Color(0.35, 0.2, 0.5)
+		var m := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.5
+		cm.bottom_radius = 0.6
+		cm.height = 0.05
+		m.mesh = cm
+		m.material_override = AbilityWorld.mat_unshaded(col, 0.85)
+		m.position.y = 0.04
+		add_child(m)
+		var col2 := MeshInstance3D.new()
+		var cm2 := CylinderMesh.new()
+		cm2.top_radius = 0.35
+		cm2.bottom_radius = 0.45
+		cm2.height = 1.8
+		col2.mesh = cm2
+		col2.material_override = AbilityWorld.mat_unshaded(col, 0.4)
+		col2.position.y = 0.9
+		add_child(col2)

@@ -1,81 +1,726 @@
 {
   "_note": "Agents and abilities. All agents share one skeleton, height and hitboxes (fair). 'style' picks the body model, 'palette' its colours. Ability 'type' selects the implementation in scripts/agents/ability_world.gd; 'params' tune it. Slots: C, Q, E (signature), X (ultimate).",
-  "ult_sources": { "kill": 1, "death": 1, "plant": 1, "defuse": 1, "orb": 1 },
+  "ult_sources": {
+    "kill": 1,
+    "death": 1,
+    "plant": 1,
+    "defuse": 1,
+    "orb": 1
+  },
   "agents": [
     {
-      "id": "jett", "name": "Jett", "role": "Duelist", "style": "duelist",
-      "palette": { "primary": [0.22, 0.23, 0.26], "secondary": [0.85, 0.55, 0.18], "skin": [0.78, 0.6, 0.48], "visor": [1.0, 0.7, 0.25] },
+      "id": "jett",
+      "name": "Jett",
+      "role": "Duelist",
+      "style": "duelist",
+      "palette": {
+        "primary": [
+          0.22,
+          0.23,
+          0.26
+        ],
+        "secondary": [
+          0.85,
+          0.55,
+          0.18
+        ],
+        "skin": [
+          0.78,
+          0.6,
+          0.48
+        ],
+        "visor": [
+          1.0,
+          0.7,
+          0.25
+        ]
+      },
       "ult_points": 8,
       "abilities": {
-        "C": { "name": "Cloudburst", "type": "throw_smoke", "targeting": "throw", "price": 200, "max": 3, "start": 0,
-               "params": { "radius": 2.2, "duration": 4.5, "speed": 15.0, "gravity": 9.0 },
-               "description": "Throw a small cloud that blocks vision for a few seconds." },
-        "Q": { "name": "Updraft", "type": "updraft", "targeting": "self", "price": 150, "max": 2, "start": 0,
-               "params": { "velocity": 9.5 },
-               "description": "Launch yourself straight up." },
-        "E": { "name": "Tailwind", "type": "dash", "targeting": "self", "price": 0, "max": 1, "start": 1,
-               "params": { "distance": 7.5, "duration": 0.2, "kills_to_reset": 2 },
-               "description": "Dash in the direction you are moving. Free each round; two kills recharge it." },
-        "X": { "name": "Blade Storm", "type": "blade_storm", "targeting": "ult_weapon",
-               "params": { "weapon": "blade_storm" },
-               "description": "Equip five throwing knives. Kills refill them." }
+        "C": {
+          "name": "Cloudburst",
+          "type": "throw_smoke",
+          "targeting": "throw",
+          "price": 200,
+          "max": 3,
+          "start": 0,
+          "params": {
+            "radius": 2.2,
+            "duration": 4.5,
+            "speed": 15.0,
+            "gravity": 9.0
+          },
+          "description": "Throw a small cloud that blocks vision for a few seconds."
+        },
+        "Q": {
+          "name": "Updraft",
+          "type": "updraft",
+          "targeting": "self",
+          "price": 150,
+          "max": 2,
+          "start": 0,
+          "params": {
+            "velocity": 9.5
+          },
+          "description": "Launch yourself straight up."
+        },
+        "E": {
+          "name": "Tailwind",
+          "type": "dash",
+          "targeting": "self",
+          "price": 0,
+          "max": 1,
+          "start": 1,
+          "params": {
+            "distance": 7.5,
+            "duration": 0.2,
+            "kills_to_reset": 2
+          },
+          "description": "Dash in the direction you are moving. Free each round; two kills recharge it."
+        },
+        "X": {
+          "name": "Blade Storm",
+          "type": "blade_storm",
+          "targeting": "ult_weapon",
+          "params": {
+            "weapon": "blade_storm"
+          },
+          "description": "Equip five throwing knives. Kills refill them."
+        }
       }
     },
     {
-      "id": "brimstone", "name": "Brimstone", "role": "Controller", "style": "controller",
-      "palette": { "primary": [0.24, 0.27, 0.31], "secondary": [0.2, 0.55, 0.55], "skin": [0.55, 0.4, 0.3], "visor": [0.35, 0.95, 0.9] },
+      "id": "brimstone",
+      "name": "Brimstone",
+      "role": "Controller",
+      "style": "controller",
+      "palette": {
+        "primary": [
+          0.24,
+          0.27,
+          0.31
+        ],
+        "secondary": [
+          0.2,
+          0.55,
+          0.55
+        ],
+        "skin": [
+          0.55,
+          0.4,
+          0.3
+        ],
+        "visor": [
+          0.35,
+          0.95,
+          0.9
+        ]
+      },
       "ult_points": 8,
       "abilities": {
-        "C": { "name": "Stim Beacon", "type": "beacon", "targeting": "throw", "price": 200, "max": 1, "start": 0,
-               "params": { "radius": 6.0, "duration": 12.0, "fire_rate": 1.1, "speed": 1.1, "speed_throw": 10.0, "gravity": 12.0 },
-               "description": "Drop a beacon that makes nearby teammates fire, reload and move faster." },
-        "Q": { "name": "Incendiary", "type": "molly", "targeting": "throw", "price": 250, "max": 1, "start": 0,
-               "params": { "radius": 4.2, "duration": 7.0, "dps": 60.0, "speed": 20.0, "gravity": 9.0 },
-               "description": "Launch a grenade that burns the area it lands on." },
-        "E": { "name": "Sky Smoke", "type": "map_smoke", "targeting": "map", "price": 100, "max": 3, "start": 1,
-               "params": { "radius": 4.1, "duration": 19.0, "range": 60.0 },
-               "description": "Pick up to three spots on the map to cover with long-lasting smoke." },
-        "X": { "name": "Orbital Strike", "type": "orbital", "targeting": "map_one",
-               "params": { "radius": 7.0, "delay": 1.2, "duration": 3.0, "dps": 150.0 },
-               "description": "Call a strike on a spot on the map that heavily damages anyone inside." }
+        "C": {
+          "name": "Stim Beacon",
+          "type": "beacon",
+          "targeting": "throw",
+          "price": 200,
+          "max": 1,
+          "start": 0,
+          "params": {
+            "radius": 6.0,
+            "duration": 12.0,
+            "fire_rate": 1.1,
+            "speed": 1.1,
+            "speed_throw": 10.0,
+            "gravity": 12.0
+          },
+          "description": "Drop a beacon that makes nearby teammates fire, reload and move faster."
+        },
+        "Q": {
+          "name": "Incendiary",
+          "type": "molly",
+          "targeting": "throw",
+          "price": 250,
+          "max": 1,
+          "start": 0,
+          "params": {
+            "radius": 4.2,
+            "duration": 7.0,
+            "dps": 60.0,
+            "speed": 20.0,
+            "gravity": 9.0
+          },
+          "description": "Launch a grenade that burns the area it lands on."
+        },
+        "E": {
+          "name": "Sky Smoke",
+          "type": "map_smoke",
+          "targeting": "map",
+          "price": 100,
+          "max": 3,
+          "start": 1,
+          "params": {
+            "radius": 4.1,
+            "duration": 19.0,
+            "range": 60.0
+          },
+          "description": "Pick up to three spots on the map to cover with long-lasting smoke."
+        },
+        "X": {
+          "name": "Orbital Strike",
+          "type": "orbital",
+          "targeting": "map_one",
+          "params": {
+            "radius": 7.0,
+            "delay": 1.2,
+            "duration": 3.0,
+            "dps": 150.0
+          },
+          "description": "Call a strike on a spot on the map that heavily damages anyone inside."
+        }
       }
     },
     {
-      "id": "sova", "name": "Sova", "role": "Initiator", "style": "initiator",
-      "palette": { "primary": [0.27, 0.3, 0.24], "secondary": [0.82, 0.42, 0.18], "skin": [0.7, 0.52, 0.42], "visor": [1.0, 0.55, 0.2] },
+      "id": "sova",
+      "name": "Sova",
+      "role": "Initiator",
+      "style": "initiator",
+      "palette": {
+        "primary": [
+          0.27,
+          0.3,
+          0.24
+        ],
+        "secondary": [
+          0.82,
+          0.42,
+          0.18
+        ],
+        "skin": [
+          0.7,
+          0.52,
+          0.42
+        ],
+        "visor": [
+          1.0,
+          0.55,
+          0.2
+        ]
+      },
       "ult_points": 8,
       "abilities": {
-        "C": { "name": "Owl Drone", "type": "drone", "targeting": "drone", "price": 400, "max": 1, "start": 0,
-               "params": { "duration": 7.0, "speed": 7.0, "health": 125, "reveal": 3.0 },
-               "description": "Fly a drone you steer with your aim. Fire to tag an enemy and reveal them." },
-        "Q": { "name": "Shock Bolt", "type": "shock_bolt", "targeting": "throw", "price": 150, "max": 2, "start": 0,
-               "params": { "radius": 4.0, "damage": 90.0, "speed": 28.0, "gravity": 6.0, "bounces": 1 },
-               "description": "Fire a bolt that explodes where it lands, damaging anyone close." },
-        "E": { "name": "Recon Bolt", "type": "recon_bolt", "targeting": "throw", "price": 0, "max": 1, "start": 1,
-               "params": { "pulses": 2, "interval": 1.2, "radius": 30.0, "reveal": 2.0, "speed": 30.0, "gravity": 6.0, "bounces": 1, "recharge": 40.0 },
-               "description": "Fire a bolt that scans around where it lands and reveals enemies in its line of sight." },
-        "X": { "name": "Hunter's Fury", "type": "hunters_fury", "targeting": "aim",
-               "params": { "beams": 3, "damage": 80.0, "width": 1.4, "range": 70.0, "interval": 0.7, "reveal": 2.0 },
-               "description": "Fire three long-range beams that go through walls." }
+        "C": {
+          "name": "Owl Drone",
+          "type": "drone",
+          "targeting": "drone",
+          "price": 400,
+          "max": 1,
+          "start": 0,
+          "params": {
+            "duration": 7.0,
+            "speed": 7.0,
+            "health": 125,
+            "reveal": 3.0
+          },
+          "description": "Fly a drone you steer with your aim. Fire to tag an enemy and reveal them."
+        },
+        "Q": {
+          "name": "Shock Bolt",
+          "type": "shock_bolt",
+          "targeting": "throw",
+          "price": 150,
+          "max": 2,
+          "start": 0,
+          "params": {
+            "radius": 4.0,
+            "damage": 90.0,
+            "speed": 28.0,
+            "gravity": 6.0,
+            "bounces": 1
+          },
+          "description": "Fire a bolt that explodes where it lands, damaging anyone close."
+        },
+        "E": {
+          "name": "Recon Bolt",
+          "type": "recon_bolt",
+          "targeting": "throw",
+          "price": 0,
+          "max": 1,
+          "start": 1,
+          "params": {
+            "pulses": 2,
+            "interval": 1.2,
+            "radius": 30.0,
+            "reveal": 2.0,
+            "speed": 30.0,
+            "gravity": 6.0,
+            "bounces": 1,
+            "recharge": 40.0
+          },
+          "description": "Fire a bolt that scans around where it lands and reveals enemies in its line of sight."
+        },
+        "X": {
+          "name": "Hunter's Fury",
+          "type": "hunters_fury",
+          "targeting": "aim",
+          "params": {
+            "beams": 3,
+            "damage": 80.0,
+            "width": 1.4,
+            "range": 70.0,
+            "interval": 0.7,
+            "reveal": 2.0
+          },
+          "description": "Fire three long-range beams that go through walls."
+        }
       }
     },
     {
-      "id": "sage", "name": "Sage", "role": "Sentinel", "style": "sentinel",
-      "palette": { "primary": [0.2, 0.24, 0.36], "secondary": [0.78, 0.72, 0.58], "skin": [0.66, 0.48, 0.38], "visor": [0.6, 0.85, 1.0] },
+      "id": "sage",
+      "name": "Sage",
+      "role": "Sentinel",
+      "style": "sentinel",
+      "palette": {
+        "primary": [
+          0.2,
+          0.24,
+          0.36
+        ],
+        "secondary": [
+          0.78,
+          0.72,
+          0.58
+        ],
+        "skin": [
+          0.66,
+          0.48,
+          0.38
+        ],
+        "visor": [
+          0.6,
+          0.85,
+          1.0
+        ]
+      },
       "ult_points": 8,
       "abilities": {
-        "C": { "name": "Barrier Orb", "type": "barrier", "targeting": "place", "price": 400, "max": 1, "start": 0,
-               "params": { "segments": 4, "segment_width": 1.6, "height": 3.0, "health": 800, "fortified_health": 1000, "fortify_delay": 3.0, "duration": 30.0, "distance": 4.0 },
-               "description": "Raise a solid wall in front of you. It hardens after a few seconds." },
-        "Q": { "name": "Slow Orb", "type": "slow_orb", "targeting": "throw", "price": 200, "max": 2, "start": 0,
-               "params": { "radius": 6.0, "duration": 7.0, "slow": 0.5, "speed": 18.0, "gravity": 9.0 },
-               "description": "Throw an orb that creates a field slowing everyone inside." },
-        "E": { "name": "Healing Orb", "type": "heal", "targeting": "self", "price": 0, "max": 1, "start": 1,
-               "params": { "ally": 60, "self": 30, "duration": 3.0, "range": 15.0, "recharge": 45.0 },
-               "description": "Heal the teammate you aim at over a few seconds, or yourself if no one is targeted." },
-        "X": { "name": "Resurrection", "type": "revive", "targeting": "aim",
-               "params": { "range": 14.0, "cast": 1.0 },
-               "description": "Bring a fallen teammate you aim at back to life with full health." }
+        "C": {
+          "name": "Barrier Orb",
+          "type": "barrier",
+          "targeting": "place",
+          "price": 400,
+          "max": 1,
+          "start": 0,
+          "params": {
+            "segments": 4,
+            "segment_width": 1.6,
+            "height": 3.0,
+            "health": 800,
+            "fortified_health": 1000,
+            "fortify_delay": 3.0,
+            "duration": 30.0,
+            "distance": 4.0
+          },
+          "description": "Raise a solid wall in front of you. It hardens after a few seconds."
+        },
+        "Q": {
+          "name": "Slow Orb",
+          "type": "slow_orb",
+          "targeting": "throw",
+          "price": 200,
+          "max": 2,
+          "start": 0,
+          "params": {
+            "radius": 6.0,
+            "duration": 7.0,
+            "slow": 0.5,
+            "speed": 18.0,
+            "gravity": 9.0
+          },
+          "description": "Throw an orb that creates a field slowing everyone inside."
+        },
+        "E": {
+          "name": "Healing Orb",
+          "type": "heal",
+          "targeting": "self",
+          "price": 0,
+          "max": 1,
+          "start": 1,
+          "params": {
+            "ally": 60,
+            "self": 30,
+            "duration": 3.0,
+            "range": 15.0,
+            "recharge": 45.0
+          },
+          "description": "Heal the teammate you aim at over a few seconds, or yourself if no one is targeted."
+        },
+        "X": {
+          "name": "Resurrection",
+          "type": "revive",
+          "targeting": "aim",
+          "params": {
+            "range": 14.0,
+            "cast": 1.0
+          },
+          "description": "Bring a fallen teammate you aim at back to life with full health."
+        }
+      }
+    },
+    {
+      "id": "phoenix",
+      "name": "Phoenix",
+      "role": "Duelist",
+      "style": "duelist",
+      "palette": {
+        "primary": [
+          0.18,
+          0.3,
+          0.24
+        ],
+        "secondary": [
+          0.88,
+          0.88,
+          0.84
+        ],
+        "skin": [
+          0.42,
+          0.3,
+          0.24
+        ],
+        "visor": [
+          1.0,
+          0.45,
+          0.15
+        ]
+      },
+      "ult_points": 7,
+      "abilities": {
+        "C": {
+          "name": "Blaze",
+          "type": "fire_wall",
+          "targeting": "aim",
+          "price": 200,
+          "max": 1,
+          "start": 0,
+          "params": {
+            "length": 12.0,
+            "height": 3.0,
+            "duration": 8.0,
+            "dps": 30.0,
+            "heal_caster": 12.5
+          },
+          "description": "Raise a line of fire in front of you that blocks vision, burns enemies and heals you."
+        },
+        "Q": {
+          "name": "Curveball",
+          "type": "curveball",
+          "targeting": "throw",
+          "price": 250,
+          "max": 2,
+          "start": 0,
+          "params": {
+            "pop_time": 0.5,
+            "speed": 14.0,
+            "curve_deg": 70.0,
+            "blind": 1.1,
+            "range": 35.0
+          },
+          "description": "Throw a flare that curves around corners and pops, blinding anyone looking at it. Curves toward the side you're strafing (right by default)."
+        },
+        "E": {
+          "name": "Hot Hands",
+          "type": "molly",
+          "targeting": "throw",
+          "price": 0,
+          "max": 1,
+          "start": 1,
+          "params": {
+            "radius": 3.8,
+            "duration": 4.0,
+            "dps": 60.0,
+            "speed": 16.0,
+            "gravity": 9.0,
+            "heal_caster": 12.5,
+            "kills_to_reset": 2
+          },
+          "description": "Throw a fireball that burns the ground, hurting enemies and healing you. Two kills recharge it."
+        },
+        "X": {
+          "name": "Run It Back",
+          "type": "run_it_back",
+          "targeting": "self",
+          "params": {
+            "duration": 10.0
+          },
+          "description": "Mark where you stand. If you die or time runs out, you return there with full health."
+        }
+      }
+    },
+    {
+      "id": "omen",
+      "name": "Omen",
+      "role": "Controller",
+      "style": "controller",
+      "palette": {
+        "primary": [
+          0.32,
+          0.27,
+          0.2
+        ],
+        "secondary": [
+          0.16,
+          0.17,
+          0.19
+        ],
+        "skin": [
+          0.5,
+          0.42,
+          0.38
+        ],
+        "visor": [
+          0.75,
+          1.0,
+          0.35
+        ]
+      },
+      "ult_points": 7,
+      "abilities": {
+        "C": {
+          "name": "Shrouded Step",
+          "type": "teleport_short",
+          "targeting": "aim",
+          "price": 100,
+          "max": 2,
+          "start": 0,
+          "params": {
+            "range": 12.0,
+            "windup": 0.5,
+            "transit": 0.4,
+            "recover": 0.3
+          },
+          "description": "Short-range teleport to where you aim. You can't be hit while in transit."
+        },
+        "Q": {
+          "name": "Paranoia",
+          "type": "paranoia",
+          "targeting": "aim",
+          "price": 300,
+          "max": 1,
+          "start": 0,
+          "params": {
+            "range": 28.0,
+            "width": 2.2,
+            "speed": 24.0,
+            "nearsight": 2.0
+          },
+          "description": "Send a shadow straight ahead through walls; enemies it touches are nearsighted."
+        },
+        "E": {
+          "name": "Dark Cover",
+          "type": "map_smoke",
+          "targeting": "map_one",
+          "price": 0,
+          "max": 2,
+          "start": 2,
+          "params": {
+            "radius": 4.0,
+            "duration": 15.0,
+            "range": 50.0,
+            "recharge": 30.0
+          },
+          "description": "Place a smoke anywhere within range. Two charges that recharge over time."
+        },
+        "X": {
+          "name": "From the Shadows",
+          "type": "teleport_global",
+          "targeting": "map_one",
+          "params": {
+            "windup": 1.6,
+            "transit": 0.5,
+            "recover": 0.6
+          },
+          "description": "Teleport to any spot on the map. You're vulnerable while forming and arriving, untouchable in transit."
+        }
+      }
+    },
+    {
+      "id": "breach",
+      "name": "Breach",
+      "role": "Initiator",
+      "style": "initiator",
+      "palette": {
+        "primary": [
+          0.34,
+          0.35,
+          0.37
+        ],
+        "secondary": [
+          0.2,
+          0.6,
+          0.58
+        ],
+        "skin": [
+          0.72,
+          0.55,
+          0.45
+        ],
+        "visor": [
+          0.3,
+          0.95,
+          0.85
+        ]
+      },
+      "ult_points": 8,
+      "abilities": {
+        "C": {
+          "name": "Aftershock",
+          "type": "aftershock",
+          "targeting": "aim",
+          "price": 200,
+          "max": 1,
+          "start": 0,
+          "params": {
+            "reach": 10.0,
+            "depth": 3.0,
+            "radius": 3.0,
+            "delay": 1.0,
+            "bursts": 3,
+            "interval": 0.6,
+            "damage": 60.0
+          },
+          "description": "Set a charge on a wall that sends three damaging bursts out the other side."
+        },
+        "Q": {
+          "name": "Flashpoint",
+          "type": "flashpoint",
+          "targeting": "aim",
+          "price": 250,
+          "max": 2,
+          "start": 0,
+          "params": {
+            "reach": 25.0,
+            "beyond": 1.5,
+            "delay": 0.6,
+            "blind": 2.0,
+            "range": 35.0
+          },
+          "description": "Set a blinding charge on a wall; it bursts out the other side."
+        },
+        "E": {
+          "name": "Fault Line",
+          "type": "fault_line",
+          "targeting": "aim",
+          "price": 0,
+          "max": 1,
+          "start": 1,
+          "params": {
+            "length": 22.0,
+            "width": 5.0,
+            "delay": 1.0,
+            "concuss": 3.5,
+            "recharge": 40.0
+          },
+          "description": "Send a quake along the ground in front of you, through walls, dazing enemies caught in it."
+        },
+        "X": {
+          "name": "Rolling Thunder",
+          "type": "rolling_thunder",
+          "targeting": "aim",
+          "params": {
+            "length": 30.0,
+            "angle": 22.5,
+            "delay": 1.0,
+            "concuss": 6.0,
+            "knockup": 5.0
+          },
+          "description": "A huge cone-shaped quake that knocks up and dazes every enemy in front of you."
+        }
+      }
+    },
+    {
+      "id": "chamber",
+      "name": "Chamber",
+      "role": "Sentinel",
+      "style": "sentinel",
+      "palette": {
+        "primary": [
+          0.36,
+          0.16,
+          0.18
+        ],
+        "secondary": [
+          0.72,
+          0.73,
+          0.74
+        ],
+        "skin": [
+          0.7,
+          0.54,
+          0.44
+        ],
+        "visor": [
+          1.0,
+          0.85,
+          0.5
+        ]
+      },
+      "ult_points": 8,
+      "abilities": {
+        "C": {
+          "name": "Trademark",
+          "type": "trap",
+          "targeting": "place",
+          "price": 200,
+          "max": 1,
+          "start": 0,
+          "params": {
+            "detect_radius": 7.0,
+            "arm_time": 0.5,
+            "slow": 0.5,
+            "slow_radius": 5.0,
+            "slow_duration": 6.0,
+            "health": 20,
+            "reveal": 2.0
+          },
+          "description": "Place a trap that spots enemies who come close, then slows and reveals them. Can be shot to destroy it."
+        },
+        "Q": {
+          "name": "Headhunter",
+          "type": "ability_weapon",
+          "targeting": "self",
+          "price": 100,
+          "max": 8,
+          "start": 0,
+          "params": {
+            "weapon": "headhunter"
+          },
+          "description": "Equip a precise heavy pistol. Each bullet is one charge."
+        },
+        "E": {
+          "name": "Rendezvous",
+          "type": "rendezvous",
+          "targeting": "self",
+          "price": 0,
+          "max": 1,
+          "start": 1,
+          "params": {
+            "range": 18.0,
+            "windup": 0.35,
+            "transit": 0.3,
+            "recover": 0.2,
+            "recharge": 30.0
+          },
+          "description": "First use places an anchor; use again near it to teleport back. Untouchable during transit."
+        },
+        "X": {
+          "name": "Tour De Force",
+          "type": "blade_storm",
+          "targeting": "ult_weapon",
+          "params": {
+            "weapon": "tour_de_force"
+          },
+          "description": "Equip a powerful custom sniper. Kills leave a slowing field."
+        }
       }
     }
   ]

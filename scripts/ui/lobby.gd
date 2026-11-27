@@ -251,8 +251,10 @@ func _build_room() -> void:
 		for i in range(count, 5):
 			col.add_child(_label("bot", 18, Color(1, 1, 1, 0.3)))
 	_content.add_child(_label("YOUR AGENT (one of each per team)", 16, Color(1, 0.6, 0.55)))
-	var arow := HBoxContainer.new()
-	arow.add_theme_constant_override("separation", 8)
+	var arow := GridContainer.new()   # 4 per row so 8+ agents fit a phone screen
+	arow.columns = 4
+	arow.add_theme_constant_override("h_separation", 8)
+	arow.add_theme_constant_override("v_separation", 8)
 	var me_pl: Dictionary = Net.players.get(Net.my_peer(), {})
 	for id in GameData.agent_order:
 		var taken := false

@@ -306,15 +306,59 @@ func nearest_wp(pos: Vector3) -> int:
 	return graph.get_closest_point(Vector3(pos.x, 0, pos.z))
 
 
-## Path of world points from `from` to the waypoint `to_name` (or a position).
+## Nearest waypoint that can actually be walked to in a straight line (the plain
+## nearest one can be on the other side of a wall, which made bots run into walls).
+func nearest_reachable_wp(pos: Vector3) -> int:
+	var flat := Vector3(pos.x, 0, pos.z)
+	var ids := Array(graph.get_point_ids())
+	ids.sort_custom(func(a, b): return graph.get_point_position(a).distance_squared_to(flat) < graph.get_point_position(b).distance_squared_to(flat))
+	for i in mini(ids.size(), 6):
+		if clear_walk(flat, graph.get_point_position(ids[i])):
+			return ids[i]
+	return ids[0] if not ids.is_empty() else -1
+
+
+## True if a bot can walk straight from a to b (no wall or cover at hip or knee height).
+func clear_walk(a: Vector3, b: Vector3) -> bool:
+	if not is_inside_tree():
+		return true
+	var space := get_world_3d().direct_space_state
+	for h in [0.45, 1.0]:
+		var q := PhysicsRayQueryParameters3D.create(Vector3(a.x, h, a.z), Vector3(b.x, h, b.z), Ballistics.MASK_WORLD)
+		if not space.intersect_ray(q).is_empty():
+			return false
+	return true
+
+
+## True if `p` is open floor (not inside a wall or crate).
+func open_floor(p: Vector3) -> bool:
+	if not is_walkable_point(p.x, p.z):
+		return false
+	if not is_inside_tree():
+		return true
+	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 6.0, p.z), Vector3(p.x, -1.0, p.z), Ballistics.MASK_WORLD)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.is_empty() or hit.position.y < 0.3
+
+
+## Path of world points from `from` to a position, through the waypoint graph.
+## A goal inside cover, or not reachable from the last waypoint, is replaced by that waypoint.
 func path_to(from: Vector3, to: Vector3) -> PackedVector3Array:
-	var a := nearest_wp(from)
-	var b := nearest_wp(to)
-	var pts := graph.get_point_path(a, b)
+	var a := nearest_reachable_wp(from)
+	var b := nearest_reachable_wp(to)
 	var out := PackedVector3Array()
-	for p in pts:
+	if a < 0 or b < 0:
+		out.append(Vector3(to.x, 0, to.z))
+		return out
+	for p in graph.get_point_path(a, b):
 		out.append(p)
-	out.append(Vector3(to.x, 0, to.z))
+	var goal := Vector3(to.x, 0, to.z)
+	if open_floor(goal) and (out.is_empty() or clear_walk(out[out.size() - 1], goal)):
+		out.append(goal)
+	# Skip the first waypoint if we can already walk straight to the second (no back-tracking).
+	if out.size() >= 2 and clear_walk(Vector3(from.x, 0, from.z), out[1]) \
+			and Vector3(from.x, 0, from.z).distance_to(out[1]) < out[0].distance_to(out[1]):
+		out.remove_at(0)
 	return out
 
 

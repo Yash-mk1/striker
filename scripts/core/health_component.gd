@@ -12,6 +12,8 @@ var health: int = 100
 var armor: int = 0
 var max_armor: int = 0
 var alive: bool = true
+var invulnerable := false        # e.g. teleport transit: hits are ignored
+var death_guard: Callable        # e.g. Run It Back: called instead of dying; must restore health
 
 
 func reset(armor_value: int = 0) -> void:
@@ -24,9 +26,14 @@ func reset(armor_value: int = 0) -> void:
 
 ## info keys: amount, zone, attacker (String), weapon (String), distance
 func take_hit(info: Dictionary) -> Dictionary:
-	if not alive:
+	if not alive or invulnerable:
 		return {}
 	var r := DamageModel.apply(health, armor, int(info.get("amount", 0)), float(GameData.armor.get("absorb_ratio", 1.0)))
+	if r.lethal and death_guard.is_valid():
+		var guard := death_guard
+		death_guard = Callable()
+		guard.call(info)
+		return {"guarded": true}
 	health = r.health
 	armor = r.armor
 	var out := info.duplicate()

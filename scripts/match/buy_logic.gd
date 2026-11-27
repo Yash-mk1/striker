@@ -52,8 +52,9 @@ static func buy(stats: CombatantStats, kind: String, item_id: String) -> bool:
 			return false
 		stats.credits += refund
 		stats.credits -= price
+		var previous := stats.armor   # e.g. a light shield kept from last round comes back if you sell
 		stats.armor = value
-		stats.buy_refunds.append({"kind": "armor", "id": item_id, "price": price, "previous_armor": 0})
+		stats.buy_refunds.append({"kind": "armor", "id": item_id, "price": price, "previous_armor": previous})
 		return true
 	return false
 

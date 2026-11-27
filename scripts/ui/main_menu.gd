@@ -89,9 +89,19 @@ func _big_button(t: String, color: Color, cb: Callable) -> Button:
 	return b
 
 
-func _choice(key: String, options: Array, current: String) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+## A row of toggle buttons; long lists (e.g. agents) wrap into rows of 4.
+func _choice(key: String, options: Array, current: String) -> Container:
+	var row: Container
+	if options.size() > 4:
+		var grid := GridContainer.new()
+		grid.columns = 4
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 8)
+		row = grid
+	else:
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 8)
+		row = hb
 	var group := ButtonGroup.new()
 	_groups[key] = group
 	for o in options:

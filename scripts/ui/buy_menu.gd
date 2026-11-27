@@ -93,9 +93,22 @@ func _ready() -> void:
 	abrow.add_theme_constant_override("separation", 8)
 	_grid_box.add_child(abrow)
 	for slot in ["C", "Q", "E"]:
-		abrow.add_child(_item_button("ability", slot))
+		# Ability cell: the big button buys one more charge; "SELL" refunds one bought this round.
+		var cell := HBoxContainer.new()
+		cell.add_theme_constant_override("separation", 4)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_child(_item_button("ability", slot))
+		var sell := Button.new()
+		sell.text = "SELL"
+		sell.custom_minimum_size = Vector2(70, 74)
+		sell.add_theme_font_size_override("font_size", 15)
+		sell.modulate = Color(1.0, 0.6, 0.55)
+		sell.pressed.connect(_on_sell_ability.bind(slot))
+		cell.add_child(sell)
+		_buttons[-1]["sell"] = sell
+		abrow.add_child(cell)
 	var hint := Label.new()
-	hint.text = "Tap an item you bought this round again to sell it back."
+	hint.text = "Tap a gun or shield you bought this round again to sell it. Abilities: tap to add a charge, SELL to refund one."
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
 	root.add_child(hint)
@@ -127,6 +140,12 @@ func open() -> void:
 
 func _on_item(kind: String, id: String) -> void:
 	var st := manager.human_stats
+	if kind == "ability":
+		# Abilities stack: every tap buys another charge (up to the max).
+		if not manager.human_buy(kind, id):
+			Sfx.play("dry_fire", -6.0)
+		refresh()
+		return
 	var owned_this_round := false
 	for e in st.buy_refunds:
 		if e.kind == kind and (e.id == id):
@@ -138,6 +157,21 @@ func _on_item(kind: String, id: String) -> void:
 		if not manager.human_buy(kind, id):
 			Sfx.play("dry_fire", -6.0)
 	refresh()
+
+
+func _on_sell_ability(slot: String) -> void:
+	if not manager.human_sell("ability", slot):
+		Sfx.play("dry_fire", -6.0)
+	refresh()
+
+
+## Charges of `slot` bought this round (and so sellable).
+func _bought_this_round(slot: String) -> int:
+	var n := 0
+	for e in manager.human_stats.buy_refunds:
+		if e.kind == "ability" and e.id == slot:
+			n += 1
+	return n
 
 
 func _process(dt: float) -> void:
@@ -175,6 +209,10 @@ func refresh() -> void:
 			b.text = "[%s] %s\n%s   %d/%d" % [e.id, ab.get("name", ""), "FREE" if price == 0 else str(price), n, cap]
 			b.disabled = not kit.can_buy(e.id) or price > st.credits
 			b.modulate = Color(0.55, 1.0, 0.7) if n >= cap else Color.WHITE
+			var sell: Button = e.get("sell")
+			if sell:
+				sell.disabled = _bought_this_round(e.id) == 0
+				sell.modulate.a = 1.0 if not sell.disabled else 0.35
 			continue
 		if e.kind == "weapon":
 			var def := GameData.weapon(e.id)
@@ -185,7 +223,10 @@ func refresh() -> void:
 			var a: Dictionary = GameData.armor.get("types", {}).get(e.id, {})
 			price = int(a.get("price", 0))
 			name = "%s Shield (%d)" % [e.id.capitalize(), int(a.get("value", 0))]
-			owned = st.armor >= int(a.get("value", 0))
+			# Only the shield you actually have shows OWNED (heavy doesn't mark light as owned).
+			owned = st.armor == int(a.get("value", 0))
 		b.text = "%s\n%s" % [name, "OWNED" if owned else str(price)]
 		b.disabled = not owned and price > st.credits
+		if e.kind == "armor" and not owned and st.armor >= int(GameData.armor.get("types", {}).get(e.id, {}).get("value", 0)):
+			b.disabled = true   # already wearing a stronger shield
 		b.modulate = Color(0.55, 1.0, 0.7) if owned else Color.WHITE

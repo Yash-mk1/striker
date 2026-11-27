@@ -12,6 +12,21 @@ var exec_time := 20.0         # seconds into the round when attackers hit the si
 var _executing := false
 var _rotated_to := ""
 var _spotted_site := ""
+var strategy := "default"     # attack plan this round: default | fast | split | fake
+var _fake_site := ""
+var _setup: Array = []        # defense: zone per bot this round
+var _hold_pick: Array = []    # defense: which hold spot each bot uses
+var _shift_t := 20.0          # defense: time until a bot changes position
+
+## Defense setups picked at random each round (zone per bot).
+const DEFENSE_SETUPS := [
+	["A", "B", "mid", "A", "B"],
+	["A", "A", "B", "B", "mid"],
+	["A", "A", "A", "B", "mid"],
+	["B", "B", "B", "A", "mid"],
+	["A", "B", "mid", "mid", "B"],
+	["A", "B", "A", "B", "B"],
+]
 
 
 func _init(m: Node, t: int) -> void:
@@ -22,7 +37,26 @@ func _init(m: Node, t: int) -> void:
 
 func on_round_start() -> void:
 	target_site = "A" if rng.randf() < 0.5 else "B"
-	exec_time = rng.randf_range(12.0, 30.0)
+	# A different plan each round so bots don't repeat the same thing.
+	var r := rng.randf()
+	if r < 0.4:
+		strategy = "default"
+		exec_time = rng.randf_range(14.0, 32.0)
+	elif r < 0.6:
+		strategy = "fast"
+		exec_time = rng.randf_range(3.0, 8.0)
+	elif r < 0.82:
+		strategy = "split"
+		exec_time = rng.randf_range(16.0, 28.0)
+	else:
+		strategy = "fake"
+		exec_time = rng.randf_range(18.0, 30.0)
+	_fake_site = "B" if target_site == "A" else "A"
+	_setup = DEFENSE_SETUPS[rng.randi() % DEFENSE_SETUPS.size()].duplicate()
+	_hold_pick = []
+	for i in 5:
+		_hold_pick.append(rng.randi() % 3)
+	_shift_t = rng.randf_range(15.0, 25.0)
 	_executing = false
 	_rotated_to = ""
 	_spotted_site = ""
@@ -91,7 +125,8 @@ func _think_attack(elapsed: float, time_left: float) -> void:
 	if not _executing and (elapsed >= exec_time or time_left < 35.0):
 		_executing = true
 
-	var stage := map.wp(FoundryMap.STAGING[target_site])
+	var stage_site := _fake_site if strategy == "fake" and not _executing else target_site
+	var stage := map.wp(FoundryMap.STAGING[stage_site])
 	var site_pt := map.wp(FoundryMap.SITE_WAYPOINT[target_site])
 	var plant_pt := map.wp(FoundryMap.PLANT_WAYPOINT[target_site])
 	var idx := 0
@@ -109,12 +144,16 @@ func _think_attack(elapsed: float, time_left: float) -> void:
 				var goal := site_pt if idx % 2 == 0 else map.wp(h[0])
 				b.set_order({"type": "hold", "tag": "exec", "pos": _jitter(goal, 2.0), "look": plant_pt})
 		else:
-			# One lurker goes through mid toward the site link; the rest stage in main.
-			var lurk := idx == 1 and my_bots.size() >= 4
-			var tag := "lurk" if lurk else "stage"
+			# Lurkers go through mid toward the site link; the rest stage in main.
+			# Split plans send about half the team through mid; a fake stages at the other site.
+			var lurk := (idx == 1 and my_bots.size() >= 4) or (strategy == "split" and idx % 2 == 1)
+			if strategy == "fake":
+				lurk = false
+			var tag := ("lurk" if lurk else "stage") + "_" + stage_site
 			if b.order.get("tag") != tag:
 				var p := map.wp("a_link_e" if target_site == "A" else "b_link_w") if lurk else stage
-				b.set_order({"type": "hold", "tag": tag, "pos": _jitter(p, 1.5), "look": site_pt})
+				b.set_order({"type": "hold", "tag": tag, "pos": _jitter(p, 2.0),
+					"look": map.wp(FoundryMap.SITE_WAYPOINT[stage_site])})
 		idx += 1
 
 
@@ -152,7 +191,7 @@ func _think_defend() -> void:
 		var kept_other := false
 		for b in my_bots:
 			var tag: String = b.order.get("tag", "")
-			if tag == "hold_" + other and not kept_other:
+			if tag.begins_with("hold_" + other + "_") and not kept_other:
 				kept_other = true
 				continue
 			var holds: Array = FoundryMap.DEFENSE_HOLDS[_spotted_site]
@@ -163,15 +202,23 @@ func _think_defend() -> void:
 	if _rotated_to != "":
 		return
 
-	# Default setup: 2 A, 1 mid, 2 B.
-	var plan := ["A", "B", "mid", "A", "B"]
+	# This round's setup (random each round); spots spread out within a zone.
+	var plan: Array = _setup if not _setup.is_empty() else ["A", "B", "mid", "A", "B"]
 	var counters := {"A": 0, "B": 0, "mid": 0}
+	_shift_t -= 1.0 / 3.0
+	var shift_one := _shift_t <= 0.0 and my_bots.size() > 0
+	if shift_one:
+		_shift_t = rng.randf_range(12.0, 22.0)
+		var k := rng.randi() % _hold_pick.size()
+		_hold_pick[k] = (int(_hold_pick[k]) + 1 + rng.randi() % 2) % 3
 	for i in my_bots.size():
 		var b: BotCombatant = my_bots[i]
 		var where: String = plan[i % plan.size()]
 		var holds: Array = FoundryMap.DEFENSE_HOLDS[where]
-		var h: Array = holds[counters[where] % holds.size()]
+		var pick: int = (int(_hold_pick[i % _hold_pick.size()]) if not _hold_pick.is_empty() else 0) + counters[where]
+		var h: Array = holds[pick % holds.size()]
 		counters[where] += 1
-		if b.order.get("tag") != "hold_" + where:
-			b.set_order({"type": "hold", "tag": "hold_" + where, "pos": _jitter(map.wp(h[0]), 0.8),
+		var tag := "hold_%s_%s" % [where, h[0]]
+		if b.order.get("tag") != tag:
+			b.set_order({"type": "hold", "tag": tag, "pos": _jitter(map.wp(h[0]), 1.2),
 				"look": Vector3(h[1], 0, h[2])})
