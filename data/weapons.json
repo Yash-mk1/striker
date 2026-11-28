@@ -102,7 +102,7 @@
         "move_mult": 1.0,
         "scoped": false
       },
-      "model": "gun_classic",
+      "model": "gun_sidekick",
       "sound": "pistol"
     },
     {
@@ -157,7 +157,7 @@
         "move_mult": 1.0,
         "scoped": false
       },
-      "model": "gun_ghost",
+      "model": "gun_hush",
       "sound": "pistol_suppressed"
     },
     {
@@ -212,7 +212,7 @@
         "move_mult": 1.0,
         "scoped": false
       },
-      "model": "gun_sheriff",
+      "model": "gun_hammer",
       "sound": "heavy_pistol"
     },
     {
@@ -267,25 +267,15 @@
         "move_mult": 0.76,
         "scoped": false
       },
-      "model": "gun_spectre",
+      "model": "gun_wasp",
       "sound": "smg",
       "reflex": {
         "pos": [
           0.0,
-          0.075,
-          -0.04
+          0.053,
+          -0.049
         ],
-        "hide": [
-          "Micro_T_1_Short",
-          "Glass",
-          "Dial_Right_Small",
-          "Dial_Top",
-          "Dial_Right",
-          "Reticle",
-          "Mount_T_1",
-          "Mount_Left",
-          "Rear_Sight_KAC_Screw"
-        ]
+        "hide": []
       }
     },
     {
@@ -346,17 +336,15 @@
         "move_mult": 0.76,
         "scoped": false
       },
-      "model": "gun_phantom",
+      "model": "gun_kestrel",
       "sound": "rifle_suppressed",
       "reflex": {
         "pos": [
           0.0,
-          0.097,
-          -0.05
+          0.154,
+          -0.057
         ],
-        "hide": [
-          "derjat_low_M4_0"
-        ]
+        "hide": []
       }
     },
     {
@@ -405,13 +393,13 @@
         "move_mult": 0.76,
         "scoped": false
       },
-      "model": "gun_vandal",
+      "model": "gun_raptor",
       "sound": "rifle",
       "reflex": {
         "pos": [
           0.0,
-          0.087,
-          -0.085
+          0.136,
+          -0.058
         ],
         "hide": []
       }
@@ -465,7 +453,7 @@
         "move_mult": 0.5,
         "scoped": true
       },
-      "model": "gun_operator",
+      "model": "gun_longbow",
       "sound": "sniper"
     },
     {
@@ -524,8 +512,8 @@
       "reflex": {
         "pos": [
           0.0,
-          0.057,
-          -0.06
+          0.111,
+          -0.055
         ],
         "hide": []
       },
@@ -580,7 +568,7 @@
         "move_mult": 0.76,
         "scoped": false
       },
-      "model": "gun_headhunter",
+      "model": "gun_leech",
       "sound": "heavy_pistol"
     },
     {
@@ -633,7 +621,7 @@
         "move_mult": 0.6,
         "scoped": true
       },
-      "model": "gun_operator",
+      "model": "gun_innate_hunter",
       "sound": "sniper",
       "on_kill_zombie": true
     }

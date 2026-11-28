@@ -122,6 +122,9 @@ func give(weapon_id: String) -> void:
 		equip(idx, true)
 
 
+var _last_gun := 0
+
+
 func state() -> WeaponState:
 	return slots[current]
 
@@ -196,7 +199,15 @@ func tick(dt: float) -> void:
 	# Switching
 	var want_slot := PlayerInput.consume_switch()
 	if want_slot >= 0 and want_slot != current:
+		if current in [0, 1]:
+			_last_gun = current
 		equip(want_slot)
+	elif want_slot == current and want_slot in [0, 1] and slots.size() > 2 and slots[2] != null:
+		# Tap the gun you are holding again: quick-switch to the knife.
+		_last_gun = current
+		equip(2)
+	elif want_slot == 2 and current == 2 and slots[_last_gun] != null:
+		equip(_last_gun)   # tap the knife again: back to the gun you had
 	if PlayerInput.consume_cycle():
 		cycle()
 		s = state()
@@ -381,6 +392,11 @@ func _animate(dt: float, s: WeaponState) -> void:
 		return
 	_ads_blend = move_toward(_ads_blend, 1.0 if ads and equip_left <= 0.0 else 0.0, dt * 7.0)
 	m.visible = not is_scoped() and not is_reflex_view() and not is_iron_view()
+	# Only the gun in your hands is ever shown (guards against a stale model staying on screen).
+	for id in _models:
+		var other: Node3D = _models[id]
+		if other != m and other.visible:
+			other.visible = false
 
 	# Recoil punch recovers smoothly.
 	_recoil_punch = _recoil_punch.lerp(Vector2.ZERO, clampf(dt * 9.0, 0.0, 1.0))

@@ -155,7 +155,8 @@ func _crosshair_tests() -> void:
 	PlayerInput.ads_active = true
 	p.weapons.ads = true
 	await _wait(30)
-	check(absf(p.aim_screen_point().y - sz.y * 0.5) < 3.0, "aiming down sights centres it again")
+	check(absf(p.aim_screen_point().y - pt.y) < 2.0, "aiming down sights keeps the aim point where the crosshair was (%.1f px)" % absf(p.aim_screen_point().y - pt.y))
+	check(p.camera.project_ray_normal(p.aim_screen_point()).angle_to(p.aim_direction()) < deg_to_rad(0.2), "and it's still exactly on the bullet path while zoomed")
 	PlayerInput.ads_active = false
 
 

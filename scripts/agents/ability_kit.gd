@@ -55,6 +55,8 @@ func consume(slot: String) -> bool:
 		if not unlimited:
 			ult_points = 0
 		return true
+	if unlimited and Settings.infinite_ammo:
+		return true      # Training: charges always stay full
 	charges[slot] -= 1
 	var rc := float(param(slot, "recharge", 0.0))
 	if unlimited:

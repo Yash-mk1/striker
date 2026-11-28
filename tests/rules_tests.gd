@@ -126,7 +126,7 @@ func _map_tests() -> void:
 				in_spawn += 1
 	check(in_spawn == 10, "both teams start in their own spawn room, nobody on a site (%d/10)" % in_spawn)
 	# Defender barriers sit across the attackers' entrances (mains, links, mid top), never at spawn.
-	var entry_areas := ["a_choke", "b_choke", "mid_n", "a_link", "b_link"]
+	var entry_areas := ["a_choke", "b_choke", "mid_n", "a_link2", "b_link2"]
 	var sealed := {}
 	for spec in FoundryMap.BARRIERS["defend"]:
 		var hit := ""

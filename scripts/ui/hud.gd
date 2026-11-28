@@ -169,12 +169,14 @@ func _process(dt: float) -> void:
 	_kb_t = maxf(_kb_t - dt, 0.0)
 	_toast_t = maxf(_toast_t - dt, 0.0)
 	_flash_t = maxf(_flash_t - dt, 0.0)
-	for d in _dmg_dirs:
-		d.t -= dt
-	_dmg_dirs = _dmg_dirs.filter(func(d): return d.t > 0.0)
-	for f in _feed:
-		f.t -= dt
-	_feed = _feed.filter(func(f): return f.t > 0.0)
+	for i in range(_dmg_dirs.size() - 1, -1, -1):
+		_dmg_dirs[i].t -= dt
+		if _dmg_dirs[i].t <= 0.0:
+			_dmg_dirs.remove_at(i)
+	for i in range(_feed.size() - 1, -1, -1):
+		_feed[i].t -= dt
+		if _feed[i].t <= 0.0:
+			_feed.remove_at(i)
 	queue_redraw()
 
 
@@ -212,21 +214,25 @@ func _draw() -> void:
 	_draw_anchor_info(sz, u)
 
 	# Looking through a reflex sight (rifles / SMGs)
+	# Sights are drawn on the real aim point (aim_c), the same spot as the hip crosshair.
 	if w.is_reflex_view():
-		_draw_reflex(c, u, sz)
+		_draw_reflex(aim_c, u, sz)
 	elif w.is_iron_view():
-		_draw_iron(c, u, sz)
+		_draw_iron(aim_c, u, sz)
 	# Scope overlay
 	elif w.is_scoped():
+		var sc := aim_c
 		var rad := sz.y * 0.47
 		var col := Color(0, 0, 0, 1)
-		draw_rect(Rect2(0, 0, c.x - rad, sz.y), col)
-		draw_rect(Rect2(c.x + rad, 0, sz.x - c.x - rad, sz.y), col)
+		draw_rect(Rect2(0, 0, sc.x - rad, sz.y), col)
+		draw_rect(Rect2(sc.x + rad, 0, sz.x - sc.x - rad, sz.y), col)
+		draw_rect(Rect2(0, 0, sz.x, maxf(sc.y - rad, 0.0)), col)
+		draw_rect(Rect2(0, sc.y + rad, sz.x, maxf(sz.y - sc.y - rad, 0.0)), col)
 		var ring_w := rad * 0.6
-		draw_arc(c, rad + ring_w * 0.5, 0, TAU, 96, col, ring_w, true)
-		draw_line(Vector2(c.x - rad, c.y), Vector2(c.x + rad, c.y), Color(0, 0, 0, 0.9), 1.5 * u)
-		draw_line(Vector2(c.x, c.y - rad), Vector2(c.x, c.y + rad), Color(0, 0, 0, 0.9), 1.5 * u)
-		draw_circle(c, 2.0 * u, Color(1, 0.2, 0.2))
+		draw_arc(sc, rad + ring_w * 0.5, 0, TAU, 96, col, ring_w, true)
+		draw_line(Vector2(sc.x - rad, sc.y), Vector2(sc.x + rad, sc.y), Color(0, 0, 0, 0.9), 1.5 * u)
+		draw_line(Vector2(sc.x, sc.y - rad), Vector2(sc.x, sc.y + rad), Color(0, 0, 0, 0.9), 1.5 * u)
+		draw_circle(sc, 2.0 * u, Color(1, 0.2, 0.2))
 	elif not w.is_iron_view():
 		_draw_crosshair(aim_c, u, sz)
 
@@ -327,10 +333,9 @@ func _draw() -> void:
 		KillBanner.draw_badge(self, (pl[0] as Vector2) * sz, KillBanner.RADIUS * float(pl[1]) * sz.y / 720.0, _kb_head,
 			clampf(_kb_t / 0.35, 0.0, 1.0), _kb_count, age / 0.15)
 	if Settings.show_fps:
-		# FPS plus what the GPU is drawing, so the map's cost can be checked on each phone.
-		_text(Vector2(12 * u, 22 * u), "%d FPS  •  %d draws  •  %dk tris" % [Engine.get_frames_per_second(),
-			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
-			int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)], int(14 * u), Color(0.6, 1, 0.6, 0.8))
+		# FPS, frame time, slowest recent frame, hitches and what the GPU is drawing: screenshot this when reporting lag.
+		var line := PerfGovernor.current.status_line() if PerfGovernor.current else "%d FPS" % Engine.get_frames_per_second()
+		_text(Vector2(12 * u, 22 * u), line, int(14 * u), Color(0.6, 1, 0.6, 0.85))
 	if Net.is_client():
 		# Your connection to the host: green under 80 ms, yellow under 150, red above.
 		var ping := Net.my_ping
@@ -386,40 +391,41 @@ func _draw_reflex(c: Vector2, u: float, sz: Vector2) -> void:
 ## Pistol iron sights seen from behind the slide: the slide fills the lower screen, the rear
 ## sight is two blocks with a notch between them and the front post stands centred in it.
 func _draw_iron(c: Vector2, u: float, sz: Vector2) -> void:
+	# Everything is placed from the screen centre `c`, the same point the hip crosshair marks and
+	# the shot goes to: the white dot on the front post sits exactly there on every screen shape.
 	var steel := Color(0.07, 0.075, 0.085, 0.98)
 	var edge := Color(0.26, 0.28, 0.31, 0.9)
 	var skin := Color(0.84, 0.64, 0.54, 1.0)
 	var sy := sz.y
-	var top := c.y + sy * 0.16               # top of the slide
-	# Slide: a narrow band that widens towards you, with a lit top edge.
+	var pw := sy * 0.011                       # front post width
+	var post_top := c.y - pw * 0.5             # dot centre == c
+	var gap := sy * 0.022                      # half-width of the rear notch
+	var bw := sy * 0.05
+	var bh := sy * 0.05
+	var rear_top := post_top                   # rear sight top level with the post top
+	var slide_top := rear_top + bh * 0.6
+	# Slide: narrow at the sights, widening down to the bottom of the screen.
 	var sl := PackedVector2Array([
-		Vector2(c.x - sy * 0.17, sy), Vector2(c.x - sy * 0.085, top),
-		Vector2(c.x + sy * 0.085, top), Vector2(c.x + sy * 0.17, sy)])
+		Vector2(c.x - sy * 0.13, sy), Vector2(c.x - sy * 0.065, slide_top),
+		Vector2(c.x + sy * 0.065, slide_top), Vector2(c.x + sy * 0.13, sy)])
 	draw_colored_polygon(sl, steel)
 	draw_line(sl[1], sl[2], edge, 2.0 * u)
-	# Both hands wrap the grip: palms at the sides of the slide, low on screen.
+	# Hands wrap the grip low on the screen.
 	for sx in [-1.0, 1.0]:
-		var hc := Vector2(c.x + sx * sy * 0.215, sy * 0.99)
+		var hc := Vector2(c.x + sx * sy * 0.17, sy * 0.99)
 		draw_set_transform(hc, sx * 0.35, Vector2(0.8, 1.0))
-		draw_circle(Vector2.ZERO, sy * 0.085, skin)
-		draw_circle(Vector2(0, -sy * 0.03), sy * 0.06, skin.lightened(0.06))
+		draw_circle(Vector2.ZERO, sy * 0.08, skin)
+		draw_circle(Vector2(0, -sy * 0.03), sy * 0.055, skin.lightened(0.06))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# Rear sight: two blocks with the notch between them.
-	var gap := sy * 0.022
-	var bw := sy * 0.05
-	var bh := sy * 0.048
-	var by := top - bh * 0.55
-	draw_rect(Rect2(c.x - gap - bw, by, bw, bh), steel)
-	draw_rect(Rect2(c.x + gap, by, bw, bh), steel)
-	draw_line(Vector2(c.x - gap - bw, by), Vector2(c.x - gap, by), edge, 1.5 * u)
-	draw_line(Vector2(c.x + gap, by), Vector2(c.x + gap + bw, by), edge, 1.5 * u)
-	# Front post: centred in the notch, white dot on top.
-	var pw := sy * 0.011
-	var ph := sy * 0.05
-	var fy := by - ph * 0.7
-	draw_rect(Rect2(c.x - pw * 0.5, fy, pw, ph), steel)
-	draw_circle(Vector2(c.x, fy + pw * 0.5), pw * 0.4, Color(1, 1, 1, 0.95))
-	draw_rect(Rect2(0, 0, sz.x, sz.y), Color(0, 0, 0, 0.1))
+	draw_rect(Rect2(c.x - gap - bw, rear_top, bw, bh), steel)
+	draw_rect(Rect2(c.x + gap, rear_top, bw, bh), steel)
+	draw_line(Vector2(c.x - gap - bw, rear_top), Vector2(c.x - gap, rear_top), edge, 1.5 * u)
+	draw_line(Vector2(c.x + gap, rear_top), Vector2(c.x + gap + bw, rear_top), edge, 1.5 * u)
+	# Front post in the notch, white dot on top = the aim point.
+	draw_rect(Rect2(c.x - pw * 0.5, post_top, pw, bh * 1.1), steel)
+	draw_circle(c, pw * 0.42, Color(1, 1, 1, 0.95))
+	draw_rect(Rect2(0, 0, sz.x, sz.y), Color(0, 0, 0, 0.08))
 
 
 func _draw_crosshair(c: Vector2, u: float, sz: Vector2) -> void:

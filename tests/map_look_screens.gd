@@ -2,14 +2,16 @@ extends Node
 ## Screenshots of the dressed map + draw-call/triangle counts per view (needs xvfb).
 const OUT := "user://shots_look/"
 const VIEWS := [
-	["01_a_site", Vector3(-25, 1.7, -9), Vector3(-37, 1.6, -26)],
-	["02_b_site", Vector3(25, 1.7, -9), Vector3(37, 1.8, -26)],
+	["01_a_site", Vector3(-20, 1.7, -18), Vector3(-35, 1.6, -17)],
+	["02_b_site", Vector3(20, 1.7, -18), Vector3(35, 1.8, -17)],
 	["03_library", Vector3(0, 1.7, 9.5), Vector3(0, 2.6, 0)],
-	["04_library_side", Vector3(-9, 1.7, -8), Vector3(2, 2.2, 2)],
+	["04_court_to_link", Vector3(-2, 1.7, -7), Vector3(-18, 1.6, -7)],
 	["05_mid_hall", Vector3(0, 1.7, 33), Vector3(0, 1.5, 10)],
 	["06_a_main", Vector3(-31, 1.7, 40), Vector3(-31, 1.6, 0)],
 	["07_def_spawn", Vector3(0, 1.7, -32), Vector3(0, 2.0, -48)],
 	["08_overview", Vector3(0, 55, 48), Vector3(0, 0, -6)],
+	["09_link_bend", Vector3(-14, 1.7, -8), Vector3(-14, 1.6, -22)],
+	["10_link_to_site", Vector3(-15, 1.7, -20), Vector3(-30, 1.6, -19)],
 ]
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)

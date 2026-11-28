@@ -32,8 +32,14 @@ const AREAS := {
 	"mid_s": [-4, 4, 10, 36],
 	"courtyard": [-10, 10, -10, 10],
 	"mid_n": [-4, 4, -36, -10],
-	"a_link": [-22, -10, -14, -4],
-	"b_link": [10, 22, -14, -4],
+	# Links are bent twice: from the courtyard you step into a small arch hall, turn north up a narrow covered
+	# passage, then turn west into the site. No sightline runs from mid into a site (or from site to site).
+	"a_link": [-22, -16, -24, -16],
+	"a_link3": [-16, -12, -24, -10],
+	"a_link2": [-16, -10, -10, -4],
+	"b_link": [16, 22, -24, -16],
+	"b_link3": [12, 16, -24, -10],
+	"b_link2": [10, 16, -10, -4],
 	"site_a": [-42, -22, -28, -6],
 	"site_b": [22, 42, -28, -6],
 	"def_spawn": [-10, 10, -48, -30],
@@ -44,7 +50,7 @@ const AREAS := {
 const CALLOUTS := {
 	"atk_spawn": "Attacker Spawn", "lobby_w": "A Lobby", "a_main": "A Main", "lobby_e": "B Lobby",
 	"b_main": "B Main", "mid_s": "Mid Bottom", "courtyard": "Courtyard", "mid_n": "Mid Top",
-	"a_link": "A Link", "b_link": "B Link", "site_a": "A Site", "site_b": "B Site",
+	"a_link": "A Link", "b_link": "B Link", "a_link2": "A Arch", "b_link2": "B Arch", "a_link3": "A Passage", "b_link3": "B Passage", "site_a": "A Site", "site_b": "B Site",
 	"def_spawn": "Defender Spawn", "def_w": "A Heaven Path", "def_e": "B Heaven Path",
 	"a_choke": "A Main Choke", "b_choke": "B Main Choke",
 }
@@ -69,15 +75,15 @@ const PLANT_ZONES := {"A": [-40, -24, -26, -8], "B": [24, 40, -26, -8]}
 const WAYPOINTS := {
 	"atk_spawn": [0, 42], "lobby_w": [-22, 39], "a_main_s": [-31, 39], "a_main_mid": [-31, 20],
 	"a_main_n": [-31, 2], "a_site_entry": [-31, -8], "a_site": [-32, -14], "a_plant": [-33, -17],
-	"a_site_back": [-30, -25], "a_site_w": [-40, -16], "a_site_e": [-24, -12],
-	"a_link_w": [-19, -9], "a_link_e": [-13, -9],
+	"a_site_back": [-30, -25], "a_site_w": [-40, -16], "a_site_e": [-25, -15],
+	"a_link_g": [-22, -20], "a_link_w": [-18, -20], "a_link_m": [-14, -20], "a_link_e": [-13, -7],
 	"courtyard": [0, 6], "court_w": [-7, -7], "court_e": [7, -7], "court_n": [0, -8],
 	"mid_s_low": [0, 15], "mid_s_high": [0, 30], "mid_n_low": [0, -15], "mid_n_high": [0, -26],
 	"def_spawn": [0, -40], "def_w_e": [-14, -33], "def_w_w": [-28, -33],
 	"lobby_e": [22, 39], "b_main_s": [31, 39], "b_main_mid": [31, 20],
 	"b_main_n": [31, 2], "b_site_entry": [31, -8], "b_site": [32, -14], "b_plant": [33, -17],
-	"b_site_back": [30, -25], "b_site_e": [40, -16], "b_site_w": [24, -12],
-	"b_link_e": [19, -9], "b_link_w": [13, -9],
+	"b_site_back": [30, -25], "b_site_e": [40, -16], "b_site_w": [25, -15],
+	"b_link_g": [22, -20], "b_link_e": [18, -20], "b_link_m": [14, -20], "b_link_w": [13, -7],
 	"def_e_w": [14, -33], "def_e_e": [28, -33],
 }
 
@@ -85,21 +91,21 @@ const EDGES := [
 	["atk_spawn", "lobby_w"], ["lobby_w", "a_main_s"], ["a_main_s", "a_main_mid"], ["a_main_mid", "a_main_n"],
 	["a_main_n", "a_site_entry"], ["a_site_entry", "a_site"], ["a_site", "a_plant"], ["a_site", "a_site_back"],
 	["a_site", "a_site_w"], ["a_site", "a_site_e"], ["a_plant", "a_site_back"], ["a_plant", "a_site_w"],
-	["a_site_e", "a_link_w"], ["a_link_w", "a_link_e"], ["a_link_e", "court_w"], ["court_w", "courtyard"],
+	["a_site_e", "a_link_g"], ["a_link_g", "a_link_w"], ["a_link_w", "a_link_m"], ["a_link_m", "a_link_e"], ["a_link_e", "court_w"], ["court_w", "courtyard"],
 	["courtyard", "mid_s_low"], ["mid_s_low", "mid_s_high"], ["mid_s_high", "atk_spawn"],
 	["court_w", "court_n"], ["court_n", "mid_n_low"], ["mid_n_low", "mid_n_high"], ["mid_n_high", "def_spawn"],
 	["def_spawn", "def_w_e"], ["def_w_e", "def_w_w"], ["def_w_w", "a_site_back"],
 	["atk_spawn", "lobby_e"], ["lobby_e", "b_main_s"], ["b_main_s", "b_main_mid"], ["b_main_mid", "b_main_n"],
 	["b_main_n", "b_site_entry"], ["b_site_entry", "b_site"], ["b_site", "b_plant"], ["b_site", "b_site_back"],
 	["b_site", "b_site_e"], ["b_site", "b_site_w"], ["b_plant", "b_site_back"], ["b_plant", "b_site_e"],
-	["b_site_w", "b_link_e"], ["b_link_e", "b_link_w"], ["b_link_w", "court_e"], ["court_e", "courtyard"],
+	["b_site_w", "b_link_g"], ["b_link_g", "b_link_e"], ["b_link_e", "b_link_m"], ["b_link_m", "b_link_w"], ["b_link_w", "court_e"], ["court_e", "courtyard"],
 	["court_e", "court_n"], ["def_spawn", "def_e_w"], ["def_e_w", "def_e_e"], ["def_e_e", "b_site_back"],
 ]
 
 # Hold spots: [waypoint, look-at x, look-at z]
 const DEFENSE_HOLDS := {
-	"A": [["a_site_back", -31, -6], ["a_site_w", -31, -4], ["a_site_e", -16, -9]],
-	"B": [["b_site_back", 31, -6], ["b_site_e", 31, -4], ["b_site_w", 16, -9]],
+	"A": [["a_site_back", -31, -6], ["a_site_w", -31, -4], ["a_site_e", -19, -20]],
+	"B": [["b_site_back", 31, -6], ["b_site_e", 31, -4], ["b_site_w", 19, -20]],
 	"mid": [["mid_n_low", 0, 12]],
 }
 const POST_PLANT_HOLDS := {
@@ -120,12 +126,17 @@ const SPAWNS := {
 const ENTRANCES := [
 	[-30, 1.5, 0.0, 8.0], [30, 1.5, 0.0, 8.0],            # A / B main choke (where attackers come out of main)
 	[-30, -6.0, 0.0, 8.0], [30, -6.0, 0.0, 8.0],          # main choke -> site
-	[-22, -10.0, PI * 0.5, 8.0], [22, -10.0, PI * 0.5, 8.0],  # link -> site
+	[-22, -20.0, PI * 0.5, 8.0], [22, -20.0, PI * 0.5, 8.0],  # link -> site
 	[-10, -7.0, PI * 0.5, 6.0], [10, -7.0, PI * 0.5, 6.0],    # link -> courtyard
 	[0, -10.0, 0.0, 8.0], [0, 10.0, 0.0, 8.0],            # mid top / mid bottom -> courtyard
 	[-26, -28.0, 0.0, 8.0], [26, -28.0, 0.0, 8.0],        # heaven path -> site
 ]
 const SNAP_RADIUS := 4.5
+
+# Rooms with a ceiling (drawn by FoundryDressing: wooden underside + tiled roof): Haven-style covered passages,
+# spawns and lobbies. Sites, the courtyard and the long mains stay open to the sky.
+const ROOFED := ["a_link", "a_link2", "a_link3", "b_link", "b_link2", "b_link3", "def_w", "def_e", "a_choke", "b_choke",
+	"atk_spawn", "def_spawn", "lobby_w", "lobby_e"]
 
 # Buy-phase barriers: [center x, center z, size x, size z]. Each team waits in its own spawn
 # behind its own barriers (red for attackers, blue for defenders) until the round starts.
@@ -219,7 +230,7 @@ static func is_walkable_point(x: float, z: float) -> bool:
 
 
 static func area_at(pos: Vector3) -> String:
-	for k in ["site_a", "site_b", "atk_spawn", "def_spawn", "courtyard", "a_link", "b_link",
+	for k in ["site_a", "site_b", "atk_spawn", "def_spawn", "courtyard", "a_link", "b_link", "a_link2", "b_link2", "a_link3", "b_link3",
 			"a_main", "b_main", "mid_s", "mid_n", "lobby_w", "lobby_e", "def_w", "def_e"]:
 		var r: Array = AREAS[k]
 		if pos.x >= r[0] and pos.x <= r[1] and pos.z >= r[2] and pos.z <= r[3]:

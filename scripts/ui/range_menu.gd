@@ -201,9 +201,9 @@ func _build_range() -> Control:
 	strafe.button_pressed = true
 	strafe.toggled.connect(func(on): range_ctl.set_bots_strafe(on))
 	v.add_child(strafe)
-	v.add_child(_section("AMMO"))
+	v.add_child(_section("AMMO & ABILITIES"))
 	var inf := CheckButton.new()
-	inf.text = "Infinite ammo (magazine never empties, no reloading)"
+	inf.text = "Unlimited: magazines and ability charges always stay full"
 	inf.add_theme_font_size_override("font_size", 20)
 	inf.button_pressed = Settings.infinite_ammo
 	inf.toggled.connect(func(on):
@@ -211,7 +211,9 @@ func _build_range() -> Control:
 		Settings.save_settings()
 		if on and player.weapons:
 			player.weapons.refill_mags()
-		Events.toast.emit("Infinite ammo %s" % ("ON" if on else "OFF")))
+		if on and player.kit:
+			player.kit.fill_for_training()
+		Events.toast.emit("Unlimited ammo & abilities %s" % ("ON" if on else "OFF")))
 	v.add_child(inf)
 	v.add_child(_section("DUEL BOT"))
 	var duel := CheckButton.new()

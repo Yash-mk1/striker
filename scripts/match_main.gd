@@ -8,6 +8,7 @@ var touch: TouchControls
 var buy_menu: BuyMenu
 var pause: Control
 var tactical: TacticalMap
+var map_view: MapViewer
 var ability_input: AbilityInput
 
 
@@ -40,6 +41,11 @@ func _ready() -> void:
 	tactical.bounds = FoundryMap.BOUNDS
 	tactical.areas = FoundryMap.AREAS.values()
 	ui.add_child(tactical)
+	map_view = MapViewer.new()
+	map_view.manager = manager
+	map_view.hud = match_hud
+	map_view.blocked = func(): return tactical.visible or buy_menu.visible or pause.visible
+	ui.add_child(map_view)
 	ability_input = AbilityInput.new()
 	ability_input.player = manager.human
 	ability_input.world = manager.world
@@ -57,6 +63,7 @@ func _ready() -> void:
 		if manager.human_stats and manager.human_stats.alive:
 			_open_buy())
 	PerfGovernor.attach(self, get_viewport(), manager.map.sun)
+	EffectsPool.warm_up.call_deferred(manager.human.camera if manager.human else null)
 	if Net.online:
 		Net.register_match(manager)
 	else:
@@ -82,7 +89,7 @@ func _process(_dt: float) -> void:
 		else:
 			_open_buy()
 	# Hide the touch controls while a menu needs taps.
-	var menu_open := buy_menu.visible or pause.visible or tactical.visible
+	var menu_open := buy_menu.visible or pause.visible or tactical.visible or map_view.visible
 	touch.visible = Settings.use_touch_ui() and not menu_open
 	if menu_open:
 		PlayerInput.fire_held = false

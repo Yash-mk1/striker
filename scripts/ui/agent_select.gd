@@ -90,6 +90,28 @@ func _ready() -> void:
 		Net.lobby_changed.connect(_refresh)
 	select(_sel)
 	_render_portraits.call_deferred()
+	_animate_open()
+
+
+var _right_panel: PanelContainer
+var _left_panel: PanelContainer
+
+
+## Opening: side panels slide in, portrait tiles pop in one after another.
+func _animate_open() -> void:
+	var tw := create_tween().set_parallel(true)
+	for pnl in [_left_panel, _right_panel]:
+		if pnl:
+			pnl.modulate.a = 0.0
+			tw.tween_property(pnl, "modulate:a", 1.0, 0.3)
+	var i := 0
+	for id in GameData.agent_order:
+		var b: Button = _tiles[id]
+		b.modulate.a = 0.0
+		tw.tween_property(b, "modulate:a", 1.0, 0.18).set_delay(0.08 + i * 0.035)
+		i += 1
+	_lock_btn.modulate.a = 0.0
+	tw.tween_property(_lock_btn, "modulate:a", 1.0, 0.3).set_delay(0.3)
 
 
 func _exit_tree() -> void:
@@ -142,6 +164,7 @@ func _label(t: String, size: int, col := Color.WHITE) -> Label:
 
 func _build_left() -> void:
 	var p := _panel(true)
+	_left_panel = p
 	add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
@@ -219,6 +242,7 @@ func _build_left() -> void:
 
 func _build_right() -> void:
 	var p := _panel(false)
+	_right_panel = p
 	add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
@@ -332,11 +356,39 @@ func select(id: String) -> void:
 	for sl in _ab_btns:
 		(_ab_btns[sl] as Button).text = sl
 	_show_ability("C")
-	_stage.inspect_yaw = 0.0
 	_stage.set_lineup([{"agent": id, "name": "", "team": 0}])
 	_refresh_tiles()
 	_update_lock()
 	_update_squad()
+	_animate_select(id)
+
+
+var _sel_tw: Tween
+
+
+## Picking an agent: name types in, the info panel fades up, abilities pop in, the tile bounces.
+func _animate_select(id: String) -> void:
+	if _sel_tw and _sel_tw.is_valid():
+		_sel_tw.kill()
+	_sel_tw = create_tween().set_parallel(true)
+	_name_lbl.visible_ratio = 0.0
+	_sel_tw.tween_property(_name_lbl, "visible_ratio", 1.0, 0.35)
+	_role_lbl.modulate.a = 0.0
+	_sel_tw.tween_property(_role_lbl, "modulate:a", 1.0, 0.25)
+	var i := 0
+	for sl in ["C", "Q", "E", "X"]:
+		var ab: Button = _ab_btns[sl]
+		ab.modulate.a = 0.0
+		_sel_tw.tween_property(ab, "modulate:a", 1.0, 0.2).set_delay(0.12 + i * 0.07)
+		i += 1
+	for l in [_ab_name, _ab_desc, _role_desc]:
+		l.modulate.a = 0.0
+		_sel_tw.tween_property(l, "modulate:a", 1.0, 0.3).set_delay(0.3)
+	if _tiles.has(id):
+		var t: Button = _tiles[id]
+		t.pivot_offset = t.size * 0.5
+		t.scale = Vector2.ONE * 0.86
+		_sel_tw.tween_property(t, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _show_ability(slot: String) -> void:
@@ -373,9 +425,49 @@ func lock() -> void:
 	if cb.is_valid():
 		cb.call(_sel)
 	locked.emit(_sel)
-	await get_tree().create_timer(0.45).timeout
+	_animate_lock()
+	await get_tree().create_timer(1.15).timeout
 	if is_inside_tree():
 		_close()
+
+
+var lock_stamp: Label
+
+
+## Lock-in: white flash, the agent drops into a ready stance, a big LOCKED IN slams onto the screen.
+func _animate_lock() -> void:
+	var a := GameData.agent(_sel)
+	var pal: Array = a.get("palette", {}).get("secondary", [1, 1, 1])
+	var accent := Color(float(pal[0]), float(pal[1]), float(pal[2]))
+	_stage.play_lock(accent)
+	Sfx.play("round_win", -6.0)
+	var flash := ColorRect.new()
+	flash.color = Color(1, 1, 1, 0.55)
+	flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(flash)
+	flash.create_tween().tween_property(flash, "color:a", 0.0, 0.35)
+	lock_stamp = Label.new()
+	lock_stamp.text = "%s\nLOCKED IN" % str(a.get("name", "")).to_upper()
+	lock_stamp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lock_stamp.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lock_stamp.add_theme_font_size_override("font_size", 64)
+	lock_stamp.add_theme_color_override("font_color", accent.lerp(Color.WHITE, 0.4))
+	lock_stamp.add_theme_constant_override("outline_size", 14)
+	lock_stamp.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	lock_stamp.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lock_stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(lock_stamp)
+	await get_tree().process_frame
+	lock_stamp.pivot_offset = lock_stamp.size * 0.5
+	lock_stamp.scale = Vector2.ONE * 2.2
+	lock_stamp.modulate.a = 0.0
+	var tw := lock_stamp.create_tween().set_parallel(true)
+	tw.tween_property(lock_stamp, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lock_stamp, "modulate:a", 1.0, 0.18)
+	var tw2 := create_tween().set_parallel(true)
+	for pnl in [_left_panel, _right_panel]:
+		tw2.tween_property(pnl, "modulate:a", 0.35, 0.3)
 
 
 func _close() -> void:
@@ -414,6 +506,10 @@ func _render_portraits() -> void:
 	vp.add_child(cam)
 	cam.position = Vector3(0.0, 1.62, 1.45)
 	cam.look_at(Vector3(0.0, 1.52, 0.0), Vector3.UP)
+	# Warm-up render: the very first frame of a new viewport can come back empty.
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
 	for id in missing:
 		if not is_inside_tree():
 			return
@@ -426,6 +522,7 @@ func _render_portraits() -> void:
 			anim.play("idle")
 			anim.seek(0.2, true)
 		vp.add_child(body)
+		await get_tree().process_frame     # let the idle pose apply before the shot
 		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw

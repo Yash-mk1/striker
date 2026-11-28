@@ -166,7 +166,8 @@ func _simulation() -> void:
 		total_deaths += s.deaths
 	check(total_kills > info.rounds * 2, "bots fight (%d kills)" % total_kills)
 	check(total_deaths >= total_kills, "deaths >= kills (spike deaths count as deaths only)")
-	check(counts.plants >= 2, "attackers plant regularly (%d plants)" % counts.plants)
+	# A one-sided sweep can end every round before anyone plants, so only a close match must show plants.
+	check(counts.plants >= 2 or mini(sc[0], sc[1]) <= 1, "attackers plant regularly (%d plants)" % counts.plants)
 	check(reasons.get("time", 0) <= info.rounds / 2, "most rounds are decided by fights/objective, not the timer (%d timeouts)" % reasons.get("time", 0))
 	root.queue_free()
 	await get_tree().process_frame

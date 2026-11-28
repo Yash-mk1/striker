@@ -155,6 +155,8 @@ func set_lineup(entries: Array) -> void:
 			anim.play("idle")
 			anim.seek(randf() * 1.5, true)
 		if solo:
+			_give_gun(body, str(ROLE_GUN.get(str(def.get("role", "")), "raptor")))
+			_intro(body, anim, accent)
 			continue
 		_give_gun(body, ["raptor", "kestrel", "wasp", "longbow", "hammer"][i])
 		var lbl := Label3D.new()
@@ -166,6 +168,88 @@ func set_lineup(entries: Array) -> void:
 		lbl.position = Vector3(0, 2.15, 0)
 		lbl.modulate = Color(1, 1, 1) if i == 0 else Color(1, 1, 1, 0.85)
 		slot.add_child(lbl)
+
+
+## Agent select: each role carries its signature gun.
+const ROLE_GUN := {"Assault": "kestrel", "Recon": "raptor", "Control": "wasp", "Anchor": "longbow"}
+var _intro_tw: Tween
+var _flare: OmniLight3D
+
+
+## Agent select entrance: the agent walks in from the side, turns to face you, the pad lights up.
+func _intro(body: Node3D, anim: AnimationPlayer, accent: Color) -> void:
+	if _intro_tw and _intro_tw.is_valid():
+		_intro_tw.kill()
+	body.position = Vector3(-1.6, 0, 0.0)
+	inspect_yaw = PI * 0.5
+	_idle_since = -1.2
+	if anim and anim.has_animation("walk"):
+		anim.get_animation("walk").loop_mode = Animation.LOOP_LINEAR
+		anim.play("walk", 0.1)
+	if _flare == null:
+		_flare = OmniLight3D.new()
+		_flare.position = Vector3(0, 1.6, 1.2)
+		_flare.omni_range = 5.0
+		_vp.add_child(_flare)
+	_flare.light_color = accent
+	_flare.light_energy = 0.0
+	_intro_tw = create_tween()
+	_intro_tw.tween_property(body, "position:x", 0.0, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_intro_tw.parallel().tween_property(_flare, "light_energy", 3.0, 0.4)
+	_intro_tw.tween_callback(func():
+		if anim and anim.has_animation("idle"):
+			anim.play("idle", 0.25))
+	_intro_tw.tween_property(self, "inspect_yaw", 0.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_intro_tw.parallel().tween_property(_flare, "light_energy", 0.8, 0.8)
+	_pad_pulse(accent)
+
+
+## A ring of light expanding from the pad.
+func _pad_pulse(accent: Color, strength := 1.0) -> void:
+	if _slots.get_child_count() == 0:
+		return
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.7
+	tm.outer_radius = 0.78
+	tm.rings = 32
+	ring.mesh = tm
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(accent, 0.9 * strength)
+	ring.material_override = mat
+	ring.position.y = 0.14
+	_slots.get_child(0).add_child(ring)
+	var tw := ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3.ONE * (2.6 + strength), 0.7)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.7)
+	tw.chain().tween_callback(ring.queue_free)
+
+
+## Lock-in: the agent drops into a ready crouch and stands, a burst of light, camera pushes in.
+func play_lock(accent: Color) -> void:
+	if _slots.get_child_count() == 0:
+		return
+	var anim := _slots.get_child(0).find_child("AnimationPlayer", true, false) as AnimationPlayer
+	inspect_yaw = 0.0
+	_idle_since = -3.0
+	if anim and anim.has_animation("crouch"):
+		anim.play("crouch", 0.12)
+		get_tree().create_timer(0.35).timeout.connect(func():
+			if is_instance_valid(anim) and anim.has_animation("idle"):
+				anim.play("idle", 0.2))
+	_pad_pulse(accent, 1.6)
+	if _flare:
+		_flare.light_color = accent
+		var tw := create_tween()
+		tw.tween_property(_flare, "light_energy", 6.0, 0.12)
+		tw.tween_property(_flare, "light_energy", 1.2, 0.6)
+	if _cam:
+		var tw2 := create_tween()
+		tw2.tween_property(_cam, "position", Vector3(0.0, 1.3, 3.1), 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 ## Same hold as in matches: gun in front of the chest, both hands on it.

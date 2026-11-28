@@ -14,30 +14,41 @@ const TILE := {   # metres per texture repeat
 	"corrugated_iron": 2.2, "painted_metal_shutter": 2.4, "green_metal_rust": 3.0, "concrete_floor_painted": 3.2,
 	"dark_wood": 1.6, "wood_floor": 2.2, "painted_plaster_wall": 3.0, "marble_01": 2.4,
 	"concrete_wall_003": 4.5, "asphalt_02": 4.0, "metal_grate_rusty": 1.6, "rusty_metal_sheet": 2.6,
+	# sunny-town set (procedural, tools/art/make_town_assets.py)
+	"stucco_terracotta": 3.0, "stucco_lavender": 3.0, "stucco_cream": 3.0, "sandstone_tiles": 2.4,
+	"terracotta_tiles": 2.2, "stone_blocks": 2.0, "roof_tiles": 2.4, "wood_planks": 1.6,
 }
 # Lookup order matters where areas overlap (e.g. mid top runs into defender spawn).
-const AREA_ORDER := ["site_a", "site_b", "atk_spawn", "def_spawn", "courtyard", "a_link", "b_link",
+const AREA_ORDER := ["site_a", "site_b", "atk_spawn", "def_spawn", "courtyard", "a_link", "b_link", "a_link2", "b_link2", "a_link3", "b_link3",
 	"a_choke", "b_choke", "a_main", "b_main", "mid_s", "mid_n", "lobby_w", "lobby_e", "def_w", "def_e"]
+# Colour identity: A side = terracotta, B side = lavender, middle + links = cream.
 const FLOOR := {
-	"site_a": "concrete_floor_worn_001", "site_b": "concrete_floor_painted", "courtyard": "wood_floor",
-	"mid_s": "wood_floor", "mid_n": "wood_floor", "atk_spawn": "asphalt_02", "lobby_w": "asphalt_02",
-	"lobby_e": "asphalt_02", "a_main": "asphalt_02", "b_main": "asphalt_02", "a_choke": "concrete_floor_worn_001",
-	"b_choke": "concrete_floor_painted", "a_link": "metal_grate_rusty", "b_link": "metal_grate_rusty",
-	"def_spawn": "concrete_floor_painted", "def_w": "metal_plate", "def_e": "metal_plate",
+	"site_a": "terracotta_tiles", "site_b": "sandstone_tiles", "courtyard": "wood_floor",
+	"mid_s": "terracotta_tiles", "mid_n": "terracotta_tiles", "atk_spawn": "sandstone_tiles", "lobby_w": "sandstone_tiles",
+	"lobby_e": "sandstone_tiles", "a_main": "sandstone_tiles", "b_main": "sandstone_tiles", "a_choke": "sandstone_tiles",
+	"b_choke": "sandstone_tiles", "a_link": "wood_planks", "b_link": "wood_planks", "a_link2": "terracotta_tiles", "b_link2": "terracotta_tiles", "a_link3": "terracotta_tiles", "b_link3": "terracotta_tiles",
+	"def_spawn": "terracotta_tiles", "def_w": "sandstone_tiles", "def_e": "sandstone_tiles",
 }
 const WALL := {
-	"site_a": "red_brick_03", "site_b": "corrugated_iron", "courtyard": "painted_plaster_wall",
-	"mid_s": "painted_plaster_wall", "mid_n": "painted_plaster_wall", "atk_spawn": "concrete_wall_003",
-	"lobby_w": "concrete_wall_003", "lobby_e": "concrete_wall_003", "a_main": "red_brick_03",
-	"a_choke": "red_brick_03", "b_main": "corrugated_iron", "b_choke": "corrugated_iron", "a_link": "red_brick_03",
-	"b_link": "corrugated_iron", "def_spawn": "painted_plaster_wall", "def_w": "red_brick_03", "def_e": "corrugated_iron",
+	"site_a": "stucco_terracotta", "site_b": "stucco_lavender", "courtyard": "stucco_cream",
+	"mid_s": "stucco_cream", "mid_n": "stucco_cream", "atk_spawn": "stucco_cream",
+	"lobby_w": "stucco_terracotta", "lobby_e": "stucco_lavender", "a_main": "stucco_terracotta",
+	"a_choke": "stucco_terracotta", "b_main": "stucco_lavender", "b_choke": "stucco_lavender", "a_link": "stucco_cream",
+	"b_link": "stucco_cream", "a_link2": "stucco_cream", "b_link2": "stucco_cream", "a_link3": "stucco_cream", "b_link3": "stucco_cream", "def_spawn": "stucco_lavender", "def_w": "stucco_terracotta", "def_e": "stucco_lavender",
 }
-# Lower band of the wall (height m, texture): bookshelves in the library, wood panelling in the mid halls.
+# Lower band of the wall (height m, texture): bookshelves in the library, wood panelling in the mid halls,
+# sandstone blocks everywhere else.
 const WAINSCOT := {
 	"courtyard": [3.4, "_bookshelf"], "mid_s": [1.2, "dark_wood"], "mid_n": [1.2, "dark_wood"],
-	"a_main": [0.9, "rusty_metal_sheet"], "b_main": [0.8, "green_metal_rust"], "site_b": [1.0, "green_metal_rust"],
-	"def_spawn": [1.3, "metal_plate"], "atk_spawn": [0.6, "rusty_metal_sheet"],
+	"a_main": [1.0, "stone_blocks"], "b_main": [1.0, "stone_blocks"], "site_a": [1.0, "stone_blocks"],
+	"site_b": [1.0, "stone_blocks"], "def_spawn": [1.0, "stone_blocks"], "atk_spawn": [1.0, "stone_blocks"],
+	"a_choke": [1.0, "stone_blocks"], "b_choke": [1.0, "stone_blocks"], "lobby_w": [1.0, "stone_blocks"],
+	"lobby_e": [1.0, "stone_blocks"], "def_w": [1.0, "stone_blocks"], "def_e": [1.0, "stone_blocks"],
+	"a_link": [1.0, "stone_blocks"], "b_link": [1.0, "stone_blocks"], "a_link2": [1.0, "stone_blocks"], "b_link2": [1.0, "stone_blocks"], "a_link3": [1.0, "stone_blocks"], "b_link3": [1.0, "stone_blocks"],
 }
+const TRIM_H := 0.45        # cream cornice band under the roof line
+const TRIM_OUT := 0.07
+const WINDOW_ATLAS := "res://assets/textures/window_atlas/window_atlas.png"
 
 # Albedo multipliers: tames the bright / very orange scans so players stay the brightest thing.
 const TINT := {
@@ -45,7 +56,9 @@ const TINT := {
 	"concrete_wall_003": Color(0.68, 0.66, 0.64), "painted_plaster_wall": Color(0.86, 0.84, 0.8),
 	"concrete_floor_worn_001": Color(0.78, 0.76, 0.74), "red_brick_03": Color(0.9, 0.86, 0.84),
 	"marble_01": Color(0.92, 0.9, 0.86), "corrugated_iron": Color(0.82, 0.84, 0.86),
-	"_tops": Color(0.36, 0.35, 0.34),
+	"stucco_terracotta": Color(0.97, 0.95, 0.94), "stucco_lavender": Color(0.97, 0.97, 1.0),
+	"stone_blocks": Color(0.88, 0.86, 0.83), "sandstone_tiles": Color(0.84, 0.82, 0.79),
+	"stucco_cream": Color(0.9, 0.86, 0.8), "terracotta_tiles": Color(0.92, 0.9, 0.88), "wood_floor": Color(0.9, 0.88, 0.85),
 }
 
 static var _mat_cache: Dictionary = {}
@@ -63,11 +76,27 @@ static func material(id: String) -> BaseMaterial3D:
 	var key := "%s@%d" % [id, Settings.quality]
 	if _mat_cache.has(key):
 		return _mat_cache[key]
-	if id == "_tops":   # wall tops: dark roof concrete
-		var t := material("concrete_wall_003").duplicate() as BaseMaterial3D
-		t.albedo_color = TINT["_tops"]
-		_mat_cache[key] = t
-		return t
+	if id == "_tops":   # wall tops: terracotta roof tiles
+		return material("roof_tiles")
+	if id == "_lantern":
+		var lm := WorldStyle.emissive(Color(1.0, 0.78, 0.45), 2.6)
+		_mat_cache[key] = lm
+		return lm
+	if id == "_foliage":
+		var fm := StandardMaterial3D.new()
+		fm.vertex_color_use_as_albedo = true
+		fm.roughness = 0.9
+		_mat_cache[key] = fm
+		return fm
+	if id == "_window":
+		var wm := StandardMaterial3D.new()
+		wm.albedo_texture = load(WINDOW_ATLAS)
+		wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		wm.alpha_scissor_threshold = 0.5
+		wm.roughness = 0.8
+		wm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		_mat_cache[key] = wm
+		return wm
 	var m: BaseMaterial3D
 	if id == "_bookshelf":
 		m = StandardMaterial3D.new()
@@ -192,9 +221,110 @@ static func _wall_face(batches: Dictionary, area: String, a: Vector3, c: Vector3
 	var t: float = TILE[tex2]
 	var b := _batch(batches, area + "|" + tex2)
 	var lo := Vector3(0, split, 0)
-	var hi := Vector3(0, top, 0)
+	var body_top := top - TRIM_H
+	var hi := Vector3(0, body_top, 0)
 	quad(b, [a + lo, c + lo, c + hi, a + hi],
-		[Vector2(u0 / t, (top - split) / t), Vector2(u1 / t, (top - split) / t), Vector2(u1 / t, 0), Vector2(u0 / t, 0)], n)
+		[Vector2(u0 / t, (body_top - split) / t), Vector2(u1 / t, (body_top - split) / t), Vector2(u1 / t, 0), Vector2(u0 / t, 0)], n)
+	# Cream cornice band that sticks out a little: a shadow line along every roof edge.
+	var tb := _batch(batches, "trim|stucco_cream")
+	var tt: float = TILE["stucco_cream"]
+	var out := n * TRIM_OUT
+	var ty := Vector3(0, top, 0)
+	quad(tb, [a + hi + out, c + hi + out, c + ty + out, a + ty + out],
+		[Vector2(u0 / tt, TRIM_H / tt), Vector2(u1 / tt, TRIM_H / tt), Vector2(u1 / tt, 0), Vector2(u0 / tt, 0)], n)
+	quad(tb, [a + hi, c + hi, c + hi + out, a + hi + out],
+		[Vector2(u0 / tt, 0), Vector2(u1 / tt, 0), Vector2(u1 / tt, TRIM_OUT / tt), Vector2(u0 / tt, TRIM_OUT / tt)], Vector3.DOWN)
+	_decorate_face(batches, area, a, c, n, split)
+
+
+static func _hash01(a: Vector3, n: Vector3, salt: int) -> float:
+	var h := (int(a.x * 7.0 + 2000.0) * 73856093) ^ (int(a.z * 7.0 + 2000.0) * 19349663) \
+		^ (int(n.x * 3.0 + n.z * 5.0 + 11.0) * 83492791) ^ (salt * 2654435761)
+	h = (h >> 5) & 0xFFFFF
+	return float(h % 10007) / 10007.0
+
+
+static func _sz(n: Vector3, along: float, up: float, depth: float) -> Vector3:
+	return Vector3(depth, up, along) if absf(n.x) > 0.5 else Vector3(along, up, depth)
+
+
+static func _window_quad(batches: Dictionary, mid: Vector3, left: Vector3, n: Vector3, cell: int, w: float, y0: float, h: float) -> void:
+	var wb := _batch(batches, "windows|_window")
+	var p := mid + n * 0.025
+	var hw := w * 0.5
+	var u0 := cell * 0.25 + 0.004
+	var u1 := (cell + 1) * 0.25 - 0.004
+	quad(wb, [p - left * hw + Vector3(0, y0, 0), p + left * hw + Vector3(0, y0, 0),
+		p + left * hw + Vector3(0, y0 + h, 0), p - left * hw + Vector3(0, y0 + h, 0)],
+		[Vector2(u0, 1), Vector2(u1, 1), Vector2(u1, 0), Vector2(u0, 0)], n)
+
+
+## Arched windows, doors, wooden balconies, potted plants and lanterns on a wall face. Deterministic per
+## face; everything merges into a handful of shared batches (windows, balconies, pots, foliage, lanterns).
+static func _decorate_face(batches: Dictionary, area: String, a: Vector3, c: Vector3, n: Vector3, split: float) -> void:
+	if area == "courtyard":      # the library keeps its bookshelf walls
+		return
+	var mid := (a + c) * 0.5
+	var left := n.cross(Vector3.UP)
+	var r := _hash01(a, n, 1)
+	var balcony := false
+	if r < 0.07:
+		balcony = true
+		_window_quad(batches, mid, left, n, int(_hash01(a, n, 2) * 3.0), 0.95, 3.05, 1.42)
+		var wood := _batch(batches, "balcony|dark_wood")
+		var wt: float = TILE["dark_wood"]
+		uv_box(wood, mid + n * 0.32 + Vector3(0, 2.95, 0), _sz(n, 1.5, 0.12, 0.64), wt)
+		uv_box(wood, mid + n * 0.62 + Vector3(0, 3.85, 0), _sz(n, 1.5, 0.07, 0.07), wt)             # front rail
+		for sgn in [-1.0, 1.0]:
+			uv_box(wood, mid + n * 0.32 + left * (0.72 * sgn) + Vector3(0, 3.85, 0), _sz(n, 0.07, 0.07, 0.64), wt)  # side rails
+			for k in 3:
+				uv_box(wood, mid + n * 0.62 + left * (0.72 * sgn * (1.0 - k * 0.5)) + Vector3(0, 3.38, 0), _sz(n, 0.06, 0.86, 0.06), wt)
+			uv_box(wood, mid + n * 0.12 + left * (0.5 * sgn) + Vector3(0, 2.7, 0), _sz(n, 0.08, 0.3, 0.2), wt)   # brackets
+	elif r < 0.34:
+		_window_quad(batches, mid, left, n, int(_hash01(a, n, 3) * 3.0), 1.3, 1.75, 1.95)
+	elif r < 0.39 and split <= 1.3:
+		_window_quad(batches, mid, left, n, 3, 1.3, 0.0, 1.95)
+	var rp := _hash01(a, n, 4)
+	if rp < 0.11 and not balcony:   # potted plant against the wall
+		var pb := _batch(batches, "pots|terracotta_tiles")
+		var pc := mid + n * 0.36 + left * (_hash01(a, n, 5) - 0.5) * 1.0
+		uv_box(pb, pc + Vector3(0, 0.24, 0), _sz(n, 0.5, 0.48, 0.5), 0.5)
+		var fb := _batch(batches, "foliage|_foliage")
+		var g := 0.5 + 0.3 * _hash01(a, n, 6)
+		_ico(fb, pc + Vector3(0, 0.78, 0), 0.42, Color(0.1, g * 0.55, 0.14))
+		_ico(fb, pc + Vector3(0.1, 1.15, 0.05), 0.28, Color(0.16, g * 0.68, 0.16))
+	var rl := _hash01(a, n, 7)
+	if rl < (0.24 if FoundryMap.ROOFED.has(area) else 0.1):     # wall lantern (more in covered rooms)
+		var lb := _batch(batches, "lantern|_lantern")
+		uv_box(lb, mid + n * 0.14 + left * 0.5 + Vector3(0, 2.7, 0), _sz(n, 0.2, 0.38, 0.2), 1.0)
+		var arm := _batch(batches, "lantern_arm|dark_wood")
+		uv_box(arm, mid + n * 0.07 + left * 0.5 + Vector3(0, 2.95, 0), _sz(n, 0.05, 0.05, 0.14), 1.0)
+
+
+## Low-poly blob (icosahedron) in one colour, for foliage.
+static func _ico(b: Batch, centre: Vector3, radius: float, col: Color) -> void:
+	var t := (1.0 + sqrt(5.0)) * 0.5
+	var v := [Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0),
+		Vector3(0, -1, t), Vector3(0, 1, t), Vector3(0, -1, -t), Vector3(0, 1, -t),
+		Vector3(t, 0, -1), Vector3(t, 0, 1), Vector3(-t, 0, -1), Vector3(-t, 0, 1)]
+	var f := [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+		[3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]]
+	for tri in f:
+		var p0: Vector3 = (v[tri[0]] as Vector3).normalized() * radius + centre
+		var p1: Vector3 = (v[tri[1]] as Vector3).normalized() * radius + centre
+		var p2: Vector3 = (v[tri[2]] as Vector3).normalized() * radius + centre
+		var nn := (p1 - p0).cross(p2 - p0).normalized()
+		if nn.dot((p0 + p1 + p2) / 3.0 - centre) > 0.0:
+			var tmp := p1
+			p1 = p2
+			p2 = tmp
+			nn = -nn
+		for p in [p0, p1, p2]:
+			b.st.set_color(col * (0.85 + 0.3 * (((p as Vector3).y - centre.y) / radius * 0.5 + 0.5)))
+			b.st.set_normal(((p as Vector3) - centre).normalized())
+			b.st.set_uv(Vector2.ZERO)
+			b.st.add_vertex(p)
+	b.count += 20
 
 
 ## Box with world-scaled UVs on every face (no bottom).
@@ -229,14 +359,14 @@ static func cover_texture(c: Array) -> String:
 	var area := area_of(x, z)
 	var tall := float(c[3]) >= 2.5
 	match area:
-		"site_a", "a_link", "def_w": return "rusty_metal_02"
-		"site_b", "b_link", "def_e": return "green_metal_rust"
+		"site_a", "a_link", "a_link2", "a_link3", "def_w": return "stone_blocks"
+		"site_b", "b_link", "b_link2", "b_link3", "def_e": return "wood_planks"
 		"courtyard", "mid_s", "mid_n": return "dark_wood"
 	if x < -8.0:
-		return "rusty_metal_sheet"
+		return "stone_blocks"
 	if x > 8.0:
-		return "green_metal_rust"
-	return "concrete_wall_003" if tall else "rusty_metal_02"
+		return "wood_planks"
+	return "stucco_cream" if tall else "wood_planks"
 
 
 ## Build the dressing under `map`. Returns stats for the perf readout / tests.
@@ -267,13 +397,23 @@ static func apply(map: FoundryMap) -> Dictionary:
 			var z1 := z0 + cell
 			if not walk.call(i, j):
 				var y := FoundryMap.WALL_HEIGHT
-				var t: float = TILE["concrete_wall_003"]
+				var t: float = TILE["roof_tiles"]
 				quad(tops, [Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z1)],
 					[Vector2(x0 / t, z0 / t), Vector2(x1 / t, z0 / t), Vector2(x1 / t, z1 / t), Vector2(x0 / t, z1 / t)], Vector3.UP)
 				continue
 			var area := area_of(x0 + cell * 0.5, z0 + cell * 0.5)
 			if area == "":
 				continue
+			if FoundryMap.ROOFED.has(area):   # covered room: wooden underside + tiled roof (the roof also shadows the sun out)
+				var yc := FoundryMap.WALL_HEIGHT
+				var cb2 := _batch(batches, "ceil|wood_planks")
+				var tw: float = TILE["wood_planks"]
+				quad(cb2, [Vector3(x0, yc, z0), Vector3(x1, yc, z0), Vector3(x1, yc, z1), Vector3(x0, yc, z1)],
+					[Vector2(x0 / tw, z0 / tw), Vector2(x1 / tw, z0 / tw), Vector2(x1 / tw, z1 / tw), Vector2(x0 / tw, z1 / tw)], Vector3.DOWN)
+				var rb := _batch(batches, "roof|_tops")
+				var tr: float = TILE["roof_tiles"]
+				quad(rb, [Vector3(x0, yc + 0.02, z0), Vector3(x1, yc + 0.02, z0), Vector3(x1, yc + 0.02, z1), Vector3(x0, yc + 0.02, z1)],
+					[Vector2(x0 / tr, z0 / tr), Vector2(x1 / tr, z0 / tr), Vector2(x1 / tr, z1 / tr), Vector2(x0 / tr, z1 / tr)], Vector3.UP)
 			var ft: String = FLOOR[area]
 			var tile: float = TILE[ft]
 			var fb := _batch(batches, "floor_" + area + "|" + ft)
@@ -308,7 +448,8 @@ static func apply(map: FoundryMap) -> Dictionary:
 		mi.mesh = b.st.commit()
 		mi.material_override = material((key as String).split("|")[1])
 		# Floors and wall tops never shadow anything the player sees: skip the shadow pass.
-		if (key as String).begins_with("floor_") or (key as String).begins_with("tops"):
+		if (key as String).begins_with("floor_") or (key as String).begins_with("tops") or (key as String).begins_with("ceil") \
+				or (key as String).begins_with("windows") or (key as String).begins_with("lantern|"):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
 		stats.meshes += 1

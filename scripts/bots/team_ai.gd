@@ -64,9 +64,9 @@ func on_round_start() -> void:
 
 func on_enemy_spotted(pos: Vector3) -> void:
 	var area := FoundryMap.area_at(pos)
-	if area in ["site_a", "a_main", "a_link", "lobby_w"]:
+	if area in ["site_a", "a_main", "a_link", "a_link2", "a_link3", "lobby_w"]:
 		_spotted_site = "A"
-	elif area in ["site_b", "b_main", "b_link", "lobby_e"]:
+	elif area in ["site_b", "b_main", "b_link", "b_link2", "b_link3", "lobby_e"]:
 		_spotted_site = "B"
 
 

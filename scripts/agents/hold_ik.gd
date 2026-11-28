@@ -23,13 +23,46 @@ const ARMS := {
 	"L": ["CC_Base_L_Upperarm", "CC_Base_L_Forearm", "CC_Base_L_Hand", Vector3(0.45, -0.85, -0.15)],
 }
 var _offset := Transform3D.IDENTITY
+# Bone indices and grip markers are looked up once (per-frame string lookups were the slowest part).
+var _cache_sk: Skeleton3D
+var _chest := -1
+var _spine1 := -1
+var _arm := {}        # side -> [upper arm, forearm, hand] bone indices
+var _hand := {}       # side -> [hand, mid1, index1, pinky1]
+var _fingers := {}    # side -> {finger name -> [joint bones]}
+var _thumb := {}      # side -> [thumb2, thumb3]
+var _gr: Node3D
+var _gl: Node3D
 ## Radians the upper body turns back toward the aim while the legs strafe (set by the body).
 var torso_twist := 0.0
 var _offset_kind := ""
 
 
+func _ensure_cache(sk: Skeleton3D) -> void:
+	if _cache_sk == sk:
+		return
+	_cache_sk = sk
+	_chest = sk.find_bone(CHEST)
+	_spine1 = sk.find_bone("CC_Base_Spine01")
+	for side in ["R", "L"]:
+		var a: Array = ARMS[side]
+		_arm[side] = [sk.find_bone(a[0]), sk.find_bone(a[1]), sk.find_bone(a[2])]
+		_hand[side] = [sk.find_bone("CC_Base_%s_Hand" % side), sk.find_bone("CC_Base_%s_Mid1" % side),
+			sk.find_bone("CC_Base_%s_Index1" % side), sk.find_bone("CC_Base_%s_Pinky1" % side)]
+		var fs := {}
+		for fname in FINGERS:
+			var js := []
+			for j in [1, 2, 3]:
+				js.append(sk.find_bone("CC_Base_%s_%s%d" % [side, fname, j]))
+			fs[fname] = js
+		_fingers[side] = fs
+		_thumb[side] = [sk.find_bone("CC_Base_%s_Thumb2" % side), sk.find_bone("CC_Base_%s_Thumb3" % side)]
+
+
 func set_gun(g: Node3D, k: String, root: Node3D = null) -> void:
 	gun = g
+	_gr = g.find_child("GripR", true, false) as Node3D if g else null
+	_gl = g.find_child("GripL", true, false) as Node3D if g else null
 	if root:
 		model_root = root
 	kind = k
@@ -40,11 +73,12 @@ func _process_modification() -> void:
 	var sk := get_skeleton()
 	if sk == null or gun == null or not is_instance_valid(gun):
 		return
-	var chest := sk.find_bone(CHEST)
+	_ensure_cache(sk)
+	var chest := _chest
 	if chest < 0:
 		return
 	if absf(torso_twist) > 0.001:
-		var sp := sk.find_bone("CC_Base_Spine01")
+		var sp := _spine1
 		if sp >= 0:
 			var g := sk.get_bone_global_pose(sp)
 			sk.set_bone_global_pose(sp, Transform3D(Basis(Vector3.UP, torso_twist) * g.basis, g.origin))
@@ -66,8 +100,8 @@ func _process_modification() -> void:
 	var chest_now := sk.get_bone_global_pose(chest).origin
 	var gun_xf := Transform3D(twist * _offset.basis, chest_now + twist * (_offset.origin - chest_rest))
 	gun.transform = gun_xf
-	var gr := gun.find_child("GripR", true, false) as Node3D
-	var gl := gun.find_child("GripL", true, false) as Node3D
+	var gr := _gr
+	var gl := _gl
 	# Gun frame in skeleton space: forward (barrel), up, and the character's right.
 	var f := -gun_xf.basis.z.normalized()
 	var u := gun_xf.basis.y.normalized()
@@ -98,10 +132,11 @@ const CURL := [55.0, 70.0, 45.0]      # degrees per joint: knuckle, middle, tip
 ## Turns the hand so its long axis is `fdir` and its palm faces `palm`, then curls the
 ## fingers around the grip (`amount` 0..1). All in skeleton space, after the arm IK.
 func _grip(sk: Skeleton3D, side: String, fdir: Vector3, palm: Vector3, amount: float) -> void:
-	var hd := sk.find_bone("CC_Base_%s_Hand" % side)
-	var mid := sk.find_bone("CC_Base_%s_Mid1" % side)
-	var idx := sk.find_bone("CC_Base_%s_Index1" % side)
-	var pky := sk.find_bone("CC_Base_%s_Pinky1" % side)
+	var hb: Array = _hand[side]
+	var hd: int = hb[0]
+	var mid: int = hb[1]
+	var idx: int = hb[2]
+	var pky: int = hb[3]
 	if hd < 0 or mid < 0 or idx < 0 or pky < 0:
 		return
 	var h := sk.get_bone_global_pose(hd)
@@ -119,16 +154,20 @@ func _grip(sk: Skeleton3D, side: String, fdir: Vector3, palm: Vector3, amount: f
 	# Curl: each finger joint rotates toward the palm about (finger x palm). Done on local
 	# rotations so the joints stack (the axis is the same in every joint's parent frame).
 	var axis := fdir.cross(tn).normalized()
+	var fs: Dictionary = _fingers[side]
 	for fname in FINGERS:
-		_curl_chain(sk, side, fname, [1, 2, 3], hand_basis, axis, CURL, amount)
-	_curl_chain(sk, side, "Thumb", [2, 3], Basis(), axis, [30.0, 30.0], amount, true)
+		_curl_chain(sk, fs[fname], hand_basis, axis, CURL, amount)
+	_curl_chain(sk, _thumb[side], Basis(), axis, THUMB_CURL, amount, true)
 
 
-func _curl_chain(sk: Skeleton3D, side: String, fname: String, joints: Array, parent_basis: Basis,
+const THUMB_CURL := [30.0, 30.0]
+
+
+func _curl_chain(sk: Skeleton3D, joints: Array, parent_basis: Basis,
 		axis: Vector3, angles: Array, amount: float, from_parent := false) -> void:
 	var p := parent_basis
 	for n in joints.size():
-		var bi := sk.find_bone("CC_Base_%s_%s%d" % [side, fname, joints[n]])
+		var bi: int = joints[n]
 		if bi < 0:
 			return
 		if n == 0 and from_parent:
@@ -141,10 +180,10 @@ func _curl_chain(sk: Skeleton3D, side: String, fname: String, joints: Array, par
 ## The support hand slides back along the gun (handguard -> magwell) when the arm
 ## can't reach the front grip, instead of hovering in the air.
 func _reachable(sk: Skeleton3D, side: String, back: Vector3, front: Vector3) -> Vector3:
-	var a: Array = ARMS[side]
-	var ua := sk.find_bone(a[0])
-	var fa := sk.find_bone(a[1])
-	var hd := sk.find_bone(a[2])
+	var ab: Array = _arm[side]
+	var ua: int = ab[0]
+	var fa: int = ab[1]
+	var hd: int = ab[2]
 	if ua < 0 or fa < 0 or hd < 0:
 		return front
 	var sh := sk.get_bone_global_pose(ua).origin
@@ -165,9 +204,10 @@ func _reachable(sk: Skeleton3D, side: String, back: Vector3, front: Vector3) -> 
 
 func _solve(sk: Skeleton3D, side: String, target: Vector3) -> void:
 	var a: Array = ARMS[side]
-	var ua := sk.find_bone(a[0])
-	var fa := sk.find_bone(a[1])
-	var hd := sk.find_bone(a[2])
+	var ab: Array = _arm[side]
+	var ua: int = ab[0]
+	var fa: int = ab[1]
+	var hd: int = ab[2]
 	if ua < 0 or fa < 0 or hd < 0:
 		return
 	var s := sk.get_bone_global_pose(ua)

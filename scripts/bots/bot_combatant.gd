@@ -301,6 +301,98 @@ func _build_gun_model(def: Dictionary) -> void:
 	_model.add_child(_gun)
 
 
+# --- Animation level of detail ------------------------------------------------------------
+# Bodies far from the camera (or outside the view) update their skeleton (animation + gun IK) a few
+# times per second instead of every frame. Close bodies keep the automatic every-frame update.
+# Intervals are in physics ticks; the pose simply holds between updates.
+const LOD_NEAR := 18.0
+const LOD_MID := 40.0
+const LOD_FAR := 90.0
+var _lod_tier := -1          # -1 unset, 0 every frame, 1..3 manual stepping
+var _lod_interval := 1
+var _lod_acc := 0.0
+var _lod_n := 0
+var _lod_check := 0.0
+var _lod_skel: Skeleton3D
+var _lod_phase := -1
+var _lod_settled := 0.0
+
+
+static func lod_interval_for(dist: float, in_view: bool) -> int:
+	if not in_view or dist > LOD_FAR:
+		return 8
+	if dist <= LOD_NEAR:
+		return 1
+	return 2 if dist <= LOD_MID else 3
+
+
+func _update_skeleton_lod(dt: float) -> void:
+	if _anim == null:
+		return
+	if _lod_skel == null or not is_instance_valid(_lod_skel):
+		_lod_skel = _model.find_child("Skeleton3D", true, false) as Skeleton3D if _model else null
+		_lod_tier = -1
+		if _lod_skel == null:
+			return
+	if _lod_phase < 0:
+		_lod_phase = int(get_instance_id() % 8)
+	_lod_check -= dt
+	if _lod_check <= 0.0:
+		_lod_check = 0.15
+		var want := 1
+		if health.alive:
+			want = _lod_want()
+		elif _lod_settled > 2.5:
+			want = 60            # lying still: effectively frozen
+		_set_lod_interval(want)
+	if health.alive:
+		_lod_settled = 0.0
+	else:
+		_lod_settled += dt
+	if _lod_interval <= 1:
+		return
+	_lod_acc += dt
+	_lod_n += 1
+	if _lod_n >= _lod_interval:
+		_lod_n = 0
+		_lod_step()
+
+
+func _lod_want() -> int:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return 1
+	var to := global_position + Vector3(0, 1.0, 0) - cam.global_position
+	var d := to.length()
+	if d <= LOD_NEAR:
+		return 1
+	var fwd := -cam.global_transform.basis.z
+	var half_h := atan(tan(deg_to_rad(cam.fov) * 0.5) * get_viewport().get_visible_rect().size.aspect())
+	var in_view := fwd.dot(to / maxf(d, 0.001)) > cos(minf(half_h + deg_to_rad(30.0), 2.6))
+	return lod_interval_for(d, in_view)
+
+
+func _set_lod_interval(n: int) -> void:
+	if n == _lod_interval and _lod_tier >= 0:
+		return
+	_lod_interval = n
+	_lod_tier = 0 if n <= 1 else 1
+	var manual := n > 1
+	_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL if manual \
+		else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	_lod_skel.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL if manual \
+		else Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE
+	_lod_acc = 0.0
+	_lod_n = _lod_phase % maxi(n, 1)      # bodies don't all update on the same tick
+
+
+func _lod_step() -> void:
+	var t := _lod_acc
+	_lod_acc = 0.0
+	_anim.advance(t)
+	_lod_skel.advance(t)
+
+
 # --- Orders ------------------------------------------------------------------
 
 func set_order(o: Dictionary) -> void:
@@ -832,7 +924,7 @@ static func _hold_kind(def: Dictionary) -> String:
 	var model := str(def.get("model", ""))
 	if def.get("slot", "") == "melee" or "knife" in model:
 		return "knife"
-	if def.get("slot", "") == "sidearm" or model in ["gun_classic", "gun_ghost", "gun_sheriff", "gun_headhunter"]:
+	if def.get("slot", "") == "sidearm" or model in ["gun_sidekick", "gun_hush", "gun_hammer"]:
 		return "pistol"
 	return "rifle"
 
@@ -909,3 +1001,4 @@ func _update_anim(dt: float) -> void:
 		_anim_state = want
 		_anim.play(want, 0.25)
 	_update_gait(dt)
+	_update_skeleton_lod(dt)

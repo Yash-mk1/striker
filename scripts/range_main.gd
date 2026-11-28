@@ -64,6 +64,7 @@ func _ready() -> void:
 
 	set_bots_strafe(true)
 	apply_quality()
+	EffectsPool.warm_up.call_deferred(player.camera)
 	if GameData.start_tutorial:
 		GameData.start_tutorial = false
 		start_tutorial()

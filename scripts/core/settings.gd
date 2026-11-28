@@ -23,7 +23,7 @@ var controls_opacity: float = 0.55
 var button_scale: float = 1.0
 var crosshair_height: float = 3.0      # degrees the crosshair sits above screen centre (0 = centred)
 var button_layout: Dictionary = {}
-var infinite_ammo: bool = false        # training only: shots don't use ammo, no reloading     # touch button id -> [anchor x, anchor y, size scale] (custom layout)
+var infinite_ammo: bool = true         # training only: magazines and ability charges never go down     # touch button id -> [anchor x, anchor y, size scale] (custom layout)
 var force_touch_ui: bool = false
 var player_name: String = "Player%d" % (randi() % 900 + 100)        # show touch controls on desktop for testing
 
@@ -89,7 +89,7 @@ func load_settings() -> void:
 	button_scale = cfg.get_value("controls", "button_scale", button_scale)
 	crosshair_height = cfg.get_value("controls", "crosshair_height", crosshair_height)
 	button_layout = cfg.get_value("controls", "button_layout", button_layout)
-	infinite_ammo = cfg.get_value("training", "infinite_ammo", infinite_ammo)
+	infinite_ammo = cfg.get_value("training", "infinite_ammo2", infinite_ammo)
 	quality = cfg.get_value("video", "quality", quality)
 	fps_cap = cfg.get_value("video", "fps_cap", fps_cap)
 	render_scale = cfg.get_value("video", "render_scale", render_scale)
@@ -114,7 +114,7 @@ func save_settings() -> void:
 	cfg.set_value("controls", "button_scale", button_scale)
 	cfg.set_value("controls", "crosshair_height", crosshair_height)
 	cfg.set_value("controls", "button_layout", button_layout)
-	cfg.set_value("training", "infinite_ammo", infinite_ammo)
+	cfg.set_value("training", "infinite_ammo2", infinite_ammo)
 	cfg.set_value("video", "quality", quality)
 	cfg.set_value("video", "fps_cap", fps_cap)
 	cfg.set_value("video", "render_scale", render_scale)
@@ -148,11 +148,31 @@ func apply_quality(vp: Viewport, sun: DirectionalLight3D) -> void:
 	Engine.max_fps = fps_cap
 	vp.scaling_3d_scale = base_render_scale()
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	# One anti-aliasing method only: MSAA on Medium/High. (FXAA on top of MSAA was an extra full-screen
+	# pass for a barely visible gain, and Low has no AA at all; the render-scale upscale already softens edges.)
 	vp.msaa_3d = Viewport.MSAA_DISABLED if quality == 0 else Viewport.MSAA_2X
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if quality < 2 else Viewport.SCREEN_SPACE_AA_DISABLED
-	if sun:
-		sun.shadow_enabled = quality > 0
-		sun.directional_shadow_max_distance = 40.0 if quality == 1 else 70.0
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	# 16-bit shadow map: half the memory traffic; 1024 is plenty for the one-cascade Medium shadow.
+	RenderingServer.directional_shadow_atlas_set_size(2048 if quality >= 2 else 1024, true)
+	apply_sun(sun)
+	apply_environment(vp.find_world_3d().environment if vp.find_world_3d() else null)
+
+
+## Shadow settings per quality: Low none, Medium one cascade, High two.
+func apply_sun(sun: DirectionalLight3D) -> void:
+	if sun == null:
+		return
+	sun.shadow_enabled = quality > 0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if quality < 2 \
+		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = [25.0, 32.0, 55.0][clampi(quality, 0, 2)]
+
+
+## Glow is a chain of full-screen passes: only on High.
+func apply_environment(env: Environment) -> void:
+	if env == null:
+		return
+	env.glow_enabled = quality >= 2
 
 
 ## Weapon ids from before the IRONX rename, so saved buy presets keep working.

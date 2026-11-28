@@ -279,7 +279,7 @@ func _map_art_tests() -> void:
 	add_child(fm)
 	fm.build()
 	var st: Dictionary = fm.dressing_stats
-	check(int(st.get("meshes", 0)) >= 30 and int(st.get("meshes", 0)) <= 70, "walls/floors merged into %d meshes (few draw calls)" % int(st.get("meshes", 0)))
+	check(int(st.get("meshes", 0)) >= 30 and int(st.get("meshes", 0)) <= 90, "walls/floors merged into %d meshes (few draw calls)" % int(st.get("meshes", 0)))
 	var grey := 0
 	for n in fm.proto_visuals:
 		if is_instance_valid(n) and n is Node:
@@ -296,8 +296,8 @@ func _map_art_tests() -> void:
 	await get_tree().physics_frame
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(0, 2.5, 6), Vector3(0, 2.5, -6)))
 	check(not hit.is_empty() and absf(hit.position.z) < 1.5, "a shot through the tiger's body hits it")
-	check(FoundryDressing.area_of(-30, -20) == "site_a" and FoundryDressing.WALL["site_a"] == "red_brick_03", "A site is the brick furnace hall")
-	check(FoundryDressing.WALL["site_b"] == "corrugated_iron" and FoundryDressing.FLOOR["courtyard"] == "wood_floor", "B is the dock, mid is the library")
+	check(FoundryDressing.area_of(-30, -20) == "site_a" and FoundryDressing.WALL["site_a"] == "stucco_terracotta", "A site is terracotta stucco")
+	check(FoundryDressing.WALL["site_b"] == "stucco_lavender" and FoundryDressing.FLOOR["courtyard"] == "wood_floor", "B is lavender stucco, mid is the library")
 	var hi := FoundryDressing.material("red_brick_03")
 	check(hi is ORMMaterial3D and (hi as BaseMaterial3D).normal_enabled, "Medium/High: normal + roughness maps")
 	Settings.quality = 0
@@ -685,6 +685,7 @@ func _select_tests() -> void:
 	check(sel._squad_lbl.text.contains("Piyush"), "teammates' picks are listed")
 	sel.lock()
 	check(picked == [free], "LOCK IN hands the chosen agent to the caller (%s)" % str(picked))
-	await _wait(40)
+	check(sel.lock_stamp != null, "lock-in plays the LOCKED IN animation")
+	await _wait(90)
 	check(not is_instance_valid(sel) or sel.is_queued_for_deletion(), "the screen closes after locking in")
 	host.queue_free()

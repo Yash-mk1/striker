@@ -437,8 +437,13 @@ func equip_ult_weapon(id: String) -> void:
 func _process(dt: float) -> void:
 	_update_deaf()
 	# Aiming down sights centres the aim again (scopes and sights are in the middle).
-	var want := 0.0 if weapons != null and weapons.ads else clampf(Settings.crosshair_height, 0.0, AIM_RAISE_MAX)
-	_aim_raise = move_toward(_aim_raise, want, dt * 60.0)
+	# Same view tilt hip-fire and aiming down sights: scoping in never moves the picture, and the
+	# sight lands exactly where the crosshair was (the HUD draws sights on the real aim point).
+	# When the view zooms in (ADS), the tilt shrinks with the field of view so the crosshair keeps
+	# the same pixel position and the picture zooms around it, on every screen shape.
+	var base := deg_to_rad(clampf(Settings.crosshair_height, 0.0, AIM_RAISE_MAX))
+	var k := tan(deg_to_rad(camera.fov) * 0.5) / tan(deg_to_rad(BASE_FOV) * 0.5)
+	_aim_raise = rad_to_deg(atan(tan(base) * k))
 	_update_drone_camera()
 
 

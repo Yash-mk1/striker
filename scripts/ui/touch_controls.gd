@@ -308,6 +308,11 @@ func reset_touches() -> void:
 	queue_redraw()
 
 
+var _redraw_acc := 0.0
+const REDRAW_EVERY := 0.03     # s: the overlay repaints ~30 times a second (touches repaint at once)
+var _slot_box: StyleBoxFlat
+
+
 func _process(_dt: float) -> void:
 	if edit_mode:
 		for b in buttons:
@@ -322,7 +327,10 @@ func _process(_dt: float) -> void:
 			b.shown = kit != null and kit_has_curve(kit)
 		elif b.id == KillBanner.ID:
 			b.shown = false
-	queue_redraw()
+	_redraw_acc += _dt
+	if _redraw_acc >= REDRAW_EVERY:
+		_redraw_acc = 0.0
+		queue_redraw()
 
 
 ## Weapon slot: rounded box with the gun's silhouette and name; lit when equipped.
@@ -340,7 +348,9 @@ func _draw_slot(b: TButton, a: float, unit: float) -> void:
 	var w := b.r * b.wide
 	var h := b.r * 1.55
 	var rect := Rect2(b.center - Vector2(w, h) * 0.5, Vector2(w, h))
-	var sb := StyleBoxFlat.new()
+	if _slot_box == null:
+		_slot_box = StyleBoxFlat.new()
+	var sb := _slot_box
 	sb.set_corner_radius_all(int(8 * unit))
 	sb.bg_color = Color(1.0, 0.82, 0.35, 0.3 * a / 0.55) if equipped else Color(0, 0, 0, 0.32 * a / 0.55)
 	sb.border_color = Color(1.0, 0.82, 0.35, 0.95 * a / 0.55) if equipped else Color(1, 1, 1, 0.4 * a / 0.55)

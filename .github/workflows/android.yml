@@ -70,6 +70,9 @@ jobs:
           ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/dm_tests.tscn
           ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/kit_tests.tscn
           ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/phase_tests.tscn
+          ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/lod_tests.tscn
+          ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/merge_tests.tscn
+          ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/layout_tests.tscn
 
       - name: Export APK
         env:

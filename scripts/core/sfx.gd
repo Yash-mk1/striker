@@ -13,7 +13,16 @@ var _i2d := 0
 var _i3d := 0
 
 
+## Every sound is decoded once at start-up, so the first shot / first footstep never stalls the game.
+const ALL := ["bot_down", "buy", "death", "dry_fire", "equip", "hit_body", "hit_head", "jump", "kill_confirm", "land",
+	"reload", "round_lose", "round_start", "round_win", "shot_heavy_pistol", "shot_knife", "shot_pistol",
+	"shot_pistol_suppressed", "shot_rifle", "shot_rifle_suppressed", "shot_smg", "shot_sniper", "spike_beep",
+	"spike_defuse", "spike_explode", "spike_plant", "step"]
+
+
 func _ready() -> void:
+	for n in ALL:
+		_stream(n)
 	for i in POOL_2D:
 		var p := AudioStreamPlayer.new()
 		p.bus = "Master"

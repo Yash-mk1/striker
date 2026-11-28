@@ -34,9 +34,16 @@ func _on_match_ended(info: Dictionary) -> void:
 var ceremony: MvpCeremony
 
 
+var _redraw_acc := 0.0
+
+
 func _process(dt: float) -> void:
 	_banner_t = maxf(_banner_t - dt, 0.0)
-	queue_redraw()
+	# Clock, scores and minimap repaint ~30 times a second; that is plenty for them.
+	_redraw_acc += dt
+	if _redraw_acc >= 0.03:
+		_redraw_acc = 0.0
+		queue_redraw()
 
 
 func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
@@ -233,6 +240,12 @@ func _draw_top_bar(sz: Vector2, u: float, my_team: int) -> void:
 		Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, 200 * u)
 
 
+## Screen rectangle of the minimap (tapping it opens the big map).
+func minimap_rect() -> Rect2:
+	var u := get_viewport_rect().size.y / 720.0
+	return Rect2(Vector2(14 * u, 34 * u), Vector2(170 * u, 170 * u))
+
+
 func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 	var size := 170.0 * u
 	var origin := Vector2(14 * u, 34 * u)   # top-left, clear of the thumb buttons
@@ -246,6 +259,10 @@ func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 			y = size - y
 		return origin + Vector2(x, y)
 	draw_rect(Rect2(origin, Vector2(size, size)), Color(0, 0, 0, 0.45))
+	# Small "expand" corner mark: the minimap is tappable.
+	var ex := origin + Vector2(size, size) - Vector2(16, 16) * u
+	draw_rect(Rect2(ex, Vector2(12, 12) * u), Color(1, 1, 1, 0.55), false, 1.5 * u)
+	draw_line(ex + Vector2(3, 9) * u, ex + Vector2(9, 3) * u, Color(1, 1, 1, 0.55), 1.5 * u)
 	for k in FoundryMap.AREAS:
 		var r: Array = FoundryMap.AREAS[k]
 		var a: Vector2 = to_map.call(Vector3(r[0], 0, r[2]))

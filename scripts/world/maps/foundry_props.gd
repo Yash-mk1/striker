@@ -9,9 +9,9 @@ extends RefCounted
 ##   Mid     - library: tiger statue on a marble plinth, floor medallion, chandelier, desk lamps
 ##   Halls / spawns - wall lamps, floodlights, control-room screens
 
-const SKY := "res://assets/sky/sunset_sky.jpg"
+const SKY := "res://assets/sky/sky_day.jpg"
 const TIGER := "res://assets/props/tiger_statue.res"
-const SKYLINE := "res://assets/sky/skyline.png"
+const SKYLINE := "res://assets/sky/skyline_town.png"
 const SKYLINE_RADIUS := 170.0
 const SKYLINE_HEIGHT := 100.0
 const GLOW := {
@@ -20,7 +20,23 @@ const GLOW := {
 }
 
 
+## The furnace hall / loading dock / library props were built for the old industrial look; this maps their
+## materials onto the sunny-town set (stone oven, timber beams, terracotta).
+const RESKIN := {
+	"rusty_metal_02": "stone_blocks", "rusty_metal_sheet": "dark_wood", "green_metal_rust": "stone_blocks",
+	"metal_grate_rusty": "dark_wood", "metal_plate": "stone_blocks", "painted_metal_shutter": "wood_planks",
+	"corrugated_iron": "stucco_cream", "red_brick_03": "stucco_terracotta", "concrete_wall_003": "stucco_cream",
+}
+
+
+static func _skin(tex: String) -> String:
+	if tex.begins_with("far_"):
+		return "far_" + str(RESKIN.get(tex.substr(4), tex.substr(4)))
+	return str(RESKIN.get(tex, tex))
+
+
 static func _box(batches: Dictionary, tex: String, center: Vector3, size: Vector3) -> void:
+	tex = _skin(tex)
 	FoundryDressing.uv_box(FoundryDressing._batch(batches, tex), center, size, FoundryDressing.TILE.get(tex.trim_prefix("far_"), 2.0) * (3.0 if tex.begins_with("far_") else 1.0))
 
 
@@ -29,6 +45,7 @@ static func _glow(batches: Dictionary, col: String, center: Vector3, size: Vecto
 
 
 static func _cyl(root: Node3D, tex: String, pos: Vector3, r: float, h: float, sides := 12) -> MeshInstance3D:
+	tex = _skin(tex)
 	var mi := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = r
@@ -81,7 +98,7 @@ static func build(map: FoundryMap, root: Node3D) -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif k.begins_with("far_"):
 			var fm := FoundryDressing.material(k.substr(4)).duplicate() as BaseMaterial3D
-			fm.albedo_color = Color(0.42, 0.36, 0.4)
+			fm.albedo_color = Color(0.86, 0.82, 0.92)
 			mi.material_override = fm
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else:
@@ -278,6 +295,23 @@ static func skyline_ring() -> MeshInstance3D:
 	return mi
 
 
+static func _cone(root: Node3D, tex: String, pos: Vector3, r: float, h: float) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.0
+	cm.bottom_radius = r
+	cm.height = h
+	cm.radial_segments = 10
+	cm.rings = 1
+	mi.mesh = cm
+	mi.position = pos
+	var m := FoundryDressing.material(tex).duplicate() as BaseMaterial3D
+	m.albedo_color = Color(0.9, 0.84, 0.92)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+
+
 static func _surroundings(b: Dictionary, root: Node3D) -> void:
 	root.add_child(skyline_ring())
 	var g := MeshInstance3D.new()
@@ -285,23 +319,27 @@ static func _surroundings(b: Dictionary, root: Node3D) -> void:
 	pm.size = Vector2(420, 420)
 	g.mesh = pm
 	g.position = Vector3(0, -0.02, 0)
-	var gm := FoundryDressing.material("asphalt_02").duplicate() as BaseMaterial3D
+	var gm := FoundryDressing.material("sandstone_tiles").duplicate() as BaseMaterial3D
 	gm.uv1_scale = Vector3(60, 60, 1)
-	gm.albedo_color = Color(0.5, 0.48, 0.46)
+	gm.albedo_color = Color(0.9, 0.86, 0.84)
 	g.material_override = gm
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(g)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
-	var texs := ["corrugated_iron", "red_brick_03", "concrete_wall_003", "green_metal_rust"]
+	var texs := ["stucco_terracotta", "stucco_lavender", "stucco_cream", "stucco_terracotta", "stucco_lavender"]
 	for i in 22:
 		var a := TAU * i / 22.0 + rng.randf_range(-0.08, 0.08)
 		var dist := rng.randf_range(72.0, 110.0)
 		var size := Vector3(rng.randf_range(14, 30), rng.randf_range(8, 22), rng.randf_range(12, 26))
 		var pos := Vector3(cos(a) * dist, size.y * 0.5, sin(a) * dist)
 		_box(b, "far_" + texs[i % texs.size()], pos, size)
-		if i % 4 == 0:
-			_cyl(root, "red_brick_03", pos + Vector3(size.x * 0.3, size.y * 0.5 + 9.0, 0), 1.6, 18.0, 10)
+		# terracotta roof slab, slightly wider than the house
+		_box(b, "far_roof_tiles", pos + Vector3(0, size.y * 0.5 + 0.5, 0), Vector3(size.x + 1.6, 1.0, size.z + 1.6))
+		if i % 4 == 0:   # bell tower with a pointed tile roof
+			var tp := pos + Vector3(size.x * 0.3, size.y * 0.5 + 10.0, 0)
+			_cyl(root, "stucco_cream", tp, 1.8, 18.0, 10)
+			_cone(root, "roof_tiles", tp + Vector3(0, 12.5, 0), 2.6, 7.0)
 
 
 # ------------------------------------------------------------------ sky, sun, fog
@@ -317,28 +355,29 @@ static func lighting(map: FoundryMap) -> void:
 	sky_mat.panorama = load(SKY)
 	sky_mat.energy_multiplier = 1.0
 	env.sky.sky_material = sky_mat
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.4
+	# Bright blue-sky ambient with a lavender tint in the shade: warm sun against cool shadows.
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.66, 0.66, 0.86)
+	env.ambient_light_energy = 0.55
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.95
+	env.tonemap_exposure = 0.92
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.78, 0.64, 0.56)
-	env.fog_density = 0.0028
+	env.fog_light_color = Color(0.86, 0.82, 0.92)
+	env.fog_density = 0.0016
 	env.fog_sky_affect = 0.0
-	env.glow_enabled = Settings.quality >= 1
-	env.glow_intensity = 0.55
-	env.glow_hdr_threshold = 1.0
-	env.adjustment_saturation = 1.08
-	env.adjustment_contrast = 1.05
-	# Sun from the sky's sun direction (azimuth), raised to 18 degrees so shadows stay readable.
+	env.glow_enabled = Settings.quality >= 2
+	env.glow_intensity = 0.4
+	env.glow_hdr_threshold = 1.1
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.06
+	# Sun: high and warm, but low enough that walls still throw readable shadows.
 	var az := deg_to_rad(58.7)
-	var el := deg_to_rad(18.0)
+	var el := deg_to_rad(42.0)
 	var to_sun := Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
 	var sun := map.sun
 	sun.basis = Basis.looking_at(-to_sun, Vector3.UP)
-	sun.light_color = Color(1.0, 0.76, 0.55)
-	sun.light_energy = 1.35
-	sun.shadow_enabled = Settings.quality >= 1
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if Settings.quality >= 2 \
-		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 60.0 if Settings.quality >= 2 else 40.0
+	sun.light_color = Color(1.0, 0.9, 0.74)
+	sun.light_energy = 1.4
+	Settings.apply_sun(sun)

@@ -6,20 +6,41 @@ extends RefCounted
 const WEAPON_DIR := "res://models/weapons/"
 
 
-static func weapon_model(model_name: String) -> Node3D:
+## Merged gun models are built once. A cached entry is a lean snapshot (the merged mesh plus the marker
+## transforms); every gun built from it shares the mesh and materials. A model that did not merge into a
+## single mesh is simply built again each time.
+static var _merged: Dictionary = {}
+
+
+static func weapon_model(model_name: String, merge := true) -> Node3D:
 	var path := WEAPON_DIR + model_name + ".glb"
 	if model_name != "" and ResourceLoader.exists(path):
+		if merge and _merged.has(path):
+			return _from_snapshot(_merged[path])
 		var scene: PackedScene = load(path)
 		var inst := scene.instantiate() as Node3D
 		_no_shadows(inst)
+		if merge:
+			MeshMerge.merge(inst)     # one draw call per material instead of one per part
+			_remember(path, inst)
 		return inst
 	return _fallback_weapon()
 
 
+## Builds every gun model's merged copy, one per frame, so no match has to do it mid-game.
+static func prewarm(tree: SceneTree) -> void:
+	for id in GameData.weapons:
+		weapon_for(GameData.weapon(id)).free()
+		await tree.process_frame
+
+
 ## A weapon's model with its attachments (assault rifles and SMGs get the reflex sight).
 static func weapon_for(def: Dictionary) -> Node3D:
-	var m := weapon_model(def.get("model", ""))
 	var rx: Dictionary = def.get("reflex", {})
+	var key := "%s|%s" % [def.get("model", ""), JSON.stringify(rx)]
+	if not rx.is_empty() and _merged.has(key):
+		return _from_snapshot(_merged[key])
+	var m := weapon_model(def.get("model", ""), rx.is_empty())
 	if rx.is_empty():
 		return m
 	for n in rx.get("hide", []):
@@ -37,7 +58,58 @@ static func weapon_for(def: Dictionary) -> Node3D:
 		mk.name = "Sight"
 		m.add_child(mk)
 	mk.position = Vector3(0, sight.position.y + REFLEX_WINDOW_Y, 0)
+	MeshMerge.merge(m)      # after the named parts were hidden and the sight added
+	_remember(key, m)
 	return m
+
+
+const _MARKERS := ["Muzzle", "GripR", "GripL", "Mag", "Sight"]
+
+
+## Records a merged model as {name, meshes: [[mesh, transform]], markers: {name: transform}} when it is
+## simple enough (only visible meshes are the merged ones, markers are plain nodes).
+static func _remember(key: String, m: Node3D) -> void:
+	var meshes: Array = []
+	for mi in m.find_children("*", "MeshInstance3D", true, false):
+		var mi3 := mi as MeshInstance3D
+		if mi3.mesh == null or not mi3.visible:
+			continue
+		if mi3.get_parent() != m:
+			return                    # a mesh the merge left deep in the tree: do not cache
+		meshes.append([mi3.mesh, mi3.transform, mi3.cast_shadow])
+	var markers := {}
+	for mk in _MARKERS:
+		var node := m.find_child(mk, true, false) as Node3D
+		if node:
+			markers[mk] = _relative(node, m)
+	_merged[key] = {"name": m.name, "meshes": meshes, "markers": markers}
+
+
+static func _relative(n: Node3D, root: Node) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var p: Node = n
+	while p != root and p is Node3D:
+		xf = (p as Node3D).transform * xf
+		p = p.get_parent()
+	return xf
+
+
+static func _from_snapshot(snap: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = snap.name
+	for e in snap.meshes:
+		var mi := MeshInstance3D.new()
+		mi.name = "Merged"
+		mi.mesh = e[0]
+		mi.transform = e[1]
+		mi.cast_shadow = e[2]
+		root.add_child(mi)
+	for mk in snap.markers:
+		var node := Marker3D.new()
+		node.name = mk
+		node.transform = snap.markers[mk]
+		root.add_child(node)
+	return root
 
 
 ## Original open reflex sight: low base with a side dial, square hood frame, tinted glass.

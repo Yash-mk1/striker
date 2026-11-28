@@ -13,6 +13,7 @@ func _ready() -> void:
 	_perf_tests()
 	await _tutorial_tests()
 	_misc_tests()
+	await _training_unlimited_tests()
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -205,3 +206,43 @@ func _misc_tests() -> void:
 	Settings._set_run_flag(true)
 	check(str(ProjectSettings.get_setting("application/config/version", "")).begins_with("0.2"), "version 0.2.x")
 	check(bool(ProjectSettings.get_setting("debug/file_logging/enable_file_logging", false)), "file logging is on (phones too)")
+
+
+
+func _training_unlimited_tests() -> void:
+	section("Training: unlimited ammo and abilities")
+	Settings.infinite_ammo = true
+	var rs = load("res://scenes/range.tscn").instantiate()
+	add_child(rs)
+	await _wait(10)
+	var p: Player = rs.player
+	var kit: AbilityKit = p.kit
+	var before := {}
+	for sl in ["C", "Q", "E"]:
+		before[sl] = int(kit.charges[sl])
+	check(before.C == kit.max_charges("C") and before.Q == kit.max_charges("Q"), "abilities start full")
+	rs.world.activate(p, "C", {"origin": p.eye_position(), "dir": p.aim_direction()})
+	await _wait(2)
+	check(int(kit.charges.C) == before.C, "using an ability doesn't take a charge (%d -> %d)" % [before.C, kit.charges.C])
+	check(kit.ult_ready(), "ultimate always ready")
+	var st: WeaponState = p.weapons.state()
+	var mag := st.ammo
+	PlayerInput.fire_held = true
+	await _wait(20)
+	PlayerInput.fire_held = false
+	await _wait(2)
+	check(st.ammo == mag, "shooting doesn't empty the magazine (%d / %d)" % [st.ammo, mag])
+	# Only the held gun is shown.
+	p.weapons.equip(1, true)
+	await _wait(3)
+	var shown := 0
+	for id in p.weapons._models:
+		if p.weapons._models[id].visible:
+			shown += 1
+	check(shown <= 1, "only the gun in your hands is visible (%d)" % shown)
+	p.weapons._models["raptor"].visible = true      # simulate a stale model left visible
+	await _wait(2)
+	check(not p.weapons._models["raptor"].visible, "a stale gun model is hidden again straight away")
+	rs.queue_free()
+	await _wait(3)
+
