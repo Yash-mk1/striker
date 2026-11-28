@@ -14,7 +14,7 @@ func _ready() -> void:
 	Settings.force_touch_ui = true
 	Settings.quality = 1
 	Settings.button_layout = {}
-	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "jett",
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "aria",
 		"overrides": {"buy_time": 120.0}}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await get_tree().create_timer(2.5).timeout
@@ -25,7 +25,7 @@ func _ready() -> void:
 	Settings.buy_presets = {}
 	ms.buy_menu.open()
 	await _shot("01_quick_buy_unset")
-	BuyPresets.set_field("half", "gun", "spectre")
+	BuyPresets.set_field("half", "gun", "wasp")
 	BuyPresets.set_field("half", "shield", "light")
 	BuyPresets.set_field("half", "abil", 1, "C")
 	ms.buy_menu._refresh_quick()
@@ -52,7 +52,7 @@ func _ready() -> void:
 	await _shot("03_footstep_markers")
 	# killer panel
 	var k = foes[0]
-	p.health.take_hit({"amount": 500, "zone": "head", "attacker": k.display_name, "attacker_node": k, "weapon": "Vandal"})
+	p.health.take_hit({"amount": 500, "zone": "head", "attacker": k.display_name, "attacker_node": k, "weapon": "Raptor"})
 	await get_tree().create_timer(1.0).timeout
 	await _shot("04_killed_by")
 	# settings

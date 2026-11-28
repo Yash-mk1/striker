@@ -46,8 +46,8 @@ func setup(p: Player) -> void:
 	arms = ViewArms.new()
 	arms.name = "Arms"
 	vm_root.add_child(arms)
-	give("vandal")
-	give("classic")
+	give("raptor")
+	give("sidekick")
 	give("knife")
 	equip(0, true)
 
@@ -57,8 +57,8 @@ func set_agent(agent_def: Dictionary) -> void:
 	arms.set_agent(agent_def)
 
 
-## Ability/ultimate weapon (Blade Storm, Headhunter, Tour De Force): takes slot 3
-## until its ammo runs out. Kit-fed weapons (Headhunter) load the kit's charges.
+## Ability/ultimate weapon (Enraged Gust, Leech, Innate Hunter): takes slot 3
+## until its ammo runs out. Kit-fed weapons (Leech) load the kit's charges.
 func equip_ult(id: String) -> void:
 	give(id)
 	var s: WeaponState = slots[3]
@@ -85,7 +85,7 @@ func set_loadout(primary: String, sidearm: String) -> void:
 	slots = [null, null, null, null]
 	if primary != "":
 		give(primary)
-	give(sidearm if sidearm != "" else "classic")
+	give(sidearm if sidearm != "" else "sidekick")
 	give("knife")
 	equip(0 if slots[0] != null else 1, true)
 
@@ -93,7 +93,7 @@ func set_loadout(primary: String, sidearm: String) -> void:
 func loadout() -> Dictionary:
 	return {
 		"primary": slots[0].def["id"] if slots[0] else "",
-		"sidearm": slots[1].def["id"] if slots[1] else "classic",
+		"sidearm": slots[1].def["id"] if slots[1] else "sidekick",
 	}
 
 
@@ -270,7 +270,7 @@ func _fire(s: WeaponState) -> void:
 		s.ammo += 1          # the shot is fired but the magazine count stays the same
 	s.cooldown /= player.status.fire_rate_mult()   # stim beacon: faster fire
 	if s.def.has("ammo_from_kit") and player.kit:
-		player.kit.consume(str(s.def.ammo_from_kit))   # Headhunter: each bullet is a charge
+		player.kit.consume(str(s.def.ammo_from_kit))   # Leech: each bullet is a charge
 	var spread := _last_spread
 	var origin := player.eye_position()
 	var basis := player.aim_basis()
@@ -352,10 +352,6 @@ func _apply_hit(s: WeaponState, res: Dictionary) -> void:
 		Sfx.play("hit_body", -5.0)
 	if out.get("lethal", false):
 		Sfx.play("kill_confirm", -3.0)
-		if s.def.get("id") == "blade_storm":
-			s.ammo = int(s.def.get("mag", 0))   # Blade Storm: kills refill the knives
-		if s.def.get("on_kill_slow", false) and AbilityWorld.current:
-			AbilityWorld.current.on_kill_slow(ent.global_position)   # Tour De Force
 
 
 func _muzzle_node() -> Node3D:

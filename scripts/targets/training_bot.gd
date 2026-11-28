@@ -13,7 +13,7 @@ enum Mode { STATIONARY, STRAFE }
 @export var armor_kind: String = "none"
 @export var respawn_delay: float = 1.6
 @export var shoots_back: bool = false
-@export var bot_weapon: String = "classic"
+@export var bot_weapon: String = "sidekick"
 @export var reaction_time: float = 0.55
 @export var aim_error_deg: float = 2.2
 @export var engage_range: float = 35.0

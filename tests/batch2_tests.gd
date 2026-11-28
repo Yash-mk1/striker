@@ -1,7 +1,7 @@
 extends Node
-## Batch 2 tests (Phoenix, Omen, Breach, Chamber):
-## flash facing / walls / smokes, the teleport untouchable window, Chamber's trap,
-## Run It Back, fire, quakes and the ability weapons.
+## Batch 2 tests (Blaze, Vatic, Tremor, Deon):
+## flash facing / walls / smokes, the teleport untouchable window, Deon's trap,
+## Blessing of the Holyfire, fire, quakes and the ability weapons.
 ## Run:  godot --headless --fixed-fps 60 --path . res://tests/batch2_tests.tscn
 
 var _passed := 0
@@ -137,20 +137,20 @@ func _math_tests() -> void:
 
 	section("Agents & weapons data")
 	check(GameData.agent_order.size() == 8, "8 agents")
-	for id in ["phoenix", "omen", "breach", "chamber"]:
+	for id in ["blaze", "vatic", "tremor", "deon"]:
 		var a := GameData.agent(id)
 		for slot in ["C", "Q", "E", "X"]:
 			check(a.abilities.has(slot), "%s has %s (%s)" % [a.name, slot, a.abilities.get(slot, {}).get("name", "?")])
-	check(GameData.weapon("headhunter").get("hidden", false) and GameData.weapon("tour_de_force").get("hidden", false),
+	check(GameData.weapon("leech").get("hidden", false) and GameData.weapon("innate_hunter").get("hidden", false),
 		"ability weapons are hidden from the shop")
 	var sidearms := GameData.weapons_for_slot("sidearm").map(func(d): return d.id)
-	check(not ("headhunter" in sidearms), "Headhunter isn't buyable as a sidearm")
+	check(not ("leech" in sidearms), "Leech isn't buyable as a sidearm")
 
 
 func _flash_tests() -> void:
 	section("Flashes in the world")
 	await _reset_world()
-	rs.set_agent("breach")
+	rs.set_agent("tremor")
 	_place_player(bot.global_position + Vector3(0, 0, 14))
 	await _wait(5)
 	var pop := bot.global_position + Vector3(0, 1.6, 6)
@@ -196,7 +196,7 @@ func _flash_tests() -> void:
 	await _wait(_secs(2.2))
 	check(not p.status.has("blind") and not rs.hud._vision.visible, "vision returns when the flash wears off")
 
-	section("Flashpoint (Breach)")
+	section("Shatterflash (Tremor)")
 	await _reset_world()
 	_place_player(bot.global_position + Vector3(0, 0, 12))
 	var wall := _wall(bot.global_position + Vector3(0, 1.5, 5), Vector3(5, 3, 0.4))
@@ -206,7 +206,7 @@ func _flash_tests() -> void:
 	var spawned := []
 	var cb := func(spec): spawned.append(spec)
 	w.effect_spawned.connect(cb)
-	check(w.activate(p, "Q", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Flashpoint set on the wall")
+	check(w.activate(p, "Q", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Shatterflash set on the wall")
 	await _wait(_secs(0.8))
 	var burst: Vector3 = Vector3.INF
 	for sp in spawned:
@@ -214,12 +214,12 @@ func _flash_tests() -> void:
 			burst = sp.pos
 	check(burst != Vector3.INF and burst.z < wall.global_position.z, "it bursts out the other side of the wall")
 	check(bot.status.has("blind"), "the enemy behind the wall, looking toward it, is blinded")
-	check(not p.status.has("blind"), "Breach on the near side isn't flashed")
+	check(not p.status.has("blind"), "Tremor on the near side isn't flashed")
 	w.effect_spawned.disconnect(cb)
 
-	section("Curveball (Phoenix)")
+	section("Flashorb (Blaze)")
 	await _reset_world()
-	rs.set_agent("phoenix")
+	rs.set_agent("blaze")
 	_place_player(bot.global_position + Vector3(0, 0, 14))
 	_face(bot.global_position + Vector3(0, 1.6, 0))
 	await _wait(3)
@@ -227,7 +227,7 @@ func _flash_tests() -> void:
 	w.effect_spawned.connect(cb)
 	var start := p.eye_position()
 	var aim := p.aim_direction()
-	check(w.activate(p, "Q", {"origin": start, "dir": aim}), "Curveball thrown")
+	check(w.activate(p, "Q", {"origin": start, "dir": aim}), "Flashorb thrown")
 	await _wait(_secs(0.7))
 	var cpop := Vector3.INF
 	for sp in spawned:
@@ -240,18 +240,18 @@ func _flash_tests() -> void:
 
 
 func _teleport_tests() -> void:
-	section("Teleport: untouchable only while in transit (Omen Shrouded Step)")
+	section("Teleport: untouchable only while in transit (Vatic Foresight)")
 	await _reset_world()
-	rs.set_agent("omen")
+	rs.set_agent("vatic")
 	_place_player(bot.global_position + Vector3(0, 0, 14))
 	_face(bot.global_position + Vector3(0, 0.2, 0))
 	await _wait(5)
 	var from := p.global_position
-	var params: Dictionary = GameData.agent("omen").abilities.C.params
+	var params: Dictionary = GameData.agent("vatic").abilities.C.params
 	var windup := float(params.windup)
 	var transit := float(params.transit)
 	var recover := float(params.recover)
-	check(w.activate(p, "C", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Shrouded Step cast")
+	check(w.activate(p, "C", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Foresight cast")
 	await _wait(_secs(windup * 0.5))
 	check(not p.status.can_act(), "can't shoot while forming (wind-up)")
 	var hp := p.health.health
@@ -280,19 +280,19 @@ func _teleport_tests() -> void:
 	await _wait(_secs(recover * 0.5 + 0.1))
 	check(p.status.can_act(), "free to act once the teleport is over")
 
-	section("From the Shadows (Omen ultimate)")
+	section("Prophecy Gate (Vatic ultimate)")
 	await _reset_world()
 	var goal := bot.global_position + Vector3(4, 0, 6)
 	check(w.activate(p, "X", {"targets": [goal]}), "teleport to a map point")
-	var up: Dictionary = GameData.agent("omen").abilities.X.params
+	var up: Dictionary = GameData.agent("vatic").abilities.X.params
 	await _wait(_secs(float(up.windup) + float(up.transit) + 0.1))
 	check(Vector2(p.global_position.x - goal.x, p.global_position.z - goal.z).length() < 0.6, "arrived at the chosen point")
 	check(not w.activate(p, "X", {"targets": [Vector3(0, 30, 0) + _wall(goal + Vector3(0, 5, 20), Vector3(3, 10, 3)).global_position * Vector3(1, 0, 1)]}),
 		"can't teleport into a solid wall/roof")
 
-	section("Rendezvous (Chamber)")
+	section("Zap Rift (Deon)")
 	await _reset_world()
-	rs.set_agent("chamber")
+	rs.set_agent("deon")
 	var home := bot.global_position + Vector3(3, 0, 12)
 	_place_player(home)
 	await _wait(3)
@@ -302,9 +302,9 @@ func _teleport_tests() -> void:
 	_place_player(home + Vector3(8, 0, 0))
 	await _wait(3)
 	check(w.activate(p, "E", {}), "second press near the anchor teleports")
-	var rp: Dictionary = GameData.agent("chamber").abilities.E.params
+	var rp: Dictionary = GameData.agent("deon").abilities.E.params
 	await _wait(_secs(float(rp.windup) + float(rp.transit) * 0.5))
-	check(p.health.invulnerable, "untouchable during Rendezvous transit too")
+	check(p.health.invulnerable, "untouchable during Zap Rift transit too")
 	await _wait(_secs(float(rp.transit) * 0.5 + float(rp.recover) + 0.1))
 	check(Vector2(p.global_position.x - home.x, p.global_position.z - home.z).length() < 0.6, "back at the anchor")
 	_place_player(home + Vector3(0, 0, 30))
@@ -315,9 +315,9 @@ func _teleport_tests() -> void:
 
 
 func _trap_tests() -> void:
-	section("Trademark trap (Chamber)")
+	section("Watcher trap (Deon)")
 	await _reset_world()
-	rs.set_agent("chamber")
+	rs.set_agent("deon")
 	bot.health.reset(0)
 	# Stand 4 m in front of the bot, facing away: the trap lands ~3 m from it.
 	_place_player(bot.global_position + Vector3(0, 0, 4))
@@ -360,32 +360,35 @@ func _trap_tests() -> void:
 
 
 func _phoenix_tests() -> void:
-	section("Run It Back (Phoenix)")
+	section("Blessing of the Holyfire (Blaze)")
 	await _reset_world()
-	rs.set_agent("phoenix")
-	var mark := bot.global_position + Vector3(4, 0, 14)
-	_place_player(mark)
+	rs.set_agent("blaze")
+	_place_player(bot.global_position + Vector3(0, 0, 10))
 	await _wait(3)
-	check(w.activate(p, "X", {}), "Run It Back cast")
-	_place_player(mark + Vector3(6, 0, 0))
-	await _wait(3)
-	p.health.take_hit({"amount": 60, "zone": "body", "attacker": "Test", "weapon": "Test"})
-	var out := p.health.take_hit({"amount": 999, "zone": "head", "attacker": "Test", "weapon": "Test"})
-	check(p.health.alive and out.get("guarded", false), "lethal damage doesn't kill during Run It Back")
-	check(p.health.health == p.health.max_health, "returned with full health")
-	check(p.global_position.distance_to(mark) < 0.5, "returned to the marked spot")
-	out = p.health.take_hit({"amount": 999, "zone": "head", "attacker": "Test", "weapon": "Test"})
-	check(not p.health.alive, "only one rebirth: the next lethal hit kills")
-	await _wait(_secs(1.5))
-	p.health.reset(0)
+	p.health.health = 40
+	check(w.activate(p, "X", {}), "Blessing of the Holyfire cast")
+	check(p.status.has("holyfire") and p.status.time_left("holyfire") > 14.5, "it lasts 15 s")
+	await _wait(_secs(2.0))
+	check(p.health.health >= 54 and p.health.health <= 58, "Blaze keeps healing, about 8 HP/s (40 -> %d)" % p.health.health)
+	bot.health.reset(0)
+	bot.status.clear()
+	bot.health.take_hit({"amount": 20, "zone": "body", "attacker": p.display_name, "attacker_node": p, "weapon": "Raptor"})
+	check(bot.status.has("burn") and bot.status.time_left("burn") > 4.9, "his bullets set the target on fire for 5 s")
+	var hf_hp := bot.health.health
+	await _wait(_secs(2.0))
+	check(hf_hp - bot.health.health >= 9 and hf_hp - bot.health.health <= 11, "the burn does 5 damage per second (%d -> %d)" % [hf_hp, bot.health.health])
+	bot.health.take_hit({"amount": 10, "zone": "body", "attacker": p.display_name, "attacker_node": p, "weapon": "Raptor"})
+	check(bot.status.time_left("burn") > 4.9 and absf(bot.status.mag("burn") - 5.0) < 0.01, "a new hit refreshes the burn, it doesn't stack")
+	bot.status.clear()
+	bot.health.reset(0)
+	bot.health.take_hit({"amount": 10, "zone": "body", "attacker": "Test", "attacker_node": p, "weapon": "Molotov"})
+	check(not bot.status.has("burn"), "abilities don't add the burn, only bullets")
+	p.status.clear()
+	bot.health.take_hit({"amount": 10, "zone": "body", "attacker": p.display_name, "attacker_node": p, "weapon": "Raptor"})
+	check(not bot.status.has("burn"), "no burn once the ultimate is over")
 	await _reset_world()
-	_place_player(mark)
-	w.activate(p, "X", {})
-	_place_player(mark + Vector3(6, 0, 0))
-	await _wait(_secs(10.3))
-	check(p.global_position.distance_to(mark) < 0.5, "time running out also brings you back")
 
-	section("Blaze & Hot Hands (Phoenix)")
+	section("Firewall & Flames (Blaze)")
 	await _reset_world()
 	_place_player(bot.global_position + Vector3(-3, 0, 6))
 	_face(bot.global_position + Vector3(9, 0, 6))   # wall runs sideways, between player and bot? no: along x
@@ -393,7 +396,7 @@ func _phoenix_tests() -> void:
 	# A fire line along +X, 6 m in front of the bot: it blocks the bot's view of a point across it.
 	p.health.health = 60
 	w.spawn({"kind": "firewall", "pos": bot.global_position + Vector3(-3, 0, 3), "yaw": PI * 0.5, "length": 8.0, "height": 3.0,
-		"duration": 3.0, "dps": 30.0, "heal": 12.5, "team": -1, "caster": -1, "label": "Blaze"})
+		"duration": 3.0, "dps": 30.0, "heal": 12.5, "team": -1, "caster": -1, "label": "Firewall"})
 	await _wait(5)
 	var q := PhysicsRayQueryParameters3D.create(bot.global_position + Vector3(0, 1.6, 0), bot.global_position + Vector3(0, 1.6, 8),
 		1 | AbilityWorld.MASK_SMOKE)
@@ -406,28 +409,28 @@ func _phoenix_tests() -> void:
 	var bhp := bot.health.health
 	bot.global_position += Vector3(0, 0, 3)
 	await _wait(_secs(1.2))
-	check(p.health.health > 60, "Phoenix heals standing in his fire (60 -> %d)" % p.health.health)
+	check(p.health.health > 60, "Blaze heals standing in his fire (60 -> %d)" % p.health.health)
 	check(bot.health.health < bhp, "enemies in the fire are burned (%d -> %d)" % [bhp, bot.health.health])
 	bot.global_position -= Vector3(0, 0, 3)
 	await _reset_world()
 	p.health.health = 50
 	w.spawn({"kind": "area", "style": "fire", "pos": p.global_position, "radius": 3.8, "duration": 1.5, "dps": 60.0,
-		"team": -1, "caster": -1, "label": "Hot Hands", "heal_caster": 12.5})
+		"team": -1, "caster": -1, "label": "Flames", "heal_caster": 12.5})
 	await _wait(_secs(1.2))
-	check(p.health.health > 50 and p.health.alive, "Hot Hands heals Phoenix instead of burning him (%d)" % p.health.health)
+	check(p.health.health > 50 and p.health.alive, "Flames heals Blaze instead of burning him (%d)" % p.health.health)
 
 
 func _breach_omen_tests() -> void:
-	section("Fault Line & Rolling Thunder (Breach)")
+	section("Fault Spike & Cataclysm (Tremor)")
 	await _reset_world()
-	rs.set_agent("breach")
+	rs.set_agent("tremor")
 	_place_player(bot.global_position + Vector3(0, 0, 15))
 	_face(bot.global_position + Vector3(0, 1.0, 0))
 	# A wall in between: quakes go through walls.
 	_wall(bot.global_position + Vector3(0, 1.5, 6), Vector3(6, 3, 0.5))
 	await _wait(3)
 	var other: TrainingBot = rs.map.lane_bots[1]
-	check(w.activate(p, "E", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Fault Line cast")
+	check(w.activate(p, "E", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Fault Spike cast")
 	await _wait(_secs(0.6))
 	check(not bot.status.has("concuss"), "nothing happens before the delay")
 	await _wait(_secs(0.6))
@@ -437,13 +440,16 @@ func _breach_omen_tests() -> void:
 	check(other.global_position.distance_to(bot.global_position) < 3.0 or not other.status.has("concuss"),
 		"targets outside the strip are untouched")
 	await _reset_world()
-	check(w.activate(p, "X", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Rolling Thunder cast")
-	await _wait(_secs(1.05))
-	check(bot.status.has("concuss") and bot.status.time_left("concuss") > 5.0, "Rolling Thunder dazes for a long time")
-	check(bot.velocity.y > 0.5 or bot.global_position.y > 0.1, "and knocks enemies up")
+	bot.health.reset(50)
+	check(w.activate(p, "X", {"targets": [bot.global_position + Vector3(3, 0, 0)]}), "Cataclysm cast on the map")
+	await _wait(_secs(1.5))
+	check(not bot.status.has("concuss") and bot.health.armor == 50, "nothing before the 2 s warning")
+	await _wait(_secs(0.7))
+	check(bot.status.has("concuss") and bot.status.time_left("concuss") > 3.0, "Cataclysm dazes for 4 s")
+	check(bot.health.armor == 0, "and breaks all their shield armour")
 	await _wait(_secs(1.0))
 
-	section("Aftershock (Breach)")
+	section("Seismic Charge (Tremor)")
 	await _reset_world()
 	bot.health.reset(0)
 	_place_player(bot.global_position + Vector3(0, 0, 8))
@@ -451,40 +457,40 @@ func _breach_omen_tests() -> void:
 	await _wait(3)
 	_face(wall.global_position)
 	var bhp := bot.health.health
-	check(w.activate(p, "C", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Aftershock set on the wall")
+	check(w.activate(p, "C", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Seismic Charge set on the wall")
 	await _wait(_secs(2.6))
 	check(bot.health.health <= bhp - 120 or not bot.health.alive, "three bursts hit the enemy behind the wall (%d -> %d)" % [bhp, bot.health.health])
-	check(p.health.health == 100, "Breach is safe on the near side")
+	check(p.health.health == 100, "Tremor is safe on the near side")
 	await _wait(_secs(2.0))
 
-	section("Paranoia & Dark Cover (Omen)")
+	section("Dread Vision & Veil (Vatic)")
 	await _reset_world()
-	rs.set_agent("omen")
+	rs.set_agent("vatic")
 	_place_player(bot.global_position + Vector3(0, 0, 14))
 	_wall(bot.global_position + Vector3(0, 1.5, 6), Vector3(6, 3, 0.5))
 	_face(bot.global_position + Vector3(0, 1.0, 0))
 	await _wait(3)
-	check(w.activate(p, "Q", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Paranoia sent")
+	check(w.activate(p, "Q", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Dread Vision sent")
 	await _wait(_secs(0.9))
 	check(bot.status.has("nearsight"), "it passes through walls and nearsights the enemy")
-	check(not p.status.has("nearsight"), "Omen isn't nearsighted by his own shadow")
+	check(not p.status.has("nearsight"), "Vatic isn't nearsighted by his own shadow")
 	p.kit.unlimited = false
 	p.kit.charges.E = 2
-	check(w.activate(p, "E", {"targets": [bot.global_position + Vector3(0, 0, 3)]}), "Dark Cover placed")
-	check(p.kit.charges.E == 1 and p.kit.recharge_left.E > 20.0, "Dark Cover recharges over time (%.0f s)" % p.kit.recharge_left.E)
+	check(w.activate(p, "E", {"targets": [bot.global_position + Vector3(0, 0, 3)]}), "Veil placed")
+	check(p.kit.charges.E == 1 and p.kit.recharge_left.E > 20.0, "Veil recharges over time (%.0f s)" % p.kit.recharge_left.E)
 	p.kit.fill_for_training()
 
 
 func _weapon_tests() -> void:
-	section("Headhunter & Tour De Force (Chamber)")
+	section("Leech & Innate Hunter (Deon)")
 	await _reset_world()
-	rs.set_agent("chamber")
+	rs.set_agent("deon")
 	await _wait(3)
 	var q_before: int = p.kit.charges.Q
-	check(w.activate(p, "Q", {}), "Headhunter equipped")
+	check(w.activate(p, "Q", {}), "Leech equipped")
 	await _wait(2)
 	var hh: WeaponState = p.weapons.slots[3]
-	check(hh != null and hh.def.id == "headhunter", "Headhunter is in hand")
+	check(hh != null and hh.def.id == "leech", "Leech is in hand")
 	check(hh != null and hh.ammo == q_before, "its bullets are the kit's charges (%d)" % (hh.ammo if hh else -1))
 	p.weapons.equip_left = 0.0
 	p.weapons._fire(hh)
@@ -496,10 +502,10 @@ func _weapon_tests() -> void:
 	bot.health.reset(0)
 	_place_player(bot.global_position + Vector3(0, 0, 10))
 	await _wait(3)
-	check(w.activate(p, "X", {}), "Tour De Force equipped")
+	check(w.activate(p, "X", {}), "Innate Hunter equipped")
 	await _wait(2)
 	var tdf: WeaponState = p.weapons.slots[3]
-	check(tdf != null and tdf.def.id == "tour_de_force", "the ultimate sniper is in hand")
+	check(tdf != null and tdf.def.id == "innate_hunter", "the ultimate sniper is in hand")
 	var spawned := []
 	var cb := func(spec): spawned.append(spec.kind)
 	w.effect_spawned.connect(cb)
@@ -514,7 +520,7 @@ func _weapon_tests() -> void:
 	if res.hitbox:
 		p.weapons._apply_hit(tdf, res)
 	check(not bot.health.alive, "one body shot kills")
-	check("slow" in spawned, "a kill leaves a slowing field")
+	check(not ("slow" in spawned), "no slowing field any more (zombies are tested in kit tests)")
 	w.effect_spawned.disconnect(cb)
 	PlayerInput.ads_active = false
 	await _wait(_secs(1.6))
@@ -528,7 +534,7 @@ func _match_tests() -> void:
 	var m := MatchManager.new()
 	root.add_child(m)
 	m.setup({"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": false,
-		"agents": ["phoenix", "omen", "breach", "chamber", "jett"],
+		"agents": ["blaze", "vatic", "tremor", "deon", "aria"],
 		"overrides": {"buy_time": 2.0, "round_end_time": 1.0, "match_end_time": 1.0}})
 	var picked := []
 	for s in m.stats:

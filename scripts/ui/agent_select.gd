@@ -1,6 +1,6 @@
 class_name AgentSelect
 extends Control
-## Agent select + inspect, like a Valorant lobby: portrait grid on the left, the agent big in the
+## Agent select + inspect, like a tactical-shooter lobby: portrait grid on the left, the agent big in the
 ## middle (drag to turn it), role / abilities on the right and a LOCK IN button. Agents a teammate
 ## already locked are crossed out. Used by the main menu and the friends room.
 ##
@@ -11,12 +11,12 @@ signal locked(agent_id: String)
 signal closed
 
 const ROLE_TEXT := {
-	"Duelist": "Duelists are self-reliant fraggers. They create their own openings and take the first fights.",
-	"Initiator": "Initiators break up the enemy's hold with scouting and disruption so the team can push in.",
-	"Controller": "Controllers shape the map with smokes and walls, cutting sightlines to take space safely.",
-	"Sentinel": "Sentinels lock down a site and flank with traps and barriers, and can bring teammates back.",
+	"Assault": "Assault agents are self-reliant fraggers. They create their own openings and take the first fights.",
+	"Recon": "Recon agents break up the enemy's hold with scouting and disruption so the team can push in.",
+	"Control": "Control agents shape the map with smokes and walls, cutting sightlines to take space safely.",
+	"Anchor": "Anchor agents lock down a site and flank with traps and barriers, and can bring teammates back.",
 }
-const ROLE_COLORS := {"Duelist": Color(1, 0.55, 0.4), "Initiator": Color(0.5, 0.85, 1), "Controller": Color(0.7, 0.6, 1), "Sentinel": Color(0.5, 1, 0.7)}
+const ROLE_COLORS := {"Assault": Color(1, 0.55, 0.4), "Recon": Color(0.5, 0.85, 1), "Control": Color(0.7, 0.6, 1), "Anchor": Color(0.5, 1, 0.7)}
 
 static var _portraits: Dictionary = {}   # agent id -> ImageTexture, rendered once per run
 
@@ -160,7 +160,7 @@ func _build_left() -> void:
 	# Role filter
 	var roles := HBoxContainer.new()
 	roles.add_theme_constant_override("separation", 4)
-	for r in ["", "Duelist", "Initiator", "Controller", "Sentinel"]:
+	for r in ["", "Assault", "Recon", "Control", "Anchor"]:
 		var b := Button.new()
 		b.text = "ALL" if r == "" else str(r).substr(0, 3).to_upper()
 		b.toggle_mode = true

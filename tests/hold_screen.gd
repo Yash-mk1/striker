@@ -5,7 +5,7 @@ func _ready() -> void:
 	get_parent().remove_child.call_deferred(self)
 	get_tree().root.add_child.call_deferred(self)
 	await get_tree().create_timer(0.3).timeout
-	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "breach",
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "tremor",
 		"overrides": {"buy_time": 60.0}}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await get_tree().create_timer(1.5).timeout
@@ -14,12 +14,12 @@ func _ready() -> void:
 	var m: MatchManager = ms.manager
 	var mates := m.team_bodies(0).filter(func(b): return b is BotCombatant)
 	var base: Vector3 = mates[0].global_position
-	var guns := ["vandal", "phantom", "operator", "classic"]
+	var guns := ["raptor", "kestrel", "longbow", "sidekick"]
 	for i in mates.size():
 		mates[i].set_physics_process(false)
 		mates[i].global_position = base + Vector3(i * 1.2 - 1.8, 0, 0)
 		mates[i].rotation = Vector3.ZERO
-		mates[i].give_primary(guns[i % guns.size()]) if guns[i % guns.size()] != "classic" else null
+		mates[i].give_primary(guns[i % guns.size()]) if guns[i % guns.size()] != "sidekick" else null
 		mates[i]._update_anim(0.016)
 	ms.hud.visible = false
 	ms.match_hud.visible = false

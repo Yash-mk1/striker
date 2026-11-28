@@ -51,8 +51,8 @@
   },
   "weapons": [
     {
-      "id": "classic",
-      "name": "Classic",
+      "id": "sidekick",
+      "name": "Sidekick",
       "category": "Sidearm",
       "slot": "sidearm",
       "price": 0,
@@ -106,8 +106,8 @@
       "sound": "pistol"
     },
     {
-      "id": "ghost",
-      "name": "Ghost",
+      "id": "hush",
+      "name": "Hush",
       "category": "Sidearm",
       "slot": "sidearm",
       "price": 500,
@@ -161,8 +161,8 @@
       "sound": "pistol_suppressed"
     },
     {
-      "id": "sheriff",
-      "name": "Sheriff",
+      "id": "hammer",
+      "name": "Hammer",
       "category": "Sidearm",
       "slot": "sidearm",
       "price": 800,
@@ -216,8 +216,8 @@
       "sound": "heavy_pistol"
     },
     {
-      "id": "spectre",
-      "name": "Spectre",
+      "id": "wasp",
+      "name": "Wasp",
       "category": "SMG",
       "slot": "primary",
       "price": 1600,
@@ -289,8 +289,8 @@
       }
     },
     {
-      "id": "phantom",
-      "name": "Phantom",
+      "id": "kestrel",
+      "name": "Kestrel",
       "category": "Rifle",
       "slot": "primary",
       "price": 2900,
@@ -360,8 +360,8 @@
       }
     },
     {
-      "id": "vandal",
-      "name": "Vandal",
+      "id": "raptor",
+      "name": "Raptor",
       "category": "Rifle",
       "slot": "primary",
       "price": 2900,
@@ -417,8 +417,8 @@
       }
     },
     {
-      "id": "operator",
-      "name": "Operator",
+      "id": "longbow",
+      "name": "Longbow",
       "category": "Sniper",
       "slot": "primary",
       "price": 4700,
@@ -470,7 +470,7 @@
     },
     {
       "id": "knife",
-      "name": "Tactical Knife",
+      "name": "Combat Knife",
       "category": "Melee",
       "slot": "melee",
       "price": 0,
@@ -519,66 +519,14 @@
       "sound": "knife"
     },
     {
-      "id": "blade_storm",
-      "name": "Blade Storm",
-      "category": "Ultimate",
-      "slot": "ult",
-      "price": 0,
-      "fire_mode": "semi",
-      "fire_rate": 3.3,
-      "mag": 5,
-      "reserve": 0,
-      "reload_time": 0.0,
-      "equip_time": 0.6,
-      "penetration": "none",
-      "hidden": true,
-      "damage": [
-        {
-          "range": 12,
-          "head": 150,
-          "body": 50,
-          "leg": 50
-        },
-        {
-          "range": 999,
-          "head": 150,
-          "body": 50,
-          "leg": 50
-        }
-      ],
-      "spread": {
-        "base": 0.0,
-        "walk": 0.0,
-        "run": 0.0,
-        "air": 0.0,
-        "crouch_mult": 1.0,
-        "ads_mult": 1.0,
-        "per_shot": 0.0,
-        "max_shot_spread": 0.0
-      },
-      "recoil": {
-        "vertical": 0.0,
-        "horizontal": 0.0,
-        "climb_shots": 0,
-        "left_shots": 1,
-        "right_shots": 2,
-        "creep": 0.0,
-        "jitter": 0.0,
-        "recovery": 0.1
-      },
-      "ads": {
-        "fov_zoom": 1.0,
-        "move_mult": 1.0,
-        "scoped": false
-      },
-      "model": "gun_knife",
-      "sound": "knife"
-    },
-    {
-      "id": "headhunter",
-      "name": "Headhunter",
+      "id": "leech",
+      "name": "Leech",
       "reflex": {
-        "pos": [0.0, 0.057, -0.06],
+        "pos": [
+          0.0,
+          0.057,
+          -0.06
+        ],
         "hide": []
       },
       "category": "Ability",
@@ -636,8 +584,8 @@
       "sound": "heavy_pistol"
     },
     {
-      "id": "tour_de_force",
-      "name": "Tour De Force",
+      "id": "innate_hunter",
+      "name": "Innate Hunter",
       "category": "Ultimate",
       "slot": "ult",
       "price": 0,
@@ -649,7 +597,6 @@
       "equip_time": 1.2,
       "penetration": "high",
       "hidden": true,
-      "on_kill_slow": true,
       "damage": [
         {
           "range": 999,
@@ -687,7 +634,8 @@
         "scoped": true
       },
       "model": "gun_operator",
-      "sound": "sniper"
+      "sound": "sniper",
+      "on_kill_zombie": true
     }
   ]
 }

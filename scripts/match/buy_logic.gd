@@ -116,20 +116,20 @@ static func bot_buy(stats: CombatantStats, team_avg: int, pistol_round: bool, rn
 		var r := rng.randf()
 		if r < 0.35 and buy(stats, "armor", "light"):
 			bought.append(["armor", "light"])
-		elif r < 0.7 and buy(stats, "weapon", "ghost"):
-			bought.append(["weapon", "ghost"])
-		elif buy(stats, "weapon", "sheriff"):
-			bought.append(["weapon", "sheriff"])
+		elif r < 0.7 and buy(stats, "weapon", "hush"):
+			bought.append(["weapon", "hush"])
+		elif buy(stats, "weapon", "hammer"):
+			bought.append(["weapon", "hammer"])
 		return bought
-	var rifle := "vandal" if rng.randf() < 0.55 else "phantom"
+	var rifle := "raptor" if rng.randf() < 0.55 else "kestrel"
 	var full_buy := stats.credits >= 3900 and team_avg >= 3400
-	if stats.primary in ["vandal", "phantom", "operator"]:
+	if stats.primary in ["raptor", "kestrel", "longbow"]:
 		if stats.armor < 50 and buy(stats, "armor", "heavy"):
 			bought.append(["armor", "heavy"])
 		return bought
 	if full_buy:
 		if stats.credits >= 5700 and rng.randf() < 0.15:
-			rifle = "operator"
+			rifle = "longbow"
 		if buy(stats, "weapon", rifle):
 			bought.append(["weapon", rifle])
 		if buy(stats, "armor", "heavy"):
@@ -138,14 +138,14 @@ static func bot_buy(stats: CombatantStats, team_avg: int, pistol_round: bool, rn
 			bought.append(["armor", "light"])
 	elif stats.credits >= 2400 and team_avg >= 2000:
 		# Half buy / force
-		if buy(stats, "weapon", "spectre"):
-			bought.append(["weapon", "spectre"])
+		if buy(stats, "weapon", "wasp"):
+			bought.append(["weapon", "wasp"])
 		if buy(stats, "armor", "light"):
 			bought.append(["armor", "light"])
 	elif stats.credits >= 1300 and team_avg < 2000:
 		# Eco: save most, maybe a cheap pistol
-		if rng.randf() < 0.4 and buy(stats, "weapon", "sheriff"):
-			bought.append(["weapon", "sheriff"])
+		if rng.randf() < 0.4 and buy(stats, "weapon", "hammer"):
+			bought.append(["weapon", "hammer"])
 	return bought
 
 
@@ -154,7 +154,7 @@ static func bot_buy(stats: CombatantStats, team_avg: int, pistol_round: bool, rn
 static func bot_buy_abilities(stats: CombatantStats) -> void:
 	if stats.kit == null:
 		return
-	# Paid abilities in a sensible order (includes bought signatures like Phoenix's Hot Hands).
+	# Paid abilities in a sensible order (includes bought signatures like Blaze's Flames).
 	for slot in ["C", "Q", "E", "C", "Q", "E", "C"]:
 		if stats.kit.can_buy(slot) and stats.credits >= stats.kit.price(slot) + 200:
 			buy(stats, "ability", slot)

@@ -151,9 +151,61 @@ func _video_tab() -> Control:
 		b.button_pressed = Settings.quality == i
 		b.custom_minimum_size = Vector2(170, 56)
 		b.add_theme_font_size_override("font_size", 20)
-		b.pressed.connect(func(): Settings.quality = i)
+		b.pressed.connect(func():
+			Settings.quality = i
+			Settings.render_scale = 0.0)
 		q.add_child(b)
 	v.add_child(q)
+	# Frame-rate cap: 60 is smooth and kind to the battery on mid-range phones.
+	var cap_row := HBoxContainer.new()
+	cap_row.add_theme_constant_override("separation", 10)
+	var cl := Label.new()
+	cl.text = "FPS limit"
+	cl.custom_minimum_size = Vector2(330, 0)
+	cl.add_theme_font_size_override("font_size", 22)
+	cap_row.add_child(cl)
+	var cg := ButtonGroup.new()
+	for c in [30, 60, 90, 120]:
+		var cb := Button.new()
+		cb.text = "%d" % c
+		cb.toggle_mode = true
+		cb.button_group = cg
+		cb.button_pressed = Settings.fps_cap == c
+		cb.custom_minimum_size = Vector2(110, 56)
+		cb.add_theme_font_size_override("font_size", 20)
+		var cv: int = c
+		cb.pressed.connect(func():
+			Settings.fps_cap = cv
+			Engine.max_fps = cv)
+		cap_row.add_child(cb)
+	v.add_child(cap_row)
+	# Resolution: 3D render scale (lower = faster, softer image).
+	var rs_row := HBoxContainer.new()
+	var rl := Label.new()
+	rl.custom_minimum_size = Vector2(330, 0)
+	rl.add_theme_font_size_override("font_size", 22)
+	rs_row.add_child(rl)
+	var rsl := HSlider.new()
+	rsl.min_value = 0.5
+	rsl.max_value = 1.0
+	rsl.step = 0.05
+	rsl.value = Settings.base_render_scale()
+	rsl.custom_minimum_size = Vector2(420, 48)
+	rl.text = "Resolution  %d%%" % int(round(rsl.value * 100))
+	rsl.value_changed.connect(func(val):
+		Settings.render_scale = val
+		rl.text = "Resolution  %d%%" % int(round(val * 100))
+		var vp := get_viewport()
+		if vp:
+			vp.scaling_3d_scale = val)
+	rs_row.add_child(rsl)
+	v.add_child(rs_row)
+	var aq := CheckButton.new()
+	aq.text = "Auto quality: lower resolution/shadows if the game slows down (heat, big fights)"
+	aq.button_pressed = Settings.auto_quality
+	aq.add_theme_font_size_override("font_size", 20)
+	aq.toggled.connect(func(on): Settings.auto_quality = on)
+	v.add_child(aq)
 	var fps := CheckButton.new()
 	fps.text = "Show FPS counter"
 	fps.button_pressed = Settings.show_fps
@@ -163,8 +215,8 @@ func _video_tab() -> Control:
 	return v.get_parent()
 
 
-const GUN_LABELS := {"": "No gun", "spectre": "Spectre", "phantom": "Phantom", "vandal": "Vandal", "operator": "Operator"}
-const SIDE_LABELS := {"": "Keep mine", "ghost": "Ghost", "sheriff": "Sheriff"}
+const GUN_LABELS := {"": "No gun", "wasp": "Wasp", "kestrel": "Kestrel", "raptor": "Raptor", "longbow": "Longbow"}
+const SIDE_LABELS := {"": "Keep mine", "hush": "Hush", "hammer": "Hammer"}
 const SHIELD_LABELS := {"none": "None", "light": "Light", "heavy": "Heavy"}
 
 
@@ -250,7 +302,7 @@ func _fill_presets() -> void:
 		v.add_child(ar)
 		v.add_child(HSeparator.new())
 	var note := Label.new()
-	note.text = "Abilities are capped by what your agent can hold (e.g. Updraft can't go past its max). Ultimates can't be bought."
+	note.text = "Abilities are capped by what your agent can hold (e.g. Highglide can't go past its max). Ultimates can't be bought."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.add_theme_font_size_override("font_size", 16)
 	note.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
@@ -294,6 +346,29 @@ func _profile_tab() -> Control:
 	name_edit.add_theme_font_size_override("font_size", 22)
 	name_edit.text_changed.connect(func(t): if t.strip_edges() != "": Settings.player_name = t.strip_edges())
 	v.add_child(name_edit)
+	var ver := Label.new()
+	ver.text = "IRONX version %s" % ProjectSettings.get_setting("application/config/version", "?")
+	ver.add_theme_font_size_override("font_size", 18)
+	ver.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+	v.add_child(ver)
+	var log_btn := Button.new()
+	log_btn.text = "COPY ERROR LOG (paste it to Piyush / in chat if something broke)"
+	log_btn.custom_minimum_size = Vector2(0, 56)
+	log_btn.add_theme_font_size_override("font_size", 18)
+	log_btn.pressed.connect(func():
+		var txt := Settings.read_log_tail()
+		DisplayServer.clipboard_set("IRONX %s\n%s" % [ProjectSettings.get_setting("application/config/version", "?"), txt])
+		log_btn.text = "Copied %d lines to the clipboard" % txt.count("\n") if txt != "" else "No log yet")
+	v.add_child(log_btn)
+	var tut := Button.new()
+	tut.text = "REPLAY THE TUTORIAL"
+	tut.custom_minimum_size = Vector2(0, 56)
+	tut.add_theme_font_size_override("font_size", 18)
+	tut.pressed.connect(func():
+		GameData.start_tutorial = true
+		Net.leave()
+		get_tree().change_scene_to_file("res://scenes/range.tscn"))
+	v.add_child(tut)
 	return v.get_parent()
 
 

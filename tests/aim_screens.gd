@@ -1,5 +1,5 @@
 extends Node
-## Screenshots: pistol iron sights, Sage wall hologram (free and flush on an entrance),
+## Screenshots: pistol iron sights, Shifa wall hologram (free and flush on an entrance),
 ## defender barriers on the map, the new default layout (xvfb).
 const OUT := "user://shots_aim/"
 func _shot(n: String) -> void:
@@ -15,7 +15,7 @@ func _ready() -> void:
 	Settings.force_touch_ui = true
 	Settings.quality = 1
 	Settings.button_layout = {}
-	GameData.match_setup = {"mode": "swiftplay", "side": "defend", "difficulty": "normal", "human": true, "agent": "sage",
+	GameData.match_setup = {"mode": "swiftplay", "side": "defend", "difficulty": "normal", "human": true, "agent": "shifa",
 		"overrides": {"buy_time": 120.0}}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await get_tree().create_timer(2.5).timeout
@@ -47,7 +47,7 @@ func _ready() -> void:
 	ms.hud.visible = true
 	ms.match_hud.visible = true
 	ms.touch.visible = true
-	# 4) Sage wall hologram: free, then snapped flush across A main's site entrance
+	# 4) Shifa wall hologram: free, then snapped flush across A main's site entrance
 	var ai: AbilityInput = ms.ability_input
 	p.kit.charges.C = 1
 	p.global_position = Vector3(-33, 0.1, -12)

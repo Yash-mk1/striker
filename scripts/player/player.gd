@@ -20,7 +20,7 @@ var wants_interact := false
 var agent_id := ""
 var kit: AbilityKit = null
 var status: StatusEffects
-var drone: Node3D = null         # active Owl Drone (camera follows it)
+var drone: Node3D = null         # active Recon Drone (camera follows it)
 var _dash_t := 0.0
 var _dash_vel := Vector3.ZERO
 
@@ -199,6 +199,8 @@ func _physics_process(dt: float) -> void:
 		_dash_t -= dt
 		velocity.x = _dash_vel.x
 		velocity.z = _dash_vel.z
+	if status.has("float"):
+		velocity.y = status.float_velocity(global_position.y)   # Enraged Gust: held in the air
 	move_and_slide()
 
 	# Landing + footsteps (running is audible, walking/crouching is silent).
@@ -433,10 +435,23 @@ func equip_ult_weapon(id: String) -> void:
 
 
 func _process(dt: float) -> void:
+	_update_deaf()
 	# Aiming down sights centres the aim again (scopes and sights are in the middle).
 	var want := 0.0 if weapons != null and weapons.ads else clampf(Settings.crosshair_height, 0.0, AIM_RAISE_MAX)
 	_aim_raise = move_toward(_aim_raise, want, dt * 60.0)
 	_update_drone_camera()
+
+
+## Stun Grenade: your game audio goes silent while you're deafened.
+func _update_deaf() -> void:
+	var bus := AudioServer.get_bus_index("Master")
+	var want := health.alive and status.has("deaf")
+	if AudioServer.is_bus_mute(bus) != want:
+		AudioServer.set_bus_mute(bus, want)
+
+
+func _exit_tree() -> void:
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("Master"), false)
 
 
 func _update_drone_camera() -> void:

@@ -1,13 +1,13 @@
 ; Engine configuration file.
-; StrikeFive - private 5v5 tactical shooter prototype (Milestone 1)
+; IRONX - private 5v5 tactical shooter for Android
 
 config_version=5
 
 [application]
 
-config/name="StrikeFive"
-config/description="Private 5v5 tactical FPS for Android - Milestone 1: core gunplay"
-config/version="0.1.0"
+config/name="IRONX"
+config/description="Private 5v5 tactical FPS for Android, played with friends over Wi-Fi"
+config/version="0.2.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 boot_splash/bg_color=Color(0.07, 0.08, 0.1, 1)
@@ -20,6 +20,12 @@ PlayerInput="*res://scripts/core/player_input.gd"
 Sfx="*res://scripts/core/sfx.gd"
 Events="*res://scripts/core/events.gd"
 Net="*res://scripts/net/net.gd"
+
+[debug]
+
+file_logging/enable_file_logging=true
+file_logging/log_path="user://logs/ironx.log"
+file_logging/max_log_files=4
 
 [display]
 

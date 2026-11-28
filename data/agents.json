@@ -9,9 +9,9 @@
   },
   "agents": [
     {
-      "id": "jett",
-      "name": "Jett",
-      "role": "Duelist",
+      "id": "aria",
+      "name": "Aria",
+      "role": "Assault",
       "style": "duelist",
       "palette": {
         "primary": [
@@ -38,7 +38,7 @@
       "ult_points": 8,
       "abilities": {
         "C": {
-          "name": "Cloudburst",
+          "name": "Smokescreen",
           "type": "throw_smoke",
           "targeting": "throw",
           "price": 200,
@@ -53,7 +53,7 @@
           "description": "Throw a small cloud that blocks vision for a few seconds."
         },
         "Q": {
-          "name": "Updraft",
+          "name": "Highglide",
           "type": "updraft",
           "targeting": "self",
           "price": 150,
@@ -66,7 +66,7 @@
           "pre_round": true
         },
         "E": {
-          "name": "Tailwind",
+          "name": "Excel",
           "type": "dash",
           "targeting": "self",
           "price": 0,
@@ -81,20 +81,21 @@
           "signature": true
         },
         "X": {
-          "name": "Blade Storm",
-          "type": "blade_storm",
-          "targeting": "ult_weapon",
+          "name": "Enraged Gust",
+          "type": "gust",
+          "targeting": "self",
           "params": {
-            "weapon": "blade_storm"
+            "radius": 12.0,
+            "float_time": 4.0
           },
-          "description": "Equip five throwing knives. Kills refill them."
+          "description": "A violent gust bursts out around you. Every enemy within 12 m floats helpless in the air for 4 seconds: no shooting, no abilities."
         }
       }
     },
     {
-      "id": "brimstone",
-      "name": "Brimstone",
-      "role": "Controller",
+      "id": "major",
+      "name": "Major",
+      "role": "Control",
       "style": "controller",
       "palette": {
         "primary": [
@@ -121,24 +122,23 @@
       "ult_points": 8,
       "abilities": {
         "C": {
-          "name": "Stim Beacon",
-          "type": "beacon",
+          "name": "Stun Grenade",
+          "type": "stun_grenade",
           "targeting": "throw",
           "price": 200,
           "max": 1,
           "start": 0,
           "params": {
             "radius": 6.0,
-            "duration": 12.0,
-            "fire_rate": 1.1,
-            "speed": 1.1,
-            "speed_throw": 10.0,
-            "gravity": 12.0
+            "stun": 2.0,
+            "speed": 18.0,
+            "gravity": 10.0,
+            "bounces": 1
           },
-          "description": "Drop a beacon that makes nearby teammates fire, reload and move faster."
+          "description": "Throw a grenade that bangs on landing: enemies close by who can see it are deafened and dazed for 2 seconds."
         },
         "Q": {
-          "name": "Incendiary",
+          "name": "Molotov",
           "type": "molly",
           "targeting": "throw",
           "price": 250,
@@ -151,10 +151,10 @@
             "speed": 20.0,
             "gravity": 9.0
           },
-          "description": "Launch a grenade that burns the area it lands on."
+          "description": "Launch a Molotov that burns the area it lands on."
         },
         "E": {
-          "name": "Sky Smoke",
+          "name": "Smokes",
           "type": "map_smoke",
           "targeting": "map",
           "price": 100,
@@ -170,7 +170,7 @@
           "signature": true
         },
         "X": {
-          "name": "Orbital Strike",
+          "name": "Artillery Strike",
           "type": "orbital",
           "targeting": "map_one",
           "params": {
@@ -179,14 +179,14 @@
             "duration": 3.0,
             "dps": 150.0
           },
-          "description": "Call a strike on a spot on the map that heavily damages anyone inside."
+          "description": "Call an artillery strike on a spot on the map that heavily damages anyone inside."
         }
       }
     },
     {
-      "id": "sova",
-      "name": "Sova",
-      "role": "Initiator",
+      "id": "scout",
+      "name": "Scout",
+      "role": "Recon",
       "style": "initiator",
       "palette": {
         "primary": [
@@ -213,7 +213,7 @@
       "ult_points": 8,
       "abilities": {
         "C": {
-          "name": "Owl Drone",
+          "name": "Recon Drone",
           "type": "drone",
           "targeting": "drone",
           "price": 400,
@@ -225,27 +225,29 @@
             "health": 125,
             "reveal": 3.0
           },
-          "description": "Fly a drone you steer with your aim. Fire to tag an enemy and reveal them."
+          "description": "Fly a recon drone you steer with your aim. Fire to tag an enemy and reveal them."
         },
         "Q": {
-          "name": "Shock Bolt",
-          "type": "shock_bolt",
+          "name": "Seeker",
+          "type": "seeker",
           "targeting": "throw",
-          "price": 150,
+          "price": 200,
           "max": 2,
           "start": 0,
           "params": {
-            "radius": 4.0,
-            "damage": 90.0,
-            "speed": 28.0,
-            "gravity": 6.0,
-            "bounces": 1
+            "speed": 15.0,
+            "health": 40,
+            "damage": 30,
+            "reveal": 2.0,
+            "lock_range": 35.0,
+            "turn_deg": 140.0,
+            "life": 5.0
           },
-          "description": "Fire a bolt that explodes where it lands, damaging anyone close."
+          "description": "Fire a slow heat-seeking missile that locks onto the nearest enemy ahead. A hit does 30 damage and pings them for 2 seconds. Enemies can shoot it down."
         },
         "E": {
-          "name": "Recon Bolt",
-          "type": "recon_bolt",
+          "name": "Recon Gun",
+          "type": "recon_gun",
           "targeting": "throw",
           "price": 0,
           "max": 1,
@@ -258,31 +260,28 @@
             "speed": 30.0,
             "gravity": 6.0,
             "bounces": 1,
-            "recharge": 40.0
+            "recharge": 40.0,
+            "health": 80
           },
-          "description": "Fire a bolt that scans around where it lands and reveals enemies in its line of sight.",
+          "description": "Fire a recon ball that pings every enemy in its line of sight on the map, twice. The ball can be shot down (80 HP), in the air or after it lands.",
           "signature": true
         },
         "X": {
-          "name": "Hunter's Fury",
-          "type": "hunters_fury",
-          "targeting": "aim",
+          "name": "Total Lock",
+          "type": "total_lock",
+          "targeting": "map_one",
           "params": {
-            "beams": 3,
-            "damage": 80.0,
-            "width": 1.4,
-            "range": 70.0,
-            "interval": 0.7,
-            "reveal": 2.0
+            "duration": 6.0
           },
-          "description": "Fire three long-range beams that go through walls."
+          "description": "Tap A site, B site or Mid on the map: every entrance into it is sealed by solid walls for 6 seconds. Nobody can pass or shoot through.",
+          "map_hint": "tap near A site, B site or Mid, then CONFIRM"
         }
       }
     },
     {
-      "id": "sage",
-      "name": "Sage",
-      "role": "Sentinel",
+      "id": "shifa",
+      "name": "Shifa",
+      "role": "Anchor",
       "style": "sentinel",
       "palette": {
         "primary": [
@@ -309,40 +308,36 @@
       "ult_points": 8,
       "abilities": {
         "C": {
-          "name": "Barrier Orb",
-          "type": "barrier",
-          "targeting": "place",
-          "price": 400,
+          "name": "Blight Field",
+          "type": "blight",
+          "targeting": "map_one",
+          "price": 300,
           "max": 1,
           "start": 0,
           "params": {
-            "segments": 5,
-            "segment_width": 1.6,
-            "height": 3.0,
-            "health": 800,
-            "fortified_health": 1000,
-            "fortify_delay": 3.0,
-            "duration": 30.0,
-            "distance": 4.0
+            "radius": 12.0,
+            "duration": 8.0,
+            "slow": 0.35,
+            "fire_slow": 0.3,
+            "dps": 2.0,
+            "range": 80.0
           },
-          "description": "Raise a solid wall in front of you. It hardens after a few seconds.",
-          "pre_round": true
+          "description": "Pick a spot on the map: a 12 m field appears there for 8 seconds. Enemies inside move and shoot slower and take 2 damage per second.",
+          "map_hint": "tap where the field should go, then CONFIRM"
         },
         "Q": {
-          "name": "Slow Orb",
-          "type": "slow_orb",
-          "targeting": "throw",
+          "name": "Boost",
+          "type": "boost",
+          "targeting": "self",
           "price": 200,
           "max": 2,
           "start": 0,
           "params": {
-            "radius": 6.0,
-            "duration": 7.0,
-            "slow": 0.5,
-            "speed": 18.0,
-            "gravity": 9.0
+            "radius": 12.0,
+            "boost_time": 6.0,
+            "mult": 1.15
           },
-          "description": "Throw an orb that creates a field slowing everyone inside."
+          "description": "A pulse that stims every teammate within 12 m (you included): 15% faster fire, reload and movement for 6 seconds."
         },
         "E": {
           "name": "Healing Orb",
@@ -374,9 +369,9 @@
       }
     },
     {
-      "id": "phoenix",
-      "name": "Phoenix",
-      "role": "Duelist",
+      "id": "blaze",
+      "name": "Blaze",
+      "role": "Assault",
       "style": "duelist",
       "palette": {
         "primary": [
@@ -403,7 +398,7 @@
       "ult_points": 7,
       "abilities": {
         "C": {
-          "name": "Blaze",
+          "name": "Firewall",
           "type": "fire_wall",
           "targeting": "aim",
           "price": 200,
@@ -419,7 +414,7 @@
           "description": "Raise a line of fire that blocks vision and burns enemies. Touching it starts healing you."
         },
         "Q": {
-          "name": "Curveball",
+          "name": "Flashorb",
           "type": "curveball",
           "targeting": "throw",
           "price": 250,
@@ -433,11 +428,11 @@
             "range": 35.0,
             "kills_to_reset": 2
           },
-          "description": "Signature. Throw a flare that curves left or right (use the arrow button) and pops, blinding anyone looking at it. One free each round, buy a second; every two kills gives one back.",
+          "description": "Signature. Throw a flare that curves left or right (use the arrow button) and pops, blinding anyone who sees it. Two kills give one back.",
           "signature": true
         },
         "E": {
-          "name": "Hot Hands",
+          "name": "Flames",
           "type": "molly",
           "targeting": "throw",
           "price": 200,
@@ -455,20 +450,21 @@
           "signature": true
         },
         "X": {
-          "name": "Run It Back",
-          "type": "run_it_back",
+          "name": "Blessing of the Holyfire",
+          "type": "holyfire",
           "targeting": "self",
           "params": {
-            "duration": 10.0
+            "duration": 15.0,
+            "heal": 8.0
           },
-          "description": "Mark where you stand. If you die or time runs out, you return there with full health."
+          "description": "For 15 seconds you keep healing and your bullets set enemies on fire (5 damage per second for 5 seconds)."
         }
       }
     },
     {
-      "id": "omen",
-      "name": "Omen",
-      "role": "Controller",
+      "id": "vatic",
+      "name": "Vatic",
+      "role": "Control",
       "style": "controller",
       "palette": {
         "primary": [
@@ -495,7 +491,7 @@
       "ult_points": 7,
       "abilities": {
         "C": {
-          "name": "Shrouded Step",
+          "name": "Foresight",
           "type": "teleport_short",
           "targeting": "aim",
           "price": 100,
@@ -507,10 +503,10 @@
             "transit": 0.4,
             "recover": 0.3
           },
-          "description": "Short-range teleport to where you aim. You can't be hit while in transit."
+          "description": "Short-range teleport to where you aim. You cannot be hit while in transit."
         },
         "Q": {
-          "name": "Paranoia",
+          "name": "Dread Vision",
           "type": "paranoia",
           "targeting": "aim",
           "price": 300,
@@ -522,10 +518,10 @@
             "speed": 24.0,
             "nearsight": 2.0
           },
-          "description": "Send a shadow straight ahead through walls; enemies it touches are nearsighted."
+          "description": "Send a dread wave straight ahead through walls; enemies it touches can barely see."
         },
         "E": {
-          "name": "Dark Cover",
+          "name": "Veil",
           "type": "map_smoke",
           "targeting": "map_one",
           "price": 0,
@@ -537,11 +533,11 @@
             "range": 50.0,
             "recharge": 30.0
           },
-          "description": "Place a smoke anywhere within range. Two charges that recharge over time.",
+          "description": "Place a veil of smoke anywhere within range. Two charges that recharge over time.",
           "signature": true
         },
         "X": {
-          "name": "From the Shadows",
+          "name": "Prophecy Gate",
           "type": "teleport_global",
           "targeting": "map_one",
           "params": {
@@ -549,14 +545,14 @@
             "transit": 0.5,
             "recover": 0.6
           },
-          "description": "Teleport to any spot on the map. You're vulnerable while forming and arriving, untouchable in transit."
+          "description": "Teleport to any spot on the map. You are vulnerable while forming and arriving, untouchable in transit."
         }
       }
     },
     {
-      "id": "breach",
-      "name": "Breach",
-      "role": "Initiator",
+      "id": "tremor",
+      "name": "Tremor",
+      "role": "Recon",
       "style": "initiator",
       "palette": {
         "primary": [
@@ -583,7 +579,7 @@
       "ult_points": 8,
       "abilities": {
         "C": {
-          "name": "Aftershock",
+          "name": "Seismic Charge",
           "type": "aftershock",
           "targeting": "aim",
           "price": 200,
@@ -598,10 +594,10 @@
             "interval": 0.6,
             "damage": 60.0
           },
-          "description": "Set a charge on a wall that sends three damaging bursts out the other side."
+          "description": "Set a charge on a wall that sends three damaging blasts out the other side."
         },
         "Q": {
-          "name": "Flashpoint",
+          "name": "Shatterflash",
           "type": "flashpoint",
           "targeting": "aim",
           "price": 250,
@@ -615,10 +611,10 @@
             "range": 35.0,
             "max_thickness": 6.0
           },
-          "description": "Set a charge on a wall; after a short delay it bursts out the other side, blinding anyone looking toward it (teammates too). The far side glows as it charges."
+          "description": "Set a charge on a wall; after a short delay it bursts out the other side, flashing anyone looking toward it."
         },
         "E": {
-          "name": "Fault Line",
+          "name": "Fault Spike",
           "type": "fault_line",
           "targeting": "aim",
           "price": 0,
@@ -631,28 +627,28 @@
             "concuss": 3.5,
             "recharge": 35.0
           },
-          "description": "Send a quake along the ground in front of you, through walls, dazing enemies caught in it.",
+          "description": "Hammer a spike into the ground that sends a tremor line forward through walls, dazing enemies caught in it.",
           "signature": true
         },
         "X": {
-          "name": "Rolling Thunder",
-          "type": "rolling_thunder",
-          "targeting": "aim",
+          "name": "Cataclysm",
+          "type": "cataclysm",
+          "targeting": "map_one",
           "params": {
-            "length": 30.0,
-            "angle": 22.5,
-            "delay": 1.0,
-            "concuss": 6.0,
-            "knockup": 5.0
+            "radius": 10.0,
+            "delay": 2.0,
+            "concuss": 4.0,
+            "range": 999.0
           },
-          "description": "A huge cone-shaped quake that knocks up and dazes every enemy in front of you."
+          "description": "Pick a spot on the map: 2 seconds later a quake hits a 10 m radius there. Enemies inside are dazed for 4 seconds and lose all their shield armour.",
+          "map_hint": "tap where the quake should hit (2 s warning), then CONFIRM"
         }
       }
     },
     {
-      "id": "chamber",
-      "name": "Chamber",
-      "role": "Sentinel",
+      "id": "deon",
+      "name": "Deon",
+      "role": "Anchor",
       "style": "sentinel",
       "palette": {
         "primary": [
@@ -679,7 +675,7 @@
       "ult_points": 8,
       "abilities": {
         "C": {
-          "name": "Trademark",
+          "name": "Watcher",
           "type": "trap",
           "targeting": "place",
           "price": 200,
@@ -694,23 +690,23 @@
             "health": 20,
             "reveal": 2.0
           },
-          "description": "Place a trap that spots enemies who come close, then slows and reveals them. Press again near it to pick it back up; if it's shot and destroyed, it's gone for the round.",
+          "description": "Place a watcher that spots enemies who come close, then slows and reveals them. Press again near it to pick it up.",
           "pre_round": true
         },
         "Q": {
-          "name": "Headhunter",
+          "name": "Leech",
           "type": "ability_weapon",
           "targeting": "self",
           "price": 100,
           "max": 8,
           "start": 0,
           "params": {
-            "weapon": "headhunter"
+            "weapon": "leech"
           },
-          "description": "Equip a precise heavy pistol. Each bullet is one charge."
+          "description": "Equip the Leech, a precise heavy pistol. Damage you deal with it heals you for half of it. Each bullet is one charge."
         },
         "E": {
-          "name": "Rendezvous",
+          "name": "Zap Rift",
           "type": "rendezvous",
           "targeting": "self",
           "price": 0,
@@ -723,17 +719,20 @@
             "recover": 0.2,
             "recharge": 30.0
           },
-          "description": "Place an anchor on the floor. While you're within 20 m of it, use again to teleport to it (untouchable in transit). Stand on it and press to pick it up and move it.",
+          "description": "Place a zap rift on the floor. While you are within 20 m of it, use again to teleport to it (untouchable in transit).",
           "signature": true
         },
         "X": {
-          "name": "Tour De Force",
-          "type": "blade_storm",
+          "name": "Innate Hunter",
+          "type": "ult_weapon",
           "targeting": "ult_weapon",
           "params": {
-            "weapon": "tour_de_force"
+            "weapon": "innate_hunter",
+            "zombie_chance": 0.25,
+            "zombie_hp": 80,
+            "zombie_damage": 10
           },
-          "description": "Equip a powerful custom sniper. Kills leave a slowing field."
+          "description": "Equip a heavy sniper with 5 bullets. Each kill has a 25% chance to raise the victim as a zombie (80 HP, 10 damage per claw) that fights for your team."
         }
       }
     }

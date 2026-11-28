@@ -1,4 +1,7 @@
-# Builds a debug APK on every push. Download it from the run's "Artifacts".
+# Builds the APK on every push. Download it from the run's "Artifacts" or the GitHub release.
+# Release-signed (faster engine, not debuggable) when the repo has these secrets:
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_ALIAS, ANDROID_KEYSTORE_PASSWORD
+# Without them it falls back to a debug build so CI never breaks.
 name: Build Android APK
 
 on:
@@ -33,8 +36,17 @@ jobs:
           unzip -q Godot_v${GODOT_VERSION}-stable_export_templates.tpz
           mv templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
 
-      - name: Configure Android SDK + debug keystore
+      - name: Configure Android SDK + keystores
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "BUILD_KIND=release" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No release keystore secret found - building a DEBUG apk (slower, debuggable)."
+            echo "BUILD_KIND=debug" >> "$GITHUB_ENV"
+          fi
           keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey \
             -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           ./godot --headless --editor --quit || true
@@ -55,17 +67,32 @@ jobs:
           ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/fix_tests.tscn
           ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/rules_tests.tscn
           ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/ux_tests.tscn
+          ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/dm_tests.tscn
+          ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/kit_tests.tscn
+          ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/phase_tests.tscn
 
       - name: Export APK
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/release.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           mkdir -p build
-          ./godot --headless --export-debug "Android" build/StrikeFive.apk
+          # Every build gets a higher version code so phones accept it as an update.
+          sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/" export_presets.cfg
+          sed -i "s/^version\/name=.*/version\/name=\"0.2.${{ github.run_number }}\"/" export_presets.cfg
+          sed -i "s/^config\/version=.*/config\/version=\"0.2.${{ github.run_number }}\"/" project.godot
+          if [ "$BUILD_KIND" = "release" ]; then
+            ./godot --headless --export-release "Android" build/IRONX.apk
+          else
+            ./godot --headless --export-debug "Android" build/IRONX.apk
+          fi
           ls -lh build
 
       - uses: actions/upload-artifact@v4
         with:
-          name: StrikeFive-apk
-          path: build/StrikeFive.apk
+          name: IRONX-apk
+          path: build/IRONX.apk
 
       # Publish every successful build on main as a GitHub Release with the APK attached.
       - name: Publish release
@@ -73,7 +100,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: StrikeFive build ${{ github.run_number }}
-          body: "Debug APK built from ${{ github.sha }}. Download StrikeFive.apk below and install it on your phone."
+          name: IRONX build ${{ github.run_number }}
+          body: "${{ env.BUILD_KIND }} APK (v0.2.${{ github.run_number }}) built from ${{ github.sha }}. Download IRONX.apk below and install it on your phone."
           prerelease: true
-          files: build/StrikeFive.apk
+          files: build/IRONX.apk

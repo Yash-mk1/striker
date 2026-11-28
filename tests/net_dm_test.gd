@@ -97,7 +97,7 @@ func _client() -> void:
 	while (not Net.online or not Net.players.has(Net.my_peer())) and _secs() < 20:
 		await get_tree().create_timer(0.2).timeout
 	results.in_lobby = Net.players.has(Net.my_peer())
-	Net.pick_agent("sage")
+	Net.pick_agent("shifa")
 	while (Net.cur_match == null or Net.cur_match.phase == MatchManager.Phase.WAITING) and _secs() < 60:
 		await get_tree().create_timer(0.2).timeout
 	var m: MatchManager = Net.cur_match

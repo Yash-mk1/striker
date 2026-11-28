@@ -1,6 +1,6 @@
 class_name TacticalMap
 extends Control
-## Full-screen map for map-targeted abilities (e.g. Sky Smoke, Orbital Strike).
+## Full-screen map for map-targeted abilities (e.g. Smokes, Artillery Strike).
 ## Tap spots on the map, then CONFIRM. Works with the match map or Training.
 
 signal closed
@@ -100,11 +100,18 @@ func _layout() -> void:
 	_cancel.position = Vector2(sz.x - 250, sz.y - 95)
 
 
-func open(max_points: int, cb: Callable, title: String) -> void:
+var area_mode := false   # Total Lock: label the tapped spot with the area it seals
+
+
+func open(max_points: int, cb: Callable, title: String, hint := "", areas_only := false) -> void:
 	_max = maxi(max_points, 1)
 	_cb = cb
 	_points.clear()
-	_title.text = "%s  —  tap up to %d spot%s, then CONFIRM" % [title, _max, "" if _max == 1 else "s"]
+	area_mode = areas_only
+	if hint != "":
+		_title.text = "%s  —  %s" % [title, hint]
+	else:
+		_title.text = "%s  —  tap up to %d spot%s, then CONFIRM" % [title, _max, "" if _max == 1 else "s"]
 	_confirm.modulate = Color(1, 1, 1, 0.45)   # lights up once a spot is placed
 	visible = true
 	_layout()
@@ -147,3 +154,6 @@ func _draw() -> void:
 		draw_circle(sp, 16, Color(0.6, 0.65, 0.75, 0.6))
 		draw_arc(sp, 16, 0, TAU, 24, Color.WHITE, 2)
 		draw_string(_font, sp + Vector2(-5, 6), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.BLACK)
+		if area_mode:
+			var an := AbilityWorld.lock_area_for(_points[i])
+			draw_string(_font, sp + Vector2(22, 8), ("%s SITE" % an) if an != "Mid" else "MID", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.6, 0.25))

@@ -35,19 +35,19 @@ func _unit_tests() -> void:
 	section("Roster and mode data")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
-	var r := DeathmatchManager.build_roster_ffa([{"name": "Piyush", "peer": 1, "agent": "jett"}, {"name": "Sam", "peer": 7, "agent": ""}], 8, rng)
+	var r := DeathmatchManager.build_roster_ffa([{"name": "Piyush", "peer": 1, "agent": "aria"}, {"name": "Sam", "peer": 7, "agent": ""}], 8, rng)
 	check(r.size() == 8, "8 players: 2 humans + 6 bots (%d)" % r.size())
 	var teams := {}
 	for e in r:
 		teams[e.team] = true
 	check(teams.size() == 8, "every player is their own team")
-	check(r[0].name == "Piyush" and r[0].agent == "jett" and not r[0].is_bot and r[1].peer == 7, "humans come first with their peer ids")
+	check(r[0].name == "Piyush" and r[0].agent == "aria" and not r[0].is_bot and r[1].peer == 7, "humans come first with their peer ids")
 	check(GameData.agents.has(str(r[1].agent)), "a human who skipped agent select gets a random agent")
 	var big := DeathmatchManager.build_roster_ffa([{"name": "a", "peer": 1}, {"name": "b", "peer": 2}, {"name": "c", "peer": 3}, {"name": "d", "peer": 4}, {"name": "e", "peer": 5}, {"name": "f", "peer": 6}, {"name": "g", "peer": 7}, {"name": "h", "peer": 8}, {"name": "i", "peer": 9}], 8, rng)
 	check(big.size() == 9, "more friends than slots: nobody is dropped (%d)" % big.size())
 	var dm := GameData.mode("deathmatch")
 	check(dm.get("free_for_all", false) and int(dm.kill_target) > 0 and float(dm.respawn_time) > 0.0, "deathmatch mode is defined in modes.json")
-	var kit := AbilityKit.new(GameData.agent("jett"))
+	var kit := AbilityKit.new(GameData.agent("aria"))
 	kit.locked = true
 	kit.ult_points = 99
 	check(not kit.can_use("C") and not kit.can_use("Q") and not kit.can_use("X") and not kit.ult_ready(), "locked kit: no abilities, no ultimate")
@@ -82,7 +82,7 @@ func _sim_tests() -> void:
 	# Respawn: kill one bot by hand and wait.
 	var victim: CombatantStats = m.stats[3]
 	var old_pos: Vector3 = m.bodies[victim.id].global_position
-	m.bodies[victim.id].health.take_hit({"amount": 999, "zone": "body", "attacker": "test", "weapon": "vandal"})
+	m.bodies[victim.id].health.take_hit({"amount": 999, "zone": "body", "attacker": "test", "weapon": "raptor"})
 	await get_tree().physics_frame
 	check(not victim.alive and victim.deaths == 1, "a killed bot is dead")
 	check(m.respawn_at.has(victim.id), "and queued for a respawn")
@@ -142,9 +142,9 @@ func _human_tests() -> void:
 	add_child(root)
 	var m := DeathmatchManager.new()
 	root.add_child(m)
-	m.setup({"mode": "deathmatch", "difficulty": "easy", "human": true, "human_name": "Piyush", "agent": "sova",
+	m.setup({"mode": "deathmatch", "difficulty": "easy", "human": true, "human_name": "Piyush", "agent": "scout",
 		"overrides": {"respawn_time": 2.0}})
-	check(m.human != null and m.human_stats.display_name == "Piyush" and m.human_stats.agent_id == "sova", "you are in, as Sova")
+	check(m.human != null and m.human_stats.display_name == "Piyush" and m.human_stats.agent_id == "scout", "you are in, as Scout")
 	check(m.stats.size() == 8 and m.human_stats.team == 0, "you + 7 bots")
 	check(m.human_can_buy() == false, "no buying in deathmatch")
 	var hud := MatchHud.new()
@@ -154,7 +154,7 @@ func _human_tests() -> void:
 	hud.size = Vector2(1280, 576)
 	hud._draw_dm_top_bar(Vector2(1280, 576), 0.8)
 	check(m.respawn_in() == 0.0, "alive: no respawn countdown")
-	m.human.health.take_hit({"amount": 999, "zone": "body", "attacker": "test", "weapon": "vandal"})
+	m.human.health.take_hit({"amount": 999, "zone": "body", "attacker": "test", "weapon": "raptor"})
 	await get_tree().physics_frame
 	check(not m.human_stats.alive, "you can be killed")
 	check(m.respawn_in() > 0.0 and m.respawn_in() <= 2.0, "respawn countdown runs (%.1f s)" % m.respawn_in())
@@ -201,7 +201,7 @@ func _mvp_tests() -> void:
 	add_child(root)
 	var m := MatchManager.new()
 	root.add_child(m)
-	m.setup({"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "human_name": "Piyush", "agent": "jett"})
+	m.setup({"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "human_name": "Piyush", "agent": "aria"})
 	for s in m.stats:
 		s.kills = 3
 		s.score = 500

@@ -1,5 +1,5 @@
 extends Node
-## Screenshots: skyline backdrop, kill banners, banner in the layout editor, Headhunter sight (xvfb).
+## Screenshots: skyline backdrop, kill banners, banner in the layout editor, Leech sight (xvfb).
 const OUT := "user://shots_banner/"
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -8,7 +8,7 @@ func _ready() -> void:
 	await get_tree().create_timer(0.3).timeout
 	Settings.force_touch_ui = true
 	Settings.quality = 1
-	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "chamber",
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "deon",
 		"overrides": {"buy_time": 120.0}}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await get_tree().create_timer(2.0).timeout
@@ -45,10 +45,10 @@ func _ready() -> void:
 	ms.hud._kb_t = KillBanner.SHOW_TIME - 0.5
 	await _shot("05_kill_banner_headshot")
 	ms.hud._kb_t = 0.0
-	# 3) Headhunter through the reflex sight
+	# 3) Leech through the reflex sight
 	m.phase = MatchManager.Phase.COMBAT
 	p.kit.charges.Q = 8
-	p.weapons.equip_ult("headhunter")
+	p.weapons.equip_ult("leech")
 	await get_tree().create_timer(1.3).timeout
 	PlayerInput.ads_active = true
 	await get_tree().create_timer(0.6).timeout

@@ -59,7 +59,7 @@ func _ready() -> void:
 	close.pressed.connect(func(): visible = false)
 	header.add_child(close)
 
-	# Quick buy: three one-tap packs, like Valorant Mobile's quick buy. Each buys what you can afford.
+	# Quick buy: three one-tap packs. Each buys what you can afford.
 	var qrow := HBoxContainer.new()
 	qrow.add_theme_constant_override("separation", 8)
 	root.add_child(qrow)
@@ -78,8 +78,8 @@ func _ready() -> void:
 	_grid_box.add_theme_constant_override("separation", 8)
 	root.add_child(_grid_box)
 	var cats := [
-		["SIDEARMS", ["classic", "ghost", "sheriff"]],
-		["SMG / RIFLES / SNIPER", ["spectre", "phantom", "vandal", "operator"]],
+		["SIDEARMS", ["sidekick", "hush", "hammer"]],
+		["SMG / RIFLES / SNIPER", ["wasp", "kestrel", "raptor", "longbow"]],
 	]
 	for c in cats:
 		var lbl := Label.new()
@@ -102,10 +102,18 @@ func _ready() -> void:
 	_grid_box.add_child(arow)
 	arow.add_child(_item_button("armor", "light"))
 	arow.add_child(_item_button("armor", "heavy"))
+	var alrow := HBoxContainer.new()
+	_grid_box.add_child(alrow)
 	_ability_label = Label.new()
 	_ability_label.add_theme_font_size_override("font_size", 16)
 	_ability_label.add_theme_color_override("font_color", Color(1, 0.65, 0.5))
-	_grid_box.add_child(_ability_label)
+	_ability_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	alrow.add_child(_ability_label)
+	var info := Button.new()
+	info.text = "WHAT DO THEY DO?"
+	info.add_theme_font_size_override("font_size", 15)
+	info.pressed.connect(show_ability_info)
+	alrow.add_child(info)
 	var abrow := HBoxContainer.new()
 	abrow.add_theme_constant_override("separation", 8)
 	_grid_box.add_child(abrow)
@@ -268,3 +276,45 @@ func refresh() -> void:
 		if e.kind == "armor" and not owned and st.armor >= int(GameData.armor.get("types", {}).get(e.id, {}).get("value", 0)):
 			b.disabled = true   # already wearing a stronger shield
 		b.modulate = Color(0.55, 1.0, 0.7) if owned else Color.WHITE
+
+
+## Every ability of your agent with what it does (tap anywhere to close).
+func show_ability_info() -> Control:
+	var kit: AbilityKit = manager.human_stats.kit if manager.human_stats else null
+	if kit == null:
+		return null
+	var panel := PanelContainer.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.02, 0.03, 0.05, 0.95)
+	sb.content_margin_left = 60
+	sb.content_margin_right = 60
+	sb.content_margin_top = 30
+	sb.content_margin_bottom = 30
+	panel.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	panel.add_child(v)
+	var t := Label.new()
+	t.text = "%s  •  %s" % [str(kit.agent.get("name", "")).to_upper(), kit.agent.get("role", "")]
+	t.add_theme_font_size_override("font_size", 28)
+	v.add_child(t)
+	for slot in ["C", "Q", "E", "X"]:
+		var ab := kit.ability(slot)
+		var l := Label.new()
+		var tag := "ULTIMATE" if slot == "X" else ("SIGNATURE" if ab.get("signature", false) else "%d credits" % int(ab.get("price", 0)))
+		l.text = "[%s]  %s   (%s)\n%s" % [slot, str(ab.get("name", "")).to_upper(), tag, ab.get("description", "")]
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_font_size_override("font_size", 18)
+		v.add_child(l)
+	var close := Button.new()
+	close.text = "CLOSE"
+	close.custom_minimum_size = Vector2(0, 56)
+	close.add_theme_font_size_override("font_size", 22)
+	var layer := CanvasLayer.new()
+	layer.layer = 55
+	add_child(layer)
+	close.pressed.connect(layer.queue_free)
+	v.add_child(close)
+	layer.add_child(panel)
+	return panel

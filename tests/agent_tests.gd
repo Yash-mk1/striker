@@ -48,37 +48,37 @@ func _kit_tests() -> void:
 	check(roles.size() == 4, "one agent per role")
 
 	section("Ability kit")
-	var k := AbilityKit.new(GameData.agent("jett"))
+	var k := AbilityKit.new(GameData.agent("aria"))
 	check(k.charges.E == 1 and k.charges.C == 0, "signature starts with its free charge, others empty")
 	check(k.consume("E") and k.charges.E == 0 and not k.can_use("E"), "using a charge spends it")
 	k.round_reset()
 	check(k.charges.E == 1, "signature refills each round")
 	k.consume("E")
 	k.on_kill()
-	check(k.charges.E == 0, "one kill does not reset Tailwind")
+	check(k.charges.E == 0, "one kill does not reset Excel")
 	k.on_kill()
-	check(k.charges.E == 1, "two kills reset Tailwind")
+	check(k.charges.E == 1, "two kills reset Excel")
 	check(not k.can_use("X"), "ultimate starts empty")
 	for i in 8:
 		k.add_ult_point()
 	check(k.can_use("X") and k.consume("X") and k.ult_points == 0, "8 points -> ultimate, spent on use")
-	var sova := AbilityKit.new(GameData.agent("sova"))
-	sova.consume("E")
-	sova.tick(39.0)
-	check(sova.charges.E == 0, "Recon Bolt still recharging at 39 s")
-	sova.tick(1.5)
-	check(sova.charges.E == 1, "Recon Bolt recharges after 40 s")
+	var scout := AbilityKit.new(GameData.agent("scout"))
+	scout.consume("E")
+	scout.tick(39.0)
+	check(scout.charges.E == 0, "Recon Gun still recharging at 39 s")
+	scout.tick(1.5)
+	check(scout.charges.E == 1, "Recon Gun recharges after 40 s")
 
 	section("Buying abilities")
 	var s := CombatantStats.new()
-	s.kit = AbilityKit.new(GameData.agent("sage"))
+	s.kit = AbilityKit.new(GameData.agent("shifa"))
 	s.credits = 800
-	check(BuyLogic.buy(s, "ability", "Q") and s.kit.charges.Q == 1 and s.credits == 600, "buy Slow Orb for 200")
-	check(BuyLogic.buy(s, "ability", "Q") and s.kit.charges.Q == 2, "second Slow Orb")
+	check(BuyLogic.buy(s, "ability", "Q") and s.kit.charges.Q == 1 and s.credits == 600, "buy Boost for 200")
+	check(BuyLogic.buy(s, "ability", "Q") and s.kit.charges.Q == 2, "second Boost")
 	check(not BuyLogic.buy(s, "ability", "Q"), "cannot exceed max charges")
 	check(not BuyLogic.buy(s, "ability", "E"), "signature cannot be bought")
 	check(BuyLogic.sell(s, "ability", "Q") and s.kit.charges.Q == 1 and s.credits == 600, "sell back a charge")
-	check(BuyLogic.buy(s, "ability", "C") and s.credits == 200, "Barrier Orb 400")
+	check(BuyLogic.buy(s, "ability", "C") and s.credits == 300, "Blight Field 300")
 
 	section("Status effects")
 	var st := StatusEffects.new()
@@ -106,10 +106,10 @@ func _effect_tests() -> void:
 	p.global_position = bot.global_position + Vector3(0, 0, 10)
 	await _wait(10)
 
-	# --- Brimstone smokes block vision, not bullets
-	range_scene.set_agent("brimstone")
+	# --- Major smokes block vision, not bullets
+	range_scene.set_agent("major")
 	var mid := bot.global_position + Vector3(0, 0, 5)
-	check(w.activate(p, "E", {"targets": [mid]}), "Sky Smoke placed from the map")
+	check(w.activate(p, "E", {"targets": [mid]}), "Smokes placed from the map")
 	await _wait(45)
 	var eye := p.eye_position()
 	var bot_head := bot.global_position + Vector3(0, 1.6, 0)
@@ -120,41 +120,32 @@ func _effect_tests() -> void:
 	check(w.point_in_smoke(mid + Vector3(0, 1.5, 0)), "inside-smoke check works (screen overlay)")
 	w.clear_all()
 
-	# --- Incendiary burns
+	# --- Molotov burns
 	var hp_before := bot.health.health
-	w.spawn({"kind": "area", "style": "fire", "pos": bot.global_position, "radius": 4.0, "duration": 2.0, "dps": 60.0, "team": -1, "caster": -1, "label": "Incendiary"})
+	w.spawn({"kind": "area", "style": "fire", "pos": bot.global_position, "radius": 4.0, "duration": 2.0, "dps": 60.0, "team": -1, "caster": -1, "label": "Molotov"})
 	await _wait(70)
-	check(bot.health.health < hp_before - 40 or not bot.health.alive, "Incendiary burns a target standing in it (%d -> %d)" % [hp_before, bot.health.health])
+	check(bot.health.health < hp_before - 40 or not bot.health.alive, "Molotov burns a target standing in it (%d -> %d)" % [hp_before, bot.health.health])
 	await _wait(150)
 
-	# --- Stim beacon buffs allies (the Training player is its own team)
-	range_scene.set_agent("brimstone")
+	# --- Shifa: Boost stims you and teammates, Blight Field hurts and slows enemies
+	range_scene.set_agent("shifa")
 	p.status.clear()
-	w.spawn({"kind": "beacon", "pos": p.global_position, "radius": 6.0, "duration": 2.0, "team": -1, "fire_rate": 1.1, "speed": 1.1})
-	await _wait(5)
-	check(true, "beacon spawned")
-	w.clear_all()
-
-	# --- Sage: slow field, barrier, heal, (revive tested in match)
-	range_scene.set_agent("sage")
-	w.spawn({"kind": "slow", "pos": bot.global_position, "radius": 6.0, "duration": 2.0, "slow": 0.5})
-	await _wait(5)
-	check(bot.status.has("slow") and absf(bot.status.speed_mult() - 0.5) < 0.01, "Slow Orb field slows targets inside")
-	w.clear_all()
-	p.rotation = Vector3.ZERO
-	p.look_at(Vector3(bot.global_position.x, p.global_position.y, bot.global_position.z), Vector3.UP)
-	p.head.rotation = Vector3.ZERO
-	p.set("_pitch", 0.0)
+	check(w.activate(p, "Q", {}), "Boost used")
 	await _wait(3)
-	check(w.activate(p, "C", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Barrier Orb raised")
-	await _wait(40)
-	var wall_res := Ballistics.trace(p.get_world_3d().direct_space_state, p.eye_position(), p.aim_direction(), 50, "high", GameData.penetration, p.hitbox_rids())
-	check(wall_res.hitbox == null and wall_res.has("collider") and (wall_res.collider as Node).has_meta("wall"), "the wall stops bullets")
-	for i in 30:
-		AbilityWorld.damage_wall(wall_res, 40.0)
-	await _wait(2)
-	var after := Ballistics.trace(p.get_world_3d().direct_space_state, p.eye_position(), p.aim_direction(), 50, "high", GameData.penetration, p.hitbox_rids())
-	check(not (after.has("collider") and is_instance_valid(after.collider) and (after.collider as Node).has_meta("wall") and after.collider == wall_res.collider), "a segment breaks after enough damage")
+	check(p.status.has("stim") and absf(p.status.fire_rate_mult() - 1.15) < 0.01 and p.status.has("stim_speed"), "Boost: +15% fire rate and speed")
+	check(p.status.time_left("stim") > 5.5, "Boost lasts about 6 s")
+	p.status.clear()
+	bot.status.clear()
+	if not bot.health.alive:
+		await _wait(130)
+	bot.health.reset(0)
+	var bh := bot.health.health
+	check(w.activate(p, "C", {"targets": [bot.global_position]}), "Blight Field placed from the map")
+	await _wait(80)
+	check(bot.status.has("slow") and bot.status.speed_mult() < 0.7, "Blight Field slows enemies inside")
+	check(bot.status.fire_rate_mult() < 0.75, "and makes them shoot slower")
+	check(bot.health.health <= bh - 2, "and does about 2 damage per second (%d -> %d)" % [bh, bot.health.health])
+	check(not p.status.has("slow"), "it doesn't touch Shifa")
 	w.clear_all()
 	p.health.health = 50
 	check(w.activate(p, "E", {"origin": p.eye_position(), "dir": Vector3.DOWN}), "Healing Orb on yourself")
@@ -163,8 +154,8 @@ func _effect_tests() -> void:
 	p.health.health = 100
 	check(not w.activate(p, "E", {"origin": p.eye_position(), "dir": Vector3.DOWN}), "no heal when already full")
 
-	# --- Sova: recon reveals, shock damages, hunter's fury through walls, drone
-	range_scene.set_agent("sova")
+	# --- Scout: recon reveals, shock damages, hunter's fury through walls, drone
+	range_scene.set_agent("scout")
 	bot.status.clear()
 	w.spawn({"kind": "pulse", "pos": bot.global_position + Vector3(0, 0, 3), "radius": 30.0, "pulses": 2, "interval": 0.3, "reveal": 2.0, "team": -1})
 	await _wait(30)
@@ -173,30 +164,57 @@ func _effect_tests() -> void:
 	if not bot.health.alive:
 		await _wait(120)
 		hp2 = bot.health.health
-	w.spawn({"kind": "shock", "pos": bot.global_position + Vector3(0, 0.1, 1.0), "radius": 4.0, "damage": 90.0, "team": -1, "caster": -1, "label": "Shock Bolt"})
-	await _wait(3)
-	check(bot.health.health < hp2 or not bot.health.alive, "Shock Bolt damages nearby targets")
+	# Seeker: homes onto the target, 30 damage + ping; can be shot down.
+	bot.status.clear()
+	var sk := w.spawn({"kind": "seeker", "pos": bot.global_position + Vector3(0.9, 1.2, 6.0), "dir": Vector3(0, 0, -1), "speed": 15.0,
+		"hp": 40, "damage": 30, "reveal": 2.0, "lock": 35.0, "turn": 140.0, "duration": 5.0, "team": -1, "caster": -1, "label": "Seeker"})
+	await _wait(60)
+	check(bot.health.health <= hp2 - 30 or not bot.health.alive, "Seeker curves onto the target and hits (%d -> %d)" % [hp2, bot.health.health])
+	check(bot.status.has("revealed"), "and pings them")
+	check(not is_instance_valid(sk), "the missile is gone after the hit")
+	var sk2 := w.spawn({"kind": "seeker", "pos": bot.global_position + Vector3(30, 1.2, 30), "dir": Vector3(1, 0, 0), "speed": 15.0,
+		"hp": 40, "damage": 30, "reveal": 2.0, "lock": 35.0, "turn": 140.0, "duration": 5.0, "team": -1, "caster": -1})
+	await _wait(2)
+	var gun: Dictionary = GameData.weapon("raptor")
+	sk2.health.take_hit({"amount": DamageModel.damage_for(gun, "body", 10.0), "zone": "body", "attacker": "Test", "weapon": "Raptor"})
+	await _wait(2)
+	check(not is_instance_valid(sk2) or sk2.is_queued_for_deletion(), "one Raptor body shot destroys the Seeker")
+	# Recon Gun: the ball is a shootable object (80 HP = two Raptor body shots).
+	check(w.activate(p, "E", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Recon Gun fired")
+	await _wait(2)
+	var ball: Node = null
+	for n in w.effects.values():
+		if n is AbilityWorld.Projectile and n.health != null:
+			ball = n
+	check(ball != null and ball.health.max_health == 80, "the recon ball has 80 HP")
+	if ball:
+		ball.health.take_hit({"amount": 40, "zone": "body", "attacker": "Test", "weapon": "Raptor"})
+		check(is_instance_valid(ball) and ball.health.alive, "one Raptor body shot isn't enough")
+		ball.health.take_hit({"amount": 40, "zone": "body", "attacker": "Test", "weapon": "Raptor"})
+		await _wait(2)
+		var pulses := 0
+		for n in w.effects.values():
+			if n is AbilityWorld.ReconPulse:
+				pulses += 1
+		check(not is_instance_valid(ball) and pulses == 0, "two shots destroy it: no ping")
+	# Total Lock: walls across every entrance of the tapped area.
+	var walls_before := 0
 	await _wait(130)
-	var wall_bot: TrainingBot = null
-	for b in range_scene.map.lane_bots:
-		if b.bot_name == "Wall Bot":
-			wall_bot = b
-			break
-	wall_bot.health.reset(0)
-	p.global_position = wall_bot.global_position + Vector3(0, 0, 9)
-	p.velocity = Vector3.ZERO
-	await _wait(10)
-	p.look_at(Vector3(wall_bot.global_position.x, p.global_position.y, wall_bot.global_position.z), Vector3.UP)
-	var to_b := wall_bot.global_position + Vector3(0, 1.0, 0) - p.eye_position()
-	var pitch := rad_to_deg(atan2(to_b.y, Vector2(to_b.x, to_b.z).length()))
-	p.head.rotation_degrees.x = pitch
-	p.set("_pitch", pitch)
+	check(w.activate(p, "X", {"targets": [Vector3(-32, 0, -16)]}), "Total Lock on A")
 	await _wait(3)
-	check(w.activate(p, "X", {}), "Hunter's Fury fired")
-	await _wait(20)
-	check(wall_bot.health.health <= 20 or not wall_bot.health.alive, "Hunter's Fury hits through a wall (%d hp left)" % wall_bot.health.health)
-	await _wait(130)
-	check(w.activate(p, "C", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Owl Drone launched")
+	var locks := 0
+	for n in w.effects.values():
+		if n is AbilityWorld.Barrier and n.spec.get("style", "") == "lock":
+			locks += 1
+	check(locks == AbilityWorld.LOCK_ENTRANCES["A"].size(), "a wall at each A entrance (%d)" % locks)
+	check(AbilityWorld.lock_area_for(Vector3(30, 0, -20)) == "B" and AbilityWorld.lock_area_for(Vector3(2, 0, 3)) == "Mid", "taps pick the nearest area")
+	await _wait(_secs_a(6.3))
+	locks = 0
+	for n in w.effects.values():
+		if n is AbilityWorld.Barrier and is_instance_valid(n) and not n.is_queued_for_deletion():
+			locks += 1
+	check(locks == 0, "the walls drop after 6 s")
+	check(w.activate(p, "C", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Recon Drone launched")
 	await _wait(10)
 	check(p.drone != null and is_instance_valid(p.drone), "camera follows the drone")
 	await get_tree().process_frame
@@ -206,30 +224,38 @@ func _effect_tests() -> void:
 	await _wait(5)
 	check(p.camera.transform.origin.length() < 0.01 and p.drone == null, "camera returns to the player")
 
-	# --- Jett: updraft, dash, blade storm
-	range_scene.set_agent("jett")
+	# --- Aria: updraft, dash, blade storm
+	range_scene.set_agent("aria")
 	p.global_position = range_scene.map.player_spawn.origin
 	p.velocity = Vector3.ZERO
 	await _wait(30)
 	var y0 := p.global_position.y
-	check(w.activate(p, "Q", {}), "Updraft used")
+	check(w.activate(p, "Q", {}), "Highglide used")
 	await _wait(25)
-	check(p.global_position.y > y0 + 1.8, "Updraft launches high (%.1f m)" % (p.global_position.y - y0))
+	check(p.global_position.y > y0 + 1.8, "Highglide launches high (%.1f m)" % (p.global_position.y - y0))
 	await _wait(90)
 	var x0 := p.global_position
 	PlayerInput.move = Vector2(1, 0)
 	await _wait(1)
-	check(w.activate(p, "E", {}), "Tailwind dash used")
+	check(w.activate(p, "E", {}), "Excel dash used")
 	await _wait(14)
 	PlayerInput.move = Vector2.ZERO
 	var dashed := Vector2(p.global_position.x - x0.x, p.global_position.z - x0.z).length()
-	check(dashed > 6.0, "Tailwind dashes ~7.5 m in the move direction (%.1f m)" % dashed)
+	check(dashed > 6.0, "Excel dashes ~7.5 m in the move direction (%.1f m)" % dashed)
 	await _wait(30)
-	check(w.activate(p, "X", {}), "Blade Storm equipped")
-	await _wait(40)
-	check(p.weapons.state().def["id"] == "blade_storm" and p.weapons.state().ammo == 5, "5 knives in hand")
-	check(GameData.weapon("blade_storm").damage[0].head == 150, "knife headshot 150")
-
+	bot.status.clear()
+	if not bot.health.alive:
+		await _wait(130)
+	p.global_position = bot.global_position + Vector3(0, 0, 8)
+	p.velocity = Vector3.ZERO
+	await _wait(5)
+	check(w.activate(p, "X", {}), "Enraged Gust used")
+	await _wait(3)
+	check(bot.status.has("float") and bot.status.time_left("float") > 3.5, "enemies within 12 m float for 4 s")
+	check(not bot.status.can_act(), "floating enemies can't shoot or use abilities")
+	check(not p.status.has("float"), "Aria herself stays on the ground")
+	await _wait(_secs_a(4.2))
+	check(not bot.status.has("float"), "the float wears off")
 	range_scene.queue_free()
 	await _wait(5)
 
@@ -280,14 +306,14 @@ func _match_tests() -> void:
 	await _wait(3)
 	var m2 := MatchManager.new()
 	root.add_child(m2)
-	# 8 agents now: make sure a Sage is on the roster for this test.
-	m2.setup({"mode": "swiftplay", "side": "attack", "human": false, "agents": ["sage", "jett", "sova", "brimstone", "omen"],
+	# 8 agents now: make sure a Shifa is on the roster for this test.
+	m2.setup({"mode": "swiftplay", "side": "attack", "human": false, "agents": ["shifa", "aria", "scout", "major", "vatic"],
 		"overrides": {"buy_time": 0.5}})
 	await _wait(60)
 	var sage_stats: CombatantStats = null
 	var mate: CombatantStats = null
 	for s in m2.stats:
-		if s.agent_id == "sage" and sage_stats == null:
+		if s.agent_id == "shifa" and sage_stats == null:
 			sage_stats = s
 	if sage_stats:
 		for s in m2.stats:
@@ -308,3 +334,7 @@ func _match_tests() -> void:
 	check(mate.alive and mate_body.health.health == 100, "teammate revived with full health")
 	root.queue_free()
 	await _wait(3)
+
+
+func _secs_a(t: float) -> int:
+	return int(t * 60.0)

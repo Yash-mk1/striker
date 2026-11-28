@@ -13,7 +13,7 @@ func _ready() -> void:
 	await _frames(30)
 	var m: MatchManager = scene.manager
 	await _shot("01_buy_menu")
-	m.human_buy("weapon", "spectre")
+	m.human_buy("weapon", "wasp")
 	m.human_buy("armor", "light")
 	scene.buy_menu.refresh()
 	await _frames(5)

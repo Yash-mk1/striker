@@ -11,12 +11,12 @@ var peer: int = 0               # network peer id for humans (1 = host), 0 for b
 var agent_id: String = ""
 var kit: AbilityKit = null
 var death_primary := ""          # loadout at death, restored by a revive
-var death_sidearm := "classic"
+var death_sidearm := "sidekick"
 var credits: int = 800
 
 # Loadout that carries between rounds if the combatant survives.
 var primary: String = ""         # weapon id or ""
-var sidearm: String = "classic"
+var sidearm: String = "sidekick"
 var armor: int = 0               # remaining armor points
 
 # Round state
@@ -47,7 +47,7 @@ func reset_round() -> void:
 
 func reset_loadout() -> void:
 	primary = ""
-	sidearm = "classic"
+	sidearm = "sidekick"
 	armor = 0
 
 

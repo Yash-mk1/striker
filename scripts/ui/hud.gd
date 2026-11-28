@@ -133,7 +133,7 @@ static func blind_strength(left: float) -> float:
 	return clampf(left / 0.5, 0.0, 1.0)
 
 
-## Chamber: distance to your anchor, green while you can teleport, red when out of range.
+## Deon: distance to your anchor, green while you can teleport, red when out of range.
 func _draw_anchor_info(sz: Vector2, u: float) -> void:
 	if player == null or player.kit == null or AbilityWorld.current == null:
 		return
@@ -331,6 +331,11 @@ func _draw() -> void:
 		_text(Vector2(12 * u, 22 * u), "%d FPS  •  %d draws  •  %dk tris" % [Engine.get_frames_per_second(),
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 			int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)], int(14 * u), Color(0.6, 1, 0.6, 0.8))
+	if Net.is_client():
+		# Your connection to the host: green under 80 ms, yellow under 150, red above.
+		var ping := Net.my_ping
+		var pc := Color(0.5, 1, 0.6) if ping < 80 else (Color(1, 0.85, 0.4) if ping < 150 else Color(1, 0.45, 0.4))
+		_text(Vector2(sz.x - 330 * u, 22 * u), "PING %d ms" % ping, int(14 * u), Color(pc, 0.85))
 	if not player.match_mode:
 		_text(Vector2(12 * u, 44 * u), "TRAINING  •  CREDITS: MAX", int(14 * u), Color(0.45, 1.0, 0.65, 0.85))
 

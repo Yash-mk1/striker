@@ -16,7 +16,7 @@ var interact_held := false       # hold to plant / defuse
 var buy_requested := false
 var scoreboard_held := false
 var ability_slot := ""            # "C" / "Q" / "E" / "X" pressed this frame
-var curve_side := 1.0             # Phoenix's Curveball: 1 = curves right, -1 = curves left (arrow button / B key)
+var curve_side := 1.0             # Blaze's Flashorb: 1 = curves right, -1 = curves left (arrow button / B key)
 var enabled := true
 
 var _mouse_captured := false

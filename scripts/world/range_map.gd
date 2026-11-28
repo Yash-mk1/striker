@@ -165,7 +165,7 @@ func _bot(pos: Vector3, mode: TrainingBot.Mode, bot_name: String) -> TrainingBot
 
 func _spawn_area() -> void:
 	_box(Vector3(0, 0.06, 4), Vector3(8, 0.12, 6), "dark")
-	_label("STRIKEFIVE  •  PRACTICE RANGE", Vector3(0, 4.2, 20.5), 120, Color(1, 1, 1), false).rotation_degrees.y = 180
+	_label("IRONX  •  PRACTICE RANGE", Vector3(0, 4.2, 20.5), 120, Color(1, 1, 1), false).rotation_degrees.y = 180
 	# Weapon bench (visual)
 	_box(Vector3(-3.4, 0.5, 6.2), Vector3(1.2, 1.0, 2.4), "metal")
 	_box(Vector3(3.4, 0.5, 6.2), Vector3(1.2, 1.0, 2.4), "metal")

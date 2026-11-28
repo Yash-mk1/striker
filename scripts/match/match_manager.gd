@@ -12,8 +12,7 @@ signal announce(text: String, color: Color)
 
 enum Phase { BUY, COMBAT, ROUND_END, MATCH_END, WAITING }
 
-const BOT_NAMES := ["Nova", "Rook", "Vesper", "Kite", "Juno", "Bolt", "Sable", "Echo", "Drift", "Quill",
-	"Ember", "Talon", "Mira", "Onyx", "Pike", "Wren", "Atlas", "Cinder", "Lumen", "Torque"]
+const BOT_NAMES := Roster.BOT_NAMES
 
 var net_mode := "offline"            # offline | host | client
 var my_peer := 1
@@ -57,94 +56,28 @@ var spectating: Node3D = null
 var human_killer: Dictionary = {}   # who last killed you this round: {name, hp, armor, weapon, headshot}
 var _spec_delay := 0.0
 var rng := RandomNumberGenerator.new()
+var guard := HostGuard.new()        # host checks on friends' phones (movement, floods, lag compensation)
 var _last_fire: Dictionary = {}      # host: "peer:weapon" -> msec of the last accepted shot
 var _client_pickups: Array = []      # client: visual pickup nodes
 var _pickup_sig := ""
 
 
-## Full team list: humans first on their chosen team, the rest filled with bots.
-## Every peer builds the match from this same list, so ids match everywhere.
+## Team list (see Roster). Kept here for older callers.
 static func build_roster(humans: Array, team_size: int, rng_: RandomNumberGenerator) -> Array:
-	var names := BOT_NAMES.duplicate()
-	for i in range(names.size() - 1, 0, -1):
-		var j := rng_.randi_range(0, i)
-		var tmp: String = names[i]
-		names[i] = names[j]
-		names[j] = tmp
-	var roster := []
-	var name_i := 0
-	for t in 2:
-		var team_humans := humans.filter(func(h): return int(h.team) == t)
-		var taken := []
-		for h in team_humans:
-			var hag := str(h.get("agent", ""))
-			if hag != "" and GameData.agents.has(hag):
-				taken.append(hag)
-		# Players who chose "random" and the bots fill whatever roles the team is missing.
-		for i in team_size:
-			if i < team_humans.size():
-				var ag := str(team_humans[i].get("agent", ""))
-				if ag == "" or not GameData.agents.has(ag):
-					ag = pick_for_composition(taken, rng_)
-					taken.append(ag)
-				roster.append({"name": team_humans[i].name, "team": t, "peer": int(team_humans[i].peer), "is_bot": false, "agent": ag})
-			else:
-				var ag2 := pick_for_composition(taken, rng_)
-				taken.append(ag2)
-				roster.append({"name": names[name_i % names.size()], "team": t, "peer": 0, "is_bot": true, "agent": ag2})
-				name_i += 1
-	for i in roster.size():
-		roster[i]["id"] = i
-	return roster
-
-
-## Unique agents per team while possible; repeats only once every agent is taken.
-static var agent_pool: Array = []   # optional: limit bot agent picks (tests, custom rooms)
-
-
-## Bots think about team composition: they take the role the team has fewest of
-## (e.g. two duelists + a controller -> the bots take a sentinel and an initiator).
-## Ties go to the classic order controller > initiator > sentinel > duelist, so a lone
-## player always gets a smoker, info and an anchor around them.
-const ROLE_PRIORITY := ["Controller", "Initiator", "Sentinel", "Duelist"]
-
-
-static func role_counts(team_agents: Array) -> Dictionary:
-	var counts := {}
-	for r in ROLE_PRIORITY:
-		counts[r] = 0
-	for a in team_agents:
-		var r := str(GameData.agent(str(a)).get("role", ""))
-		if counts.has(r):
-			counts[r] += 1
-	return counts
+	return Roster.build_roster(humans, team_size, rng_)
 
 
 static func pick_for_composition(taken: Array, rng_: RandomNumberGenerator) -> String:
-	var pool: Array = agent_pool if not agent_pool.is_empty() else GameData.agent_order
-	var counts := role_counts(taken)
-	var roles := ROLE_PRIORITY.duplicate()
-	roles.sort_custom(func(a, b):
-		if counts[a] != counts[b]:
-			return counts[a] < counts[b]
-		return ROLE_PRIORITY.find(a) < ROLE_PRIORITY.find(b))
-	for r in roles:
-		var free := pool.filter(func(a): return not taken.has(a) and str(GameData.agent(str(a)).get("role", "")) == r)
-		if not free.is_empty():
-			return free[rng_.randi() % free.size()]
-	return _pick_agent(taken, rng_)
+	return Roster.pick_for_composition(taken, rng_)
 
 
-static func _pick_agent(taken: Array, rng_: RandomNumberGenerator) -> String:
-	var pool: Array = agent_pool if not agent_pool.is_empty() else GameData.agent_order
-	var free := pool.filter(func(a): return not taken.has(a))
-	if free.is_empty():
-		free = pool.duplicate()
-	return free[rng_.randi() % free.size()]
+static func role_counts(team_agents: Array) -> Dictionary:
+	return Roster.role_counts(team_agents)
 
 
 ## cfg: {mode, difficulty, side | team0_start, roster?, net?, my_peer?, human?, human_name?, agent?, overrides?}
 func setup(cfg: Dictionary) -> void:
+	guard.m = self
 	rng.randomize()
 	net_mode = cfg.get("net", "offline")
 	my_peer = int(cfg.get("my_peer", 1))
@@ -190,9 +123,9 @@ func setup(cfg: Dictionary) -> void:
 		var humans := []
 		if cfg.get("human", true):
 			humans.append({"name": cfg.get("human_name", "You"), "team": 0, "peer": my_peer, "agent": cfg.get("agent", "")})
-		agent_pool = cfg.get("agents", [])
+		Roster.agent_pool = cfg.get("agents", [])
 		roster = build_roster(humans, team_size, rng)
-		agent_pool = []
+		Roster.agent_pool = []
 	var my_team := 0
 	for e in roster:
 		if int(e.peer) == my_peer:
@@ -239,7 +172,10 @@ func setup(cfg: Dictionary) -> void:
 			body.health.damaged.connect(_on_body_damaged.bind(s))
 			if net_mode == "host" and not s.is_bot and s.peer != my_peer:
 				var peer := s.peer
-				body.health.damaged.connect(func(info): Net.send_damage(peer, body.health.health, body.health.armor, info))
+				var sid := s.id
+				body.health.damaged.connect(func(info):
+					Net.send_damage(peer, body.health.health, body.health.armor, info)
+					_hp_sent[sid] = [int(body.health.health), int(body.health.armor)])
 	ai = [TeamAI.new(self, 0), TeamAI.new(self, 1)]
 	if net_mode == "offline":
 		start_round()
@@ -302,7 +238,7 @@ func viewer_team() -> int:
 
 # --- Ability host interface (used by AbilityWorld) -----------------------------------
 
-## Buy phase: only "pre_round" abilities (Barrier Orb, Updraft, Trademark) may be used.
+## Buy phase: only "pre_round" abilities (Blight Field, Highglide, Watcher) may be used.
 func abilities_locked() -> bool:
 	return phase == Phase.BUY
 
@@ -483,6 +419,29 @@ func _process(_dt: float) -> void:
 	_update_pickup_hints()
 
 
+var _hp_sync_t := 0.0
+var _hp_sent: Dictionary = {}   # stats id -> [health, armor] last sent to that friend's phone
+
+
+## Host: friends' phones only learn their health from the host. Damage is sent right away; anything
+## else that changes it (heals over time, armour break) is pushed here a few times a second.
+func _sync_remote_hp(dt: float) -> void:
+	if net_mode != "host":
+		return
+	_hp_sync_t -= dt
+	if _hp_sync_t > 0.0:
+		return
+	_hp_sync_t = 0.2
+	for s in stats:
+		if s.is_bot or s.peer == my_peer:
+			continue
+		var b: Node3D = bodies[s.id]
+		var now := [int(b.health.health), int(b.health.armor)]
+		if b.health.alive and _hp_sent.get(s.id, now) != now:
+			Net.send_damage(s.peer, now[0], now[1], {"sync": true})
+		_hp_sent[s.id] = now
+
+
 func _physics_process(dt: float) -> void:
 	if net_mode == "client":
 		_client_tick(dt)
@@ -524,6 +483,8 @@ func _physics_process(dt: float) -> void:
 		Phase.MATCH_END:
 			pass
 	_update_spectator(dt)
+	_sync_remote_hp(dt)
+	guard.record(dt)
 
 
 func _tick_spike_visual(dt: float) -> void:
@@ -545,7 +506,7 @@ func _tick_spike_pickup() -> void:
 			s.has_spike = true
 			spike.set_carried(body)
 			if body == human:
-				announce.emit("YOU HAVE THE SPIKE — hold USE on a site to plant", Color(1, 0.8, 0.3))
+				announce.emit("YOU HAVE THE CORE — hold USE on a site to plant", Color(1, 0.8, 0.3))
 			Sfx.play_at("equip", body.global_position, 0.0)
 			return
 
@@ -644,7 +605,7 @@ func request_tap_pickup(origin: Vector3, dir: Vector3) -> void:
 
 func remote_pickup(peer: int, origin: Vector3, dir: Vector3) -> void:
 	var s := stats_for_peer(peer)
-	if s == null:
+	if s == null or not guard.rate_ok(peer, "pickup", 250):
 		return
 	var body: Node3D = bodies[s.id]
 	# The ray must start at the player's head (no picking up from across the map).
@@ -760,8 +721,8 @@ func _plant(s: CombatantStats, body: Node3D, site: String) -> void:
 	body.interacting = false
 	plant_progress.clear()
 	spike.plant_at(body.global_position, site, float(mode.get("spike_timer", 45.0)))
-	announce.emit("SPIKE PLANTED  —  %s SITE" % site, Color(1, 0.4, 0.3))
-	Events.toast.emit("%s planted the Spike" % s.display_name)
+	announce.emit("CORE PLANTED  —  %s SITE" % site, Color(1, 0.4, 0.3))
+	Events.toast.emit("%s planted the Core" % s.display_name)
 
 
 func _defuse(s: CombatantStats) -> void:
@@ -771,7 +732,7 @@ func _defuse(s: CombatantStats) -> void:
 	s.score += 100
 	bodies[s.id].interacting = false
 	spike.defuse()
-	announce.emit("SPIKE DEFUSED", Color(0.4, 0.9, 1.0))
+	announce.emit("CORE DEFUSED", Color(0.4, 0.9, 1.0))
 
 
 func _detonate() -> void:
@@ -782,7 +743,7 @@ func _detonate() -> void:
 			continue
 		var body: Node3D = bodies[s.id]
 		if body.global_position.distance_to(spike.global_position) <= radius:
-			body.health.take_hit({"amount": 999, "zone": "body", "attacker": "Spike", "weapon": "Detonation"})
+			body.health.take_hit({"amount": 999, "zone": "body", "attacker": "Core", "weapon": "Detonation"})
 
 
 # --- Damage, kills, assists -------------------------------------------------------------
@@ -809,7 +770,7 @@ func _on_body_died(info: Dictionary, victim: CombatantStats) -> void:
 	if atk_node is Node and is_instance_valid(atk_node) and "stats" in atk_node:
 		killer = atk_node.stats
 	if victim == human_stats and killer and killer != victim and atk_node is Node and is_instance_valid(atk_node):
-		# Like Valorant Mobile: tell the dead player who got them and how much health they have left.
+		# Tell the dead player who got them and how much health they have left.
 		var kb: Variant = atk_node
 		human_killer = {"name": str(kb.get("display_name") if kb.get("display_name") != null else "Enemy"),
 			"hp": int(kb.health.health) if kb.get("health") != null else 0,
@@ -897,8 +858,8 @@ func _end_round(res: Dictionary) -> void:
 	_set_phase(Phase.ROUND_END, float(mode.get("match_end_time" if _match_over else "round_end_time", 7.0)))
 	round_ended.emit(info)
 	var won_by_me := win_team == 0
-	var reason_txt: String = {"elimination": "ELIMINATION", "time": "TIME EXPIRED", "detonation": "SPIKE DETONATED",
-		"defuse": "SPIKE DEFUSED"}.get(res.reason, "")
+	var reason_txt: String = {"elimination": "ELIMINATION", "time": "TIME EXPIRED", "detonation": "CORE DETONATED",
+		"defuse": "CORE DEFUSED"}.get(res.reason, "")
 	announce.emit(("ROUND WON" if won_by_me else "ROUND LOST") + "  •  " + reason_txt,
 		Color(0.4, 1.0, 0.7) if won_by_me else Color(1.0, 0.4, 0.35))
 	Sfx.play("round_win" if won_by_me else "round_lose", -1.0)
@@ -1085,7 +1046,7 @@ func _kit_snapshots() -> Dictionary:
 ## A friend used an ability: the host validates it with their kit and runs it.
 func remote_ability(peer: int, slot: String, aim: Dictionary) -> void:
 	var s := stats_for_peer(peer)
-	if s == null or not s.alive or phase != Phase.COMBAT:
+	if s == null or not s.alive or phase != Phase.COMBAT or not guard.rate_ok(peer, "ability", 150):
 		return
 	var body: BotCombatant = bodies[s.id]
 	var origin: Vector3 = aim.get("origin", body.eye_position())
@@ -1120,7 +1081,10 @@ func apply_remote_input(peer: int, d: Dictionary) -> void:
 	var b: BotCombatant = bodies[s.id]
 	if b.controller != "remote" or not s.alive:
 		return
-	b.net_target(d.get("p", b.global_position), float(d.get("y", 0.0)), bool(d.get("c", false)), str(d.get("w", "")))
+	var pos: Vector3 = d.get("p", b.global_position)
+	if not guard.move_ok(peer, b, pos):
+		return
+	b.net_target(pos, float(d.get("y", 0.0)), bool(d.get("c", false)), str(d.get("w", "")))
 	b.velocity = d.get("v", Vector3.ZERO)
 	b.set_net_aim(float(d.get("y", 0.0)), float(d.get("pt", 0.0)))
 	b.wants_interact = bool(d.get("i", false))
@@ -1147,7 +1111,7 @@ func remote_fire(peer: int, weapon_id: String, origin: Vector3, dir: Vector3) ->
 		return {}
 	_last_fire[key] = now
 	if def.has("ammo_from_kit"):
-		# Headhunter: each bullet spends a kit charge; no charges, no shot.
+		# Leech: each bullet spends a kit charge; no charges, no shot.
 		if s.kit == null or not s.kit.consume(str(def.ammo_from_kit)):
 			return {}
 		if int(s.kit.charges.get(str(def.ammo_from_kit), 0)) <= 0:
@@ -1157,8 +1121,10 @@ func remote_fire(peer: int, weapon_id: String, origin: Vector3, dir: Vector3) ->
 	var melee: bool = def.get("slot") == "melee"
 	var reach := float(def.get("melee_range", 2.2)) if melee else 250.0
 	var space := get_world_3d().direct_space_state
-	var res := Ballistics.trace(space, origin, dir.normalized(), reach, "none" if melee else def.get("penetration", "low"),
-		GameData.penetration, body.hitbox_rids(), s.team)
+	# Lag compensation: check the shot against where everyone was on the shooter's screen.
+	var res: Dictionary = guard.with_rewind(s.id, Net.rewind_ms(peer), func():
+		return Ballistics.trace(space, origin, dir.normalized(), reach, "none" if melee else def.get("penetration", "low"),
+			GameData.penetration, body.hitbox_rids(), s.team))
 	if not melee:
 		Net.broadcast_fx(origin, res.position, "shot_" + str(def.get("sound", "rifle")), peer)
 		Sfx.play_at("shot_" + str(def.get("sound", "rifle")), origin, 0.0)
@@ -1177,14 +1143,12 @@ func remote_fire(peer: int, weapon_id: String, origin: Vector3, dir: Vector3) ->
 	})
 	if out.is_empty():
 		return {}
-	if out.get("lethal", false) and def.get("on_kill_slow", false) and world:
-		world.on_kill_slow(ent.global_position)
 	return {"zone": hb.zone, "lethal": out.get("lethal", false), "amount": dmg}
 
 
 func remote_buy(peer: int, kind: String, item_id: String, sell: bool) -> void:
 	var s := stats_for_peer(peer)
-	if s == null or phase != Phase.BUY or not s.alive:
+	if s == null or phase != Phase.BUY or not s.alive or not guard.rate_ok(peer, "buy", 60):
 		return
 	var ok := BuyLogic.sell(s, kind, item_id) if sell else BuyLogic.buy(s, kind, item_id)
 	var body: BotCombatant = bodies[s.id]

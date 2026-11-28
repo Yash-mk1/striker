@@ -2,13 +2,13 @@ class_name BuyPresets
 extends RefCounted
 ## Quick-buy presets (SAVE / HALF / FULL). The player defines them in Settings -> Buy presets;
 ## until a tier is defined its quick-buy button just says to set it first.
-## A preset: {gun: "" | spectre | phantom | vandal | operator, side: "" | ghost | sheriff,
+## A preset: {gun: "" | wasp | kestrel | raptor | longbow, side: "" | hush | hammer,
 ##            shield: none | light | heavy, abil: {C: 0..3, Q: 0..3, E: 0..3}}
 
 const TIERS := ["eco", "half", "full"]
 const NAMES := {"eco": "SAVE", "half": "HALF", "full": "FULL"}
-const GUNS := ["", "spectre", "phantom", "vandal", "operator"]
-const SIDES := ["", "ghost", "sheriff"]
+const GUNS := ["", "wasp", "kestrel", "raptor", "longbow"]
+const SIDES := ["", "hush", "hammer"]
 const SHIELDS := ["none", "light", "heavy"]
 const ABIL_SLOTS := ["C", "Q", "E"]
 
@@ -20,9 +20,9 @@ static func empty() -> Dictionary:
 ## What the buttons in Settings offer as a starting point.
 static func suggested(tier: String) -> Dictionary:
 	match tier:
-		"eco": return {"gun": "", "side": "ghost", "shield": "light", "abil": {"C": 0, "Q": 0, "E": 0}}
-		"half": return {"gun": "spectre", "side": "", "shield": "light", "abil": {"C": 1, "Q": 1, "E": 0}}
-	return {"gun": "vandal", "side": "", "shield": "heavy", "abil": {"C": 1, "Q": 1, "E": 1}}
+		"eco": return {"gun": "", "side": "hush", "shield": "light", "abil": {"C": 0, "Q": 0, "E": 0}}
+		"half": return {"gun": "wasp", "side": "", "shield": "light", "abil": {"C": 1, "Q": 1, "E": 0}}
+	return {"gun": "raptor", "side": "", "shield": "heavy", "abil": {"C": 1, "Q": 1, "E": 1}}
 
 
 static func is_set(tier: String) -> bool:

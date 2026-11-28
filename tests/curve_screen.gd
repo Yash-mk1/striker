@@ -1,5 +1,5 @@
 extends Node
-## Screenshot of Phoenix's curve button in Training (needs xvfb).
+## Screenshot of Blaze's curve button in Training (needs xvfb).
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute("user://shots_fixes/")
 	get_parent().remove_child.call_deferred(self)
@@ -8,7 +8,7 @@ func _ready() -> void:
 	Settings.force_touch_ui = true
 	get_tree().change_scene_to_file("res://scenes/range.tscn")
 	await get_tree().create_timer(1.5).timeout
-	get_tree().current_scene.set_agent("phoenix")
+	get_tree().current_scene.set_agent("blaze")
 	PlayerInput.curve_side = -1.0
 	for i in 20:
 		await get_tree().process_frame

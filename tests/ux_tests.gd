@@ -86,25 +86,25 @@ func _composition_tests() -> void:
 	var rng := RandomNumberGenerator.new()
 	for seed in 20:
 		rng.seed = seed
-		var humans := [{"name": "A", "team": 0, "peer": 1, "agent": "jett"}, {"name": "B", "team": 0, "peer": 2, "agent": "phoenix"},
-			{"name": "C", "team": 0, "peer": 3, "agent": "omen"}]
+		var humans := [{"name": "A", "team": 0, "peer": 1, "agent": "aria"}, {"name": "B", "team": 0, "peer": 2, "agent": "blaze"},
+			{"name": "C", "team": 0, "peer": 3, "agent": "vatic"}]
 		var r := MatchManager.build_roster(humans, 5, rng)
 		var roles := _roles(_team(r, 0))
 		if seed == 0:
-			check(roles.count("Sentinel") == 1 and roles.count("Initiator") == 1,
+			check(roles.count("Anchor") == 1 and roles.count("Recon") == 1,
 				"2 duelists + 1 controller: the two bots take a sentinel and an initiator (%s)" % ", ".join(roles))
-		elif roles.count("Sentinel") != 1 or roles.count("Initiator") != 1:
+		elif roles.count("Anchor") != 1 or roles.count("Recon") != 1:
 			check(false, "seed %d gave %s" % [seed, ", ".join(roles)])
 	var solo_ok := true
 	var all_roles_ok := true
 	for seed in 20:
 		rng.seed = seed
-		var r := MatchManager.build_roster([{"name": "Me", "team": 0, "peer": 1, "agent": "sova"}], 5, rng)
+		var r := MatchManager.build_roster([{"name": "Me", "team": 0, "peer": 1, "agent": "scout"}], 5, rng)
 		var team := _team(r, 0)
 		var roles := _roles(team)
-		if team[0] != "sova":
+		if team[0] != "scout":
 			solo_ok = false
-		for role in MatchManager.ROLE_PRIORITY:
+		for role in Roster.ROLE_PRIORITY:
 			if roles.count(role) < 1:
 				all_roles_ok = false
 		var uniq := {}
@@ -113,7 +113,7 @@ func _composition_tests() -> void:
 		if uniq.size() != 5:
 			all_roles_ok = false
 		var foe_roles := _roles(_team(r, 1))
-		for role in MatchManager.ROLE_PRIORITY:
+		for role in Roster.ROLE_PRIORITY:
 			if foe_roles.count(role) < 1:
 				all_roles_ok = false
 	check(solo_ok, "a solo player keeps the agent he picked")
@@ -121,18 +121,18 @@ func _composition_tests() -> void:
 	rng.seed = 3
 	var r2 := MatchManager.build_roster([{"name": "Me", "team": 0, "peer": 1, "agent": ""}], 5, rng)
 	var rr := _roles(_team(r2, 0))
-	check(rr.count("Controller") >= 1 and rr.count("Sentinel") >= 1, "a 'random' player also gets a sensible team (%s)" % ", ".join(rr))
+	check(rr.count("Control") >= 1 and rr.count("Anchor") >= 1, "a 'random' player also gets a sensible team (%s)" % ", ".join(rr))
 
 
 func _tap_fire_tests() -> void:
 	section("Tapping and bursting")
-	var v := GameData.weapon("vandal")
+	var v := GameData.weapon("raptor")
 	var rng := RandomNumberGenerator.new()
 	var ws := WeaponState.new(v)
 	var idx := ws.consume_shot()
 	check(idx == 0 and Ballistics.recoil_offset(v, idx, rng) == Vector2.ZERO, "the first bullet goes exactly where you aim (no recoil)")
 	ws.tick(0.35)
-	check(ws.consume_shot() == 0, "Vandal tapping at ~3 shots/s: every shot is a fresh first shot")
+	check(ws.consume_shot() == 0, "Raptor tapping at ~3 shots/s: every shot is a fresh first shot")
 	var w2 := WeaponState.new(v)
 	for i in 3:
 		w2.consume_shot()
@@ -147,17 +147,17 @@ func _tap_fire_tests() -> void:
 func _lobby_pick_tests() -> void:
 	section("Lobby: one of each agent per team")
 	var saved: Dictionary = Net.players.duplicate(true)
-	Net.players = {1: {"name": "Piyush", "team": 0, "agent": "jett"}, 2: {"name": "Rahul", "team": 0, "agent": ""},
-		3: {"name": "Aman", "team": 1, "agent": "omen"}}
-	check(Net.agent_taken_by("jett", 0, 2) == 1, "Jett shows as taken by Piyush for his teammate")
-	check(Net.agent_taken_by("jett", 1, 3) == 0, "the other team can still pick Jett")
-	check(Net.agent_taken_by("jett", 0, 1) == 0, "your own pick isn't crossed out for you")
-	Net.players[3]["agent"] = "jett"
+	Net.players = {1: {"name": "Piyush", "team": 0, "agent": "aria"}, 2: {"name": "Rahul", "team": 0, "agent": ""},
+		3: {"name": "Aman", "team": 1, "agent": "vatic"}}
+	check(Net.agent_taken_by("aria", 0, 2) == 1, "Aria shows as taken by Piyush for his teammate")
+	check(Net.agent_taken_by("aria", 1, 3) == 0, "the other team can still pick Aria")
+	check(Net.agent_taken_by("aria", 0, 1) == 0, "your own pick isn't crossed out for you")
+	Net.players[3]["agent"] = "aria"
 	Net.players[3]["team"] = 0
 	Net.clear_clashing_agent(3)
 	check(Net.players[3].agent == "", "switching to a team that already has your agent resets you to random")
-	Net._apply_agent_pick(2, "jett")
-	check(Net.players[2].agent == "", "the host refuses a second Jett on the same team")
+	Net._apply_agent_pick(2, "aria")
+	check(Net.players[2].agent == "", "the host refuses a second Aria on the same team")
 	Net.players = saved
 
 
@@ -259,14 +259,14 @@ func _stage_tests() -> void:
 	section("3D lobby stage")
 	var st := LobbyStage.new()
 	add_child(st)
-	st.set_lineup([{"agent": "jett", "name": "Piyush", "team": 0}, {"agent": "sova", "name": "", "team": 0}, {"agent": "sage", "name": "", "team": 0}])
+	st.set_lineup([{"agent": "aria", "name": "Piyush", "team": 0}, {"agent": "scout", "name": "", "team": 0}, {"agent": "shifa", "name": "", "team": 0}])
 	await _wait(3)
 	check(st._slots.get_child_count() == 3, "one pad per agent")
 	var bodies := st._slots.find_children("*", "Skeleton3D", true, false)
 	check(bodies.size() == 3, "agents stand on the pads")
 	var iks := st._slots.find_children("*", "HoldIK", true, false)
 	check(iks.size() == 3, "lobby agents hold their guns")
-	st.set_lineup([{"agent": "omen", "name": "Piyush", "team": 0}])
+	st.set_lineup([{"agent": "vatic", "name": "Piyush", "team": 0}])
 	await _wait(2)
 	check(st._slots.get_child_count() == 1, "picking another agent rebuilds the line-up")
 	st.queue_free()
@@ -313,7 +313,7 @@ func _map_art_tests() -> void:
 
 
 func _banner_tests() -> void:
-	section("Kill banner, Headhunter sight, skyline")
+	section("Kill banner, Leech sight, skyline")
 	Settings.button_layout = {}
 	var pl: Array = KillBanner.placement()
 	check((pl[0] as Vector2).x < 0.55 and (pl[0] as Vector2).y > 0.5, "kill banner defaults to the middle-left of the lower half (your layout)")
@@ -333,12 +333,12 @@ func _banner_tests() -> void:
 	check(kb.shown, "it shows up in the layout editor so it can be dragged")
 	tc.queue_free()
 	Settings.button_layout = {}
-	check(GameData.weapon("headhunter").has("reflex"), "Headhunter has the reflex sight")
-	var hh := ModelFactory.weapon_for(GameData.weapon("headhunter"))
+	check(GameData.weapon("leech").has("reflex"), "Leech has the reflex sight")
+	var hh := ModelFactory.weapon_for(GameData.weapon("leech"))
 	var sight := hh.find_child("Sight", true, false) as Node3D
 	check(sight != null and sight.position.y > 0.06, "aiming goes through the sight window")
 	hh.free()
-	check(not GameData.weapon("classic").has("reflex") and not GameData.weapon("sheriff").has("reflex"), "other pistols stay as they were")
+	check(not GameData.weapon("sidekick").has("reflex") and not GameData.weapon("hammer").has("reflex"), "other pistols stay as they were")
 	var ring := FoundryProps.skyline_ring()
 	check(ring.mesh != null and ring.get_aabb().size.x > 300.0, "skyline backdrop wraps the whole map")
 	check((ring.material_override as BaseMaterial3D).shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED, "the backdrop is a flat image (cheap, unlit)")
@@ -362,14 +362,14 @@ func _slot_tests() -> void:
 	await _wait(2)
 	check(tc._button_at(s1.center + Vector2(s1.r * 1.1, 0)) == s1, "the slot box is easy to hit (wide tap area)")
 	tc.queue_free()
-	check(WeaponIcons.kind_of(GameData.weapon("vandal")) == "rifle" and WeaponIcons.kind_of(GameData.weapon("classic")) == "pistol" \
-		and WeaponIcons.kind_of(GameData.weapon("knife")) == "knife" and WeaponIcons.kind_of(GameData.weapon("operator")) == "sniper",
+	check(WeaponIcons.kind_of(GameData.weapon("raptor")) == "rifle" and WeaponIcons.kind_of(GameData.weapon("sidekick")) == "pistol" \
+		and WeaponIcons.kind_of(GameData.weapon("knife")) == "knife" and WeaponIcons.kind_of(GameData.weapon("longbow")) == "sniper",
 		"each slot shows the right gun icon")
 
 
 func _match_tests() -> void:
 	section("In a match")
-	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "phoenix",
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "blaze",
 		"overrides": {"buy_time": 60.0}}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await _wait(30)
@@ -393,7 +393,7 @@ func _match_tests() -> void:
 	check(bot != null and bot._hold_ik != null, "bots hold their gun with IK")
 	if bot:
 		bot.set_physics_process(false)
-		bot.give_primary("vandal")
+		bot.give_primary("raptor")
 		await _wait(6)
 		var sk := bot._model.find_child("Skeleton3D", true, false) as Skeleton3D
 		await sk.skeleton_updated   # read the pose after the IK step
@@ -407,7 +407,7 @@ func _match_tests() -> void:
 			on_gun = lhand.distance_to(Geometry3D.get_closest_point_to_segment(lhand, gr.global_position, gl.global_position))
 		check(on_gun < 0.14, "left hand is on the gun, between grip and handguard (%.2f m)" % on_gun)
 		bot.drop_primary()
-		bot._build_gun_model(GameData.weapon("classic"))
+		bot._build_gun_model(GameData.weapon("sidekick"))
 		await _wait(6)
 		await sk.skeleton_updated
 		hand = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("CC_Base_R_Hand"))).origin
@@ -416,7 +416,7 @@ func _match_tests() -> void:
 		gr = bot._gun.find_child("GripR", true, false) as Node3D
 		check(gr != null and hand.distance_to(gr.global_position) < 0.16, "pistol: hand on the grip, not floating")
 	# Tap to pick up
-	m._spawn_pickup("operator", p.global_position + p.look_direction() * Vector3(2.5, 0, 2.5))
+	m._spawn_pickup("longbow", p.global_position + p.look_direction() * Vector3(2.5, 0, 2.5))
 	await _wait(2)
 	var gun_node: Node3D = m._pickups.back().node
 	check(gun_node.get_node_or_null("Hint") != null, "dropped guns show TAP TO PICK UP")
@@ -425,16 +425,16 @@ func _match_tests() -> void:
 	var eye := p.eye_position()
 	check(not m.tap_pickup(p, eye, Vector3.UP), "tapping the sky picks up nothing")
 	check(m.tap_pickup(p, eye, (gun_node.global_position - eye).normalized()), "tapping the gun picks it up")
-	check(p.loadout().primary == "operator", "you now hold the Operator")
-	m._spawn_pickup("spectre", p.global_position + p.look_direction() * Vector3(2.0, 0, 2.0))
+	check(p.loadout().primary == "longbow", "you now hold the Longbow")
+	m._spawn_pickup("wasp", p.global_position + p.look_direction() * Vector3(2.0, 0, 2.0))
 	await _wait(2)
 	var g2: Node3D = m._pickups.back().node
 	var n_before := m._pickups.size()
 	check(m.tap_pickup(p, eye, (g2.global_position - eye).normalized()), "tap another gun to swap")
-	check(p.loadout().primary == "spectre", "you hold the new gun")
+	check(p.loadout().primary == "wasp", "you hold the new gun")
 	var dropped_op := false
 	for e in m._pickups:
-		if e.id == "operator":
+		if e.id == "longbow":
 			dropped_op = true
 	check(dropped_op and m._pickups.size() == n_before, "your old gun is dropped where the new one was")
 	# Signal wiring: a tap on screen reaches the match
@@ -556,36 +556,13 @@ func _aim_tests() -> void:
 	check(not p.weapons.is_iron_view(), "rifles keep their reflex sight, not the iron view")
 	PlayerInput.ads_active = false
 
-	# Sage wall hologram: first press shows it, second press places the wall.
-	rs.set_agent("sage")
-	await _wait(5)
-	var ai: AbilityInput = rs.ability_input
-	PlayerInput.ability_slot = "C"
-	await _wait(3)
-	check(ai._armed == "C" and ai._holo != null and ai._holo.visible, "pressing the wall button shows a hologram first")
-	var walls0 := 0
-	for e0 in rs.world.effects.values():
-		if is_instance_valid(e0) and e0.get("spec") != null and str(e0.spec.kind) == "wall":
-			walls0 += 1
-	check(walls0 == 0, "nothing is placed yet")
-	var wp: Dictionary = rs.world.wall_placement(p.global_position, p.aim_direction(), p.kit.ability("C").params)
-	await _wait(3)
-	check(ai._holo.global_position.distance_to(wp.pos) < 0.05, "the hologram sits exactly where the wall will go")
-	check(ai._holo.get_child_count() >= 7, "it shows the full 5-segment wall")
-	PlayerInput.ability_slot = "C"
-	await _wait(5)
-	check(ai._armed == "" and not ai._holo.visible, "pressing again places it and hides the hologram")
-	var walls := 0
-	for e in rs.world.effects.values():
-		if is_instance_valid(e) and e.get("spec") != null and str(e.spec.kind) == "wall":
-			walls += 1
-	check(walls == 1, "exactly one wall appeared (%d)" % walls)
-	check(GameData.agent("sage").abilities.C.params.segments * GameData.agent("sage").abilities.C.params.segment_width == 8.0, "the wall is 8 m wide, as wide as an entrance")
+	# (The wall hologram went away with Shifa's wall: her C is now the map-placed Blight Field.)
+	check(str(GameData.agent("shifa").abilities.C.type) == "blight", "Shifa's C is the Blight Field now")
 
 
 func _mobile_tests() -> void:
-	section("Valorant-Mobile-style helpers: quick buy, footstep markers, aim assist, killer info")
-	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "jett",
+	section("Mobile helpers: quick buy, footstep markers, aim assist, killer info")
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "aria",
 		"overrides": {"buy_time": 60.0}}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await _wait(30)
@@ -602,27 +579,27 @@ func _mobile_tests() -> void:
 	st.credits = 4500
 	var none_bought := BuyPresets.run(m, "full")
 	check(none_bought.is_empty() and st.credits == 4500, "an unset preset buys nothing")
-	BuyPresets.set_field("full", "gun", "vandal")
+	BuyPresets.set_field("full", "gun", "raptor")
 	BuyPresets.set_field("full", "shield", "heavy")
 	BuyPresets.set_field("full", "abil", 1, "C")
-	check(BuyPresets.is_set("full") and BuyPresets.get_preset("full").gun == "vandal", "choosing options in settings saves the preset")
+	check(BuyPresets.is_set("full") and BuyPresets.get_preset("full").gun == "raptor", "choosing options in settings saves the preset")
 	bm._refresh_quick()
 	check(bm._quick_buttons["full"].text == "QUICK: FULL", "the button becomes a quick-buy once it is set")
 	var got := bm.quick_buy("full")
-	check(st.primary == "vandal" and st.armor == 50, "FULL buys what you set: %s, shield %d" % [st.primary, st.armor])
+	check(st.primary == "raptor" and st.armor == 50, "FULL buys what you set: %s, shield %d" % [st.primary, st.armor])
 	check(int(st.kit.charges.get("C", 0)) >= 1, "and the ability charge you asked for")
 	check(st.credits < 4500 - 2900 - 1000 + 1, "and spends the credits (%d left, bought %s)" % [st.credits, str(got)])
 	var gun_before := st.primary
 	st.credits = 100
-	BuyPresets.set_field("half", "gun", "spectre")
+	BuyPresets.set_field("half", "gun", "wasp")
 	bm.quick_buy("half")
 	check(st.primary == gun_before and st.credits == 100, "with too little money it doesn't buy what it can't afford")
 	check(BuyPresets.get_preset("eco").gun == "" and not BuyPresets.is_set("eco"), "other tiers stay unset")
-	BuyPresets.set_field("eco", "side", "ghost")
+	BuyPresets.set_field("eco", "side", "hush")
 	m.human_sell("weapon", "primary")
 	st.credits = 700
 	bm.quick_buy("eco")
-	check(st.sidearm == "ghost", "SAVE buys the pistol you chose (%s)" % st.sidearm)
+	check(st.sidearm == "hush", "SAVE buys the pistol you chose (%s)" % st.sidearm)
 	BuyPresets.clear("eco")
 	check(not BuyPresets.is_set("eco"), "CLEAR un-sets a preset")
 	Settings.buy_presets = {}
@@ -659,7 +636,7 @@ func _mobile_tests() -> void:
 		check(foe.horizontal_speed() > 4.8, "a running enemy counts as audible")
 		# Killer info: an enemy kills you
 		m.human_killer = {}
-		p.health.take_hit({"amount": 500, "zone": "head", "attacker": foe.display_name, "attacker_node": foe, "weapon": "Vandal"})
+		p.health.take_hit({"amount": 500, "zone": "head", "attacker": foe.display_name, "attacker_node": foe, "weapon": "Raptor"})
 		await _wait(3)
 		check(m.human_killer.get("name", "") == foe.display_name and bool(m.human_killer.get("headshot", false)), "dying records who killed you (%s)" % str(m.human_killer.get("name", "")))
 		check(int(m.human_killer.get("hp", -1)) == int(foe.health.health), "and their remaining health (%d)" % int(m.human_killer.get("hp", -1)))
@@ -671,21 +648,21 @@ func _select_tests() -> void:
 	var host := Control.new()
 	add_child(host)
 	var picked := []
-	var sel := AgentSelect.open(host, {"current": "jett", "taken": func(id: String) -> String: return "Piyush" if id == "jett" else "",
-		"on_lock": func(id: String): picked.append(id), "mates": func() -> Array: return ["Piyush  -  Jett"]})
+	var sel := AgentSelect.open(host, {"current": "aria", "taken": func(id: String) -> String: return "Piyush" if id == "aria" else "",
+		"on_lock": func(id: String): picked.append(id), "mates": func() -> Array: return ["Piyush  -  Aria"]})
 	await _wait(3)
-	check(sel._sel != "jett" and sel._sel != "", "a taken agent is never preselected (%s)" % sel._sel)
-	check((sel._tiles["jett"] as Button).disabled, "taken agents are disabled in the grid")
+	check(sel._sel != "aria" and sel._sel != "", "a taken agent is never preselected (%s)" % sel._sel)
+	check((sel._tiles["aria"] as Button).disabled, "taken agents are disabled in the grid")
 	var crossed := false
-	for c in (sel._tiles["jett"] as Button).get_children():
+	for c in (sel._tiles["aria"] as Button).get_children():
 		if c is TakenCross:
 			crossed = true
 	check(crossed, "and crossed out")
-	sel.select("jett")
-	check(sel._sel != "jett", "tapping a taken agent does nothing")
+	sel.select("aria")
+	check(sel._sel != "aria", "tapping a taken agent does nothing")
 	var free := ""
 	for id in GameData.agent_order:
-		if id != "jett":
+		if id != "aria":
 			free = id
 			break
 	sel.select(free)
@@ -698,12 +675,12 @@ func _select_tests() -> void:
 	var yaw0: float = sel._stage.inspect_yaw
 	sel._stage.drag(40.0)
 	check(sel._stage.inspect_yaw > yaw0, "dragging turns the agent")
-	sel._set_filter("Duelist")
+	sel._set_filter("Assault")
 	var vis := 0
 	for id in sel._tiles:
 		if (sel._tiles[id] as Button).visible:
 			vis += 1
-			check(GameData.agent(id).role == "Duelist", "role filter shows only duelists")
+			check(GameData.agent(id).role == "Assault", "role filter shows only duelists")
 	check(vis >= 1, "role filter keeps matching agents (%d)" % vis)
 	check(sel._squad_lbl.text.contains("Piyush"), "teammates' picks are listed")
 	sel.lock()

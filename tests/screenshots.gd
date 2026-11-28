@@ -33,7 +33,7 @@ func _ready() -> void:
 	await _shot("03_aim_down_sights")
 	pin.ads_active = false
 
-	p.weapons.give("operator")
+	p.weapons.give("longbow")
 	p.weapons.equip(0, true)
 	_aim(p, main.map.lane_bots[12].global_position + Vector3(0, 1.6, 0))
 	pin.ads_active = true
@@ -41,7 +41,7 @@ func _ready() -> void:
 	await _shot("04_operator_scope")
 	pin.ads_active = false
 
-	p.weapons.give("sheriff")
+	p.weapons.give("hammer")
 	p.weapons.equip(1, true)
 	await _frames(15)
 	await _shot("05_sheriff")
@@ -61,7 +61,7 @@ func _ready() -> void:
 	p.weapons.equip(2, true)
 	await _frames(10)
 	p.weapons.equip(0, true)
-	p.weapons.give("spectre")
+	p.weapons.give("wasp")
 	p.weapons.equip(0, true)
 	await _frames(15)
 	await _shot("07_duel_arena_smg")

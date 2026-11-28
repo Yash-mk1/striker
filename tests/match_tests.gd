@@ -79,13 +79,13 @@ func _buy_tests() -> void:
 	section("Buying & selling")
 	var s := CombatantStats.new()
 	s.credits = 800
-	check(not BuyLogic.buy(s, "weapon", "vandal"), "cannot afford a Vandal with 800")
-	check(BuyLogic.buy(s, "weapon", "ghost") and s.credits == 300 and s.sidearm == "ghost", "buy Ghost: 800 -> 300")
-	check(BuyLogic.sell(s, "weapon", "sidearm") and s.credits == 800 and s.sidearm == "classic", "sell back: full refund, Classic restored")
+	check(not BuyLogic.buy(s, "weapon", "raptor"), "cannot afford a Raptor with 800")
+	check(BuyLogic.buy(s, "weapon", "hush") and s.credits == 300 and s.sidearm == "hush", "buy Hush: 800 -> 300")
+	check(BuyLogic.sell(s, "weapon", "sidearm") and s.credits == 800 and s.sidearm == "sidekick", "sell back: full refund, Sidekick restored")
 	check(BuyLogic.buy(s, "armor", "light") and s.armor == 25 and s.credits == 400, "light shield 400")
 	s.credits = 4000
-	check(BuyLogic.buy(s, "weapon", "spectre") and s.primary == "spectre", "buy Spectre")
-	check(BuyLogic.buy(s, "weapon", "vandal") and s.primary == "vandal" and s.credits == 4000 - 2900, "upgrading refunds the Spectre bought this round")
+	check(BuyLogic.buy(s, "weapon", "wasp") and s.primary == "wasp", "buy Wasp")
+	check(BuyLogic.buy(s, "weapon", "raptor") and s.primary == "raptor" and s.credits == 4000 - 2900, "upgrading refunds the Wasp bought this round")
 	s.buy_refunds.clear()
 	check(not BuyLogic.sell(s, "weapon", "primary"), "cannot sell items from previous rounds")
 	var b := CombatantStats.new()
@@ -93,7 +93,7 @@ func _buy_tests() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
 	BuyLogic.bot_buy(b, 4200, false, rng)
-	check(b.primary in ["vandal", "phantom", "operator"] and b.armor > 0, "bot full-buys with rich team (%s, armor %d)" % [b.primary, b.armor])
+	check(b.primary in ["raptor", "kestrel", "longbow"] and b.armor > 0, "bot full-buys with rich team (%s, armor %d)" % [b.primary, b.armor])
 	var e := CombatantStats.new()
 	e.credits = 1600
 	BuyLogic.bot_buy(e, 1500, false, rng)
@@ -120,9 +120,9 @@ func _simulation() -> void:
 	m.match_ended.connect(func(info): ended.append(info))
 	var counts := {"plants": 0, "defuses": 0}   # dictionary: lambdas capture it by reference
 	m.announce.connect(func(t, _c):
-		if t.begins_with("SPIKE PLANTED"):
+		if t.begins_with("CORE PLANTED"):
 			counts.plants += 1
-		elif t.begins_with("SPIKE DEFUSED"):
+		elif t.begins_with("CORE DEFUSED"):
 			counts.defuses += 1)
 	var frames := 0
 	var max_frames := 60 * 60 * 25   # 25 simulated minutes

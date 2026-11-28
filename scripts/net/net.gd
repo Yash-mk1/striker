@@ -38,6 +38,9 @@ var _bcast_t := 0.0
 var _pending_code := ""
 var _pending_deadline := 0
 var _state_t := 0.0
+var _ping_t := 0.0
+var rtt: Dictionary = {}          # host: peer -> round-trip time (ms)
+var my_ping := 0                  # client: my round-trip time to the host (ms)
 var _body_t := 0.0
 var _input_t := 0.0
 
@@ -81,6 +84,12 @@ func host_room() -> Error:
 	_udp_tx.set_broadcast_enabled(true)
 	lobby_changed.emit()
 	return OK
+
+
+## Tailscale gives every device a 100.64.0.0/10 address that works from anywhere.
+static func is_tailscale(ip: String) -> bool:
+	var parts := ip.split(".")
+	return parts.size() == 4 and parts[0] == "100" and int(parts[1]) >= 64 and int(parts[1]) <= 127
 
 
 func local_addresses() -> Array[String]:
@@ -337,6 +346,10 @@ func _process(dt: float) -> void:
 		if _bcast_t <= 0.0:
 			_bcast_t = 1.0
 			_broadcast_room()
+		_ping_t -= dt
+		if _ping_t <= 0.0 and players.size() > 1:
+			_ping_t = 1.0
+			_rpc_ping.rpc(Time.get_ticks_msec())
 		if in_match and cur_match and cur_match.phase == MatchManager.Phase.WAITING:
 			_check_all_ready()
 
@@ -614,6 +627,34 @@ func _rpc_hit(info: Dictionary) -> void:
 func _rpc_loadout(data: Dictionary) -> void:
 	if cur_match:
 		cur_match.apply_loadout(data)
+
+
+# --- Ping ----------------------------------------------------------------------------------------
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_ping(t: int) -> void:
+	_rpc_pong.rpc_id(1, t)
+
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _rpc_pong(t: int) -> void:
+	if not is_host():
+		return
+	var peer := _sender()
+	var ms := clampi(Time.get_ticks_msec() - t, 0, 2000)
+	rtt[peer] = int(lerpf(float(rtt.get(peer, ms)), float(ms), 0.5))
+	_rpc_rtt.rpc_id(peer, int(rtt[peer]))
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_rtt(ms: int) -> void:
+	my_ping = ms
+
+
+## How far back (ms) the host rewinds the world when checking a friend's shot: half their round
+## trip, plus the time their phone smooths other players' movement (~100 ms). Capped.
+func rewind_ms(peer: int) -> int:
+	return clampi(int(rtt.get(peer, 0)) / 2 + 100, 0, 300)
 
 
 # --- RPCs: match (client -> host) ------------------------------------------------------------

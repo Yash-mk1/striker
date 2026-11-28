@@ -5,7 +5,7 @@ extends MatchManager
 ## the others with a random gun. No spike, buying, barriers or abilities. The match ends at the
 ## kill target or when time runs out; the player with the most kills wins.
 
-const PRIMARIES := ["spectre", "spectre", "phantom", "phantom", "phantom", "vandal", "vandal", "vandal", "operator"]
+const PRIMARIES := ["wasp", "wasp", "kestrel", "kestrel", "kestrel", "raptor", "raptor", "raptor", "longbow"]
 const SPAWN_TRIES := 6
 
 var respawn_at: Dictionary = {}     # combatant id -> seconds until respawn (host / offline)
@@ -125,7 +125,7 @@ func pick_spawn(s: CombatantStats) -> Transform3D:
 
 func _random_loadout(s: CombatantStats) -> void:
 	s.primary = PRIMARIES[rng.randi() % PRIMARIES.size()]
-	s.sidearm = "classic"
+	s.sidearm = "sidekick"
 	s.armor = 0
 
 
@@ -246,6 +246,8 @@ func _physics_process(dt: float) -> void:
 		if time_left <= 0.0 or ranking()[0].kills >= target:
 			_end_match()
 	_update_spectator(dt)
+	_sync_remote_hp(dt)
+	guard.record(dt)
 
 
 func _client_tick(dt: float) -> void:

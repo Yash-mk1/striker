@@ -4,7 +4,10 @@ extends Node
 ## and a stacking rule (the stronger/longer one wins):
 ##  slow (speed x (1-mag)), stim/stim_speed (fire rate / move speed x mag), heal (HP/s),
 ##  revealed (visible to enemies), blind (can't see), nearsight (short vision),
-##  concuss (dazed: slower, inaccurate), channel (busy casting: can't move or shoot).
+##  concuss (dazed: slower, inaccurate), channel (busy casting: can't move or shoot),
+##  float (lifted off the ground: can't shoot, use abilities or walk), fire_slow (fire rate x (1-mag)),
+##  burn (mag damage per second, credited to the source), deaf (local game audio muted),
+##  holyfire (bullets set targets on fire).
 
 signal changed
 
@@ -18,7 +21,13 @@ var authority := true            # only the authority heals
 func apply(effect: String, duration: float, mag: float = 1.0, source: Node = null) -> void:
 	var cur: Dictionary = effects.get(effect, {})
 	if cur.is_empty() or duration >= float(cur.t) or mag > float(cur.mag):
-		effects[effect] = {"t": maxf(duration, float(cur.get("t", 0.0))), "mag": maxf(mag, float(cur.get("mag", 0.0))), "source": source}
+		var e := {"t": maxf(duration, float(cur.get("t", 0.0))), "mag": maxf(mag, float(cur.get("mag", 0.0))), "source": source}
+		if effect == "float":
+			e["base"] = float(cur.get("base", body.global_position.y if body else 0.0))
+		if effect == "burn":
+			e["source"] = source if source != null else cur.get("source", null)
+			e["acc"] = float(cur.get("acc", 0.0))
+		effects[effect] = e
 	changed.emit()
 
 
@@ -49,6 +58,8 @@ func speed_mult() -> float:
 		m *= 0.75
 	if has("channel"):
 		m = 0.0
+	if has("float"):
+		m *= 0.2
 	return m
 
 
@@ -58,11 +69,20 @@ func extra_spread() -> float:
 
 
 func can_act() -> bool:
-	return not has("channel")
+	return not has("channel") and not has("float")
 
 
 func fire_rate_mult() -> float:
-	return mag("stim", 1.0) if has("stim") else 1.0
+	var m := mag("stim", 1.0) if has("stim") else 1.0
+	if has("fire_slow"):
+		m *= clampf(1.0 - mag("fire_slow"), 0.2, 1.0)
+	return m
+
+
+## Floating (Enraged Gust): vertical speed that lifts the body ~2 m above where it was and holds it.
+func float_velocity(y: float) -> float:
+	var base := float(effects["float"].get("base", y))
+	return clampf((base + 2.0 - y) * 4.0, -3.0, 4.0)
 
 
 func _physics_process(dt: float) -> void:
@@ -79,6 +99,15 @@ func _physics_process(dt: float) -> void:
 			hc.heal(float(d.mag) * dt)
 			if hc.health != before:
 				hc.changed.emit(hc.health, hc.armor)
+		if e == "burn" and authority and body and body.health.alive:
+			d.acc = float(d.get("acc", 0.0)) + float(d.mag) * dt
+			if d.acc >= 1.0:
+				var dmg := int(d.acc)
+				d.acc -= dmg
+				var src: Variant = d.get("source", null)
+				var src_ok: bool = src is Node and is_instance_valid(src)
+				body.health.take_hit({"amount": dmg, "zone": "body", "attacker": str(src.get("display_name")) if src_ok else "Fire",
+					"attacker_node": src if src_ok else null, "weapon": "Holyfire"})
 		if d.t <= 0.0:
 			expired.append(e)
 	for e in expired:

@@ -9,7 +9,7 @@ var agent: Dictionary
 var charges: Dictionary = {"C": 0, "Q": 0, "E": 0}
 var recharge_left: Dictionary = {"C": 0.0, "Q": 0.0, "E": 0.0}
 var ult_points := 0
-var kill_counter := 0          # for kill-based recharges (e.g. Tailwind)
+var kill_counter := 0          # for kill-based recharges (e.g. Excel)
 var unlimited := false         # Training: abilities refill, ultimate always ready
 var locked := false            # Deathmatch: no abilities at all
 
@@ -79,7 +79,7 @@ func tick(dt: float) -> void:
 
 
 ## Signature ability refills to its free amount every round.
-## New round: free charges come back (signatures like Curveball, Tailwind, Sky Smoke).
+## New round: free charges come back (signatures like Flashorb, Excel, Smokes).
 func round_reset() -> void:
 	for slot in ["C", "Q", "E"]:
 		var start := int(ability(slot).get("start", 0))
@@ -110,7 +110,7 @@ var _kills := {}   # slot -> kills counted toward its next charge
 
 
 ## Kill-based recharge: every N kills gives one charge back
-## (Jett's Tailwind and Phoenix's Curveball: two kills).
+## (Aria's Excel and Blaze's Flashorb: two kills).
 func on_kill() -> void:
 	kill_counter += 1
 	for slot in ["C", "Q", "E"]:

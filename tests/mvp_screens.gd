@@ -13,7 +13,7 @@ func _ready() -> void:
 	await get_tree().create_timer(0.3).timeout
 	Settings.force_touch_ui = true
 	Settings.quality = 1
-	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "jett"}
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "aria"}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await get_tree().create_timer(2.5).timeout
 	var ms = get_tree().current_scene

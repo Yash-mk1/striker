@@ -6,7 +6,7 @@ func _ready() -> void:
 	get_tree().root.add_child.call_deferred(self)
 	await get_tree().create_timer(0.3).timeout
 	Settings.force_touch_ui = true
-	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "breach",
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "tremor",
 		"overrides": {"buy_time": 60.0}}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await get_tree().create_timer(1.5).timeout

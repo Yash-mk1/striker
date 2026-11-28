@@ -5,7 +5,7 @@ func _ready() -> void:
 	get_parent().remove_child.call_deferred(self)
 	get_tree().root.add_child.call_deferred(self)
 	await get_tree().create_timer(0.3).timeout
-	GameData.match_setup = {"mode": "swiftplay", "side": "defend", "difficulty": "normal", "human": true, "agent": "sage",
+	GameData.match_setup = {"mode": "swiftplay", "side": "defend", "difficulty": "normal", "human": true, "agent": "shifa",
 		"overrides": {"buy_time": 60.0}}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await get_tree().create_timer(2.5).timeout

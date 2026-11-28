@@ -206,6 +206,7 @@ func current_weapon_id() -> String:
 
 
 func match_spawn(xform: Transform3D, primary: String, sidearm: String, armor: int) -> void:
+	set_meta("move_free_until", Time.get_ticks_msec() + 1500)   # host: a respawn may move a friend anywhere
 	global_transform = xform
 	rotate_y(PI)   # spawn transforms face -Z; this model faces +Z
 	velocity = Vector3.ZERO
@@ -233,7 +234,7 @@ func match_spawn(xform: Transform3D, primary: String, sidearm: String, armor: in
 	_anim_state = ""
 	if primary != "":
 		weapons[0] = WeaponState.new(GameData.weapon(primary))
-	weapons[1] = WeaponState.new(GameData.weapon(sidearm if sidearm != "" else "classic"))
+	weapons[1] = WeaponState.new(GameData.weapon(sidearm if sidearm != "" else "sidekick"))
 	cur = 0 if weapons[0] else 1
 	_build_gun()
 
@@ -241,13 +242,13 @@ func match_spawn(xform: Transform3D, primary: String, sidearm: String, armor: in
 func loadout() -> Dictionary:
 	return {
 		"primary": weapons[0].def["id"] if weapons[0] else "",
-		"sidearm": weapons[1].def["id"] if weapons[1] else "classic",
+		"sidearm": weapons[1].def["id"] if weapons[1] else "sidekick",
 	}
 
 
 func set_loadout(primary: String, sidearm: String, armor: int) -> void:
 	weapons[0] = WeaponState.new(GameData.weapon(primary)) if primary != "" else null
-	weapons[1] = WeaponState.new(GameData.weapon(sidearm if sidearm != "" else "classic"))
+	weapons[1] = WeaponState.new(GameData.weapon(sidearm if sidearm != "" else "sidekick"))
 	weapons[2] = null
 	cur = 0 if weapons[0] else 1
 	health.armor = armor
@@ -437,6 +438,8 @@ func _physics_process(dt: float) -> void:
 		velocity.x = _dash_vel.x
 		velocity.z = _dash_vel.z
 	velocity.y = (0.0 if velocity.y < 0.0 else velocity.y) if is_on_floor() and velocity.y <= 0.0 else velocity.y - 16.0 * dt
+	if status.has("float"):
+		velocity.y = status.float_velocity(global_position.y)   # Enraged Gust: held in the air
 	move_and_slide()
 	if controller == "ai" and manager and manager.phase == MatchManager.Phase.COMBAT and manager.bots_use_abilities():
 		_abil_t -= dt
@@ -536,7 +539,10 @@ func _perceive() -> void:
 		return
 	if status.has("nearsight"):
 		spot_range = 5.0
-	for e in manager.enemies_of(team):
+	var foes: Array = manager.enemies_of(team)
+	if manager.world:
+		foes = foes + manager.world.zombies_hostile_to(team)   # Innate Hunter zombies get shot too
+	for e in foes:
 		if not e.health.alive or e.get("intangible"):
 			continue
 		var to: Vector3 = e.global_position - global_position
@@ -610,8 +616,8 @@ func _fight(dt: float, w: WeaponState) -> void:
 	if _burst_pause > 0.0:
 		_burst_pause -= dt
 		return
-	if not w.can_fire():
-		return
+	if not w.can_fire() or status.has("deaf"):
+		return   # (deaf: a Stun Grenade disoriented the bot, it can't shoot for a moment)
 	if w.is_auto():
 		if _burst_left <= 0:
 			_burst_left = rng.randi_range(3, 6)
@@ -666,11 +672,6 @@ func _shoot(w: WeaponState) -> void:
 				"penetrated": float(res.damage_mult) < 0.999,
 			})
 			Effects.blood_puff(get_parent(), res.position, res.normal)
-			if killed.get("lethal", false):
-				if w.def.get("id") == "blade_storm":
-					w.ammo = int(w.def.get("mag", 0))
-				if w.def.get("on_kill_slow", false) and AbilityWorld.current:
-					AbilityWorld.current.on_kill_slow(ent.global_position)
 
 
 
@@ -746,6 +747,7 @@ func set_net_aim(yaw: float, pitch: float) -> void:
 
 
 func apply_impulse(kind: String, vec: Vector3, duration: float) -> void:
+	set_meta("move_free_until", Time.get_ticks_msec() + int((duration + 1.5) * 1000.0))
 	if controller == "remote":
 		Net.send_impulse(stats.peer, kind, vec, duration)
 		return

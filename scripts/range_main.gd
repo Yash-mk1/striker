@@ -64,7 +64,20 @@ func _ready() -> void:
 
 	set_bots_strafe(true)
 	apply_quality()
-	Events.toast.emit("Shoot the targets. Tap II for weapons & settings.")
+	if GameData.start_tutorial:
+		GameData.start_tutorial = false
+		start_tutorial()
+	else:
+		Events.toast.emit("Shoot the targets. Tap II for weapons & settings.")
+
+
+func start_tutorial() -> Tutorial:
+	set_bots_strafe(false)
+	var t := Tutorial.new()
+	t.player = player
+	t.world = world
+	add_child(t)
+	return t
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -124,7 +137,10 @@ func _open_menu() -> void:
 
 
 func apply_quality() -> void:
-	Settings.apply_quality(get_viewport(), map.sun)
+	if get_node_or_null("PerfGovernor") == null:
+		PerfGovernor.attach(self, get_viewport(), map.sun)
+	else:
+		Settings.apply_quality(get_viewport(), map.sun)
 
 
 func set_bot_armor(kind: String) -> void:

@@ -156,7 +156,7 @@ func set_lineup(entries: Array) -> void:
 			anim.seek(randf() * 1.5, true)
 		if solo:
 			continue
-		_give_gun(body, ["vandal", "phantom", "spectre", "operator", "sheriff"][i])
+		_give_gun(body, ["raptor", "kestrel", "wasp", "longbow", "hammer"][i])
 		var lbl := Label3D.new()
 		lbl.text = "%s\n%s" % [str(e.get("name", "")), str(def.get("name", "")).to_upper()] if str(e.get("name", "")) != "" else str(def.get("name", "")).to_upper()
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED

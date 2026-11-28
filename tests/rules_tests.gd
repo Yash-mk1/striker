@@ -1,6 +1,6 @@
 extends Node
 ## Ability rule tests: pre-round abilities, signatures and kill recharges, recharge timers,
-## trap pickup, Curveball left/right, Phoenix heal on touch, bigger heads, tighter guns.
+## trap pickup, Flashorb left/right, Blaze heal on touch, bigger heads, tighter guns.
 ## Run:  godot --headless --fixed-fps 60 --path . res://tests/rules_tests.tscn
 
 var _passed := 0
@@ -47,35 +47,35 @@ func _ab(agent: String, slot: String) -> Dictionary:
 
 func _data_tests() -> void:
 	section("Ability data")
-	check(_ab("sage", "C").get("pre_round", false) and _ab("jett", "Q").get("pre_round", false) \
-		and _ab("chamber", "C").get("pre_round", false), "Barrier Orb, Updraft and Trademark can be placed before the round")
+	check(_ab("aria", "Q").get("pre_round", false) and _ab("deon", "C").get("pre_round", false) \
+		and not _ab("shifa", "C").get("pre_round", false), "Highglide and Watcher can be used before the round, Blight Field can't")
 	var others := 0
 	for id in GameData.agent_order:
 		for slot in ["C", "Q", "E", "X"]:
 			if GameData.agent(id).abilities[slot].get("pre_round", false):
 				others += 1
-	check(others == 3, "nothing else can be used before the round (%d pre-round abilities)" % others)
-	var cb := _ab("phoenix", "Q")
+	check(others == 2, "nothing else can be used before the round (%d pre-round abilities)" % others)
+	var cb := _ab("blaze", "Q")
 	check(cb.get("signature", false) and int(cb.start) == 1 and int(cb.max) == 2 and int(cb.price) > 0,
-		"Curveball is Phoenix's signature: 1 free, a 2nd to buy")
-	check(int(cb.params.kills_to_reset) == 2, "Curveball: two kills give one back")
-	check(int(_ab("phoenix", "E").price) > 0 and int(_ab("phoenix", "E").get("start", 0)) == 0, "Hot Hands is now bought")
-	check(_ab("jett", "E").get("signature", false) and int(_ab("jett", "E").params.kills_to_reset) == 2, "Tailwind: signature, two kills recharge it")
-	check(float(_ab("brimstone", "E").params.recharge) == 30.0 and float(_ab("omen", "E").params.recharge) == 30.0,
+		"Flashorb is Blaze's signature: 1 free, a 2nd to buy")
+	check(int(cb.params.kills_to_reset) == 2, "Flashorb: two kills give one back")
+	check(int(_ab("blaze", "E").price) > 0 and int(_ab("blaze", "E").get("start", 0)) == 0, "Flames is now bought")
+	check(_ab("aria", "E").get("signature", false) and int(_ab("aria", "E").params.kills_to_reset) == 2, "Excel: signature, two kills recharge it")
+	check(float(_ab("major", "E").params.recharge) == 30.0 and float(_ab("vatic", "E").params.recharge) == 30.0,
 		"controller smokes recharge every 30 s")
-	check(float(_ab("breach", "E").params.recharge) == 35.0, "Fault Line recharges in 35 s")
-	check(float(_ab("sage", "E").params.recharge) == 40.0, "Healing Orb recharges in 40 s")
+	check(float(_ab("tremor", "E").params.recharge) == 35.0, "Fault Spike recharges in 35 s")
+	check(float(_ab("shifa", "E").params.recharge) == 40.0, "Healing Orb recharges in 40 s")
 	check(Hitbox.HEAD_RADIUS >= 0.19, "head hitboxes are bigger (%.2f m)" % Hitbox.HEAD_RADIUS)
-	for wid in ["vandal", "phantom", "spectre", "classic", "ghost", "sheriff", "operator"]:
+	for wid in ["raptor", "kestrel", "wasp", "sidekick", "hush", "hammer", "longbow"]:
 		var gm := ModelFactory.weapon_for(GameData.weapon(wid))
 		var has_rx := gm.find_child("ReflexSight", true, false) != null
-		var want: bool = wid in ["vandal", "phantom", "spectre"]
+		var want: bool = wid in ["raptor", "kestrel", "wasp"]
 		check(has_rx == want, "%s %s the reflex sight" % [wid, "has" if want else "doesn't have"])
 		gm.free()
 	check(Settings.crosshair_height >= 0.0 and Settings.crosshair_height <= Player.AIM_RAISE_MAX,
 		"crosshair height is a setting (now %.1f deg, 0-%.0f)" % [Settings.crosshair_height, Player.AIM_RAISE_MAX])
 	check(ResourceLoader.exists("res://models/characters/fp_arms_soldier.glb"), "first-person arms come from the soldier body")
-	var body := AgentVisuals.body(GameData.agent("omen"), Color(0.25, 0.65, 1.0))
+	var body := AgentVisuals.body(GameData.agent("vatic"), Color(0.25, 0.65, 1.0))
 	check(body.find_child("CC_Base_Body", true, false) != null, "agents use the shared soldier body")
 	var bands := body.find_children("*", "BoneAttachment3D", true, false).size()
 	check(bands >= 3, "with team armbands and role headgear attached to bones (%d)" % bands)
@@ -85,15 +85,15 @@ func _data_tests() -> void:
 		anims_ok = anims_ok and ap.has_animation(an)
 	check(anims_ok, "the soldier has idle, walk, run, crouch and death animations")
 	body.free()
-	for wid in ["classic", "ghost", "sheriff", "spectre", "vandal", "phantom", "operator", "knife", "headhunter", "tour_de_force"]:
+	for wid in ["sidekick", "hush", "hammer", "wasp", "raptor", "kestrel", "longbow", "knife", "leech", "innate_hunter"]:
 		var model := ModelFactory.weapon_model(str(GameData.weapon(wid).model))
 		var ok: bool = model.find_child("Muzzle", true, false) != null and model.find_child("GripR", true, false) != null
 		if wid != "knife":
 			ok = ok and model.find_child("GripL", true, false) != null and model.find_child("Sight", true, false) != null
 		check(ok and str(GameData.weapon(wid).model).begins_with("gun_"), "%s uses its new 3D model with hand/muzzle/sight markers" % wid)
 		model.free()
-	check(float(GameData.weapon("vandal").spread.base) <= 0.16 and float(GameData.weapon("phantom").spread.walk) <= 0.9,
-		"guns are more accurate (Vandal first shot %.2f deg)" % float(GameData.weapon("vandal").spread.base))
+	check(float(GameData.weapon("raptor").spread.base) <= 0.16 and float(GameData.weapon("kestrel").spread.walk) <= 0.9,
+		"guns are more accurate (Raptor first shot %.2f deg)" % float(GameData.weapon("raptor").spread.base))
 
 
 ## Width of the opening where two walkable areas touch.
@@ -111,7 +111,7 @@ func _opening(a: String, b: String) -> float:
 
 func _map_tests() -> void:
 	section("Site entries & spawns")
-	var smoke := float(_ab("brimstone", "E").params.radius) * 2.0
+	var smoke := float(_ab("major", "E").params.radius) * 2.0
 	for pair in [["a_choke", "site_a"], ["a_link", "site_a"], ["def_w", "site_a"],
 			["b_choke", "site_b"], ["b_link", "site_b"], ["def_e", "site_b"]]:
 		var wdt := _opening(pair[0], pair[1])
@@ -137,7 +137,7 @@ func _map_tests() -> void:
 		check(hit != "", "defender barrier (%.1f, %.1f) sits across an attacker entrance (%s)" % [float(spec[0]), float(spec[1]), hit])
 		sealed[hit] = true
 	check(sealed.size() == 5, "defender barriers cover all five entrances (%d/5)" % sealed.size())
-	# Smokes and Sage's wall lock flush onto the entrances.
+	# Smokes and Shifa's wall lock flush onto the entrances.
 	var sn := FoundryMap.snap_to_entrance(Vector3(-28.5, 0, -4.0))
 	check(sn.snapped and absf(sn.pos.x + 30.0) < 0.01 and absf(sn.pos.z + 6.0) < 0.01, "a smoke landing near A main's site entrance centres on it")
 	check(not FoundryMap.snap_to_entrance(Vector3(0, 0, 25)).snapped, "a smoke far from any entrance stays where it landed")
@@ -149,40 +149,40 @@ func _map_tests() -> void:
 
 func _kit_tests() -> void:
 	section("Signatures & kill recharge")
-	var k := AbilityKit.new(GameData.agent("phoenix"))
+	var k := AbilityKit.new(GameData.agent("blaze"))
 	k.round_reset()
-	check(k.charges.Q == 1, "Phoenix starts the round with 1 free Curveball")
+	check(k.charges.Q == 1, "Blaze starts the round with 1 free Flashorb")
 	check(k.can_buy("Q") and k.price("Q") > 0, "and can buy a second")
 	k.consume("Q")
 	k.on_kill()
 	check(k.charges.Q == 0, "one kill: not yet")
 	k.on_kill()
-	check(k.charges.Q == 1, "two kills: one Curveball back")
+	check(k.charges.Q == 1, "two kills: one Flashorb back")
 	k.charges.Q = 2
 	k.on_kill()
 	k.on_kill()
 	check(k.charges.Q == 2, "never above the max of 2")
-	var j := AbilityKit.new(GameData.agent("jett"))
+	var j := AbilityKit.new(GameData.agent("aria"))
 	j.round_reset()
 	j.consume("E")
 	j.on_kill()
 	j.on_kill()
-	check(j.charges.E == 1, "Jett: two kills recharge Tailwind")
-	var b := AbilityKit.new(GameData.agent("brimstone"))
+	check(j.charges.E == 1, "Aria: two kills recharge Excel")
+	var b := AbilityKit.new(GameData.agent("major"))
 	b.round_reset()
 	b.consume("E")
-	check(absf(float(b.recharge_left.E) - 30.0) < 0.01, "Sky Smoke starts a 30 s recharge when used")
+	check(absf(float(b.recharge_left.E) - 30.0) < 0.01, "Smokes starts a 30 s recharge when used")
 	for i in 301:
 		b.tick(0.1)
 	check(b.charges.E >= 1, "and comes back after 30 s")
-	var s := AbilityKit.new(GameData.agent("sage"))
+	var s := AbilityKit.new(GameData.agent("shifa"))
 	s.round_reset()
 	s.consume("E")
 	check(absf(float(s.recharge_left.E) - 40.0) < 0.01, "Healing Orb: 40 s")
-	var br := AbilityKit.new(GameData.agent("breach"))
+	var br := AbilityKit.new(GameData.agent("tremor"))
 	br.round_reset()
 	br.consume("E")
-	check(absf(float(br.recharge_left.E) - 35.0) < 0.01, "Fault Line: 35 s")
+	check(absf(float(br.recharge_left.E) - 35.0) < 0.01, "Fault Spike: 35 s")
 
 
 func _range_tests() -> void:
@@ -195,8 +195,8 @@ func _range_tests() -> void:
 	rs.set_bots_strafe(false)
 	rs.set_duel_bot(false)
 
-	section("Trademark pickup")
-	rs.set_agent("chamber")
+	section("Watcher pickup")
+	rs.set_agent("deon")
 	p.kit.unlimited = false
 	p.kit.charges.C = 1
 	p.global_position = bot.global_position + Vector3(0, 0, 25)
@@ -223,8 +223,8 @@ func _range_tests() -> void:
 	check(not w.activate(p, "C", {}), "and there's nothing to pick up")
 	p.kit.fill_for_training()
 
-	section("Rendezvous anchor (20 m)")
-	rs.set_agent("chamber")
+	section("Zap Rift anchor (20 m)")
+	rs.set_agent("deon")
 	w.clear_all()
 	var home := bot.global_position + Vector3(3, 0, 20)
 	p.global_position = home
@@ -247,13 +247,13 @@ func _range_tests() -> void:
 	check(w.activate(p, "E", {}) and w.anchor_of(p) == null, "standing on it and pressing picks it up")
 	await _wait(3)
 
-	section("Flashpoint goes through the wall")
-	rs.set_agent("breach")
+	section("Shatterflash goes through the wall")
+	rs.set_agent("tremor")
 	w.clear_all()
 	p.global_position = bot.global_position + Vector3(0, 0, 14)
 	p.rotation = Vector3.ZERO
 	await _wait(3)
-	check(not w.activate(p, "Q", {"origin": p.eye_position(), "dir": Vector3(0, 1, 0)}), "no wall in front: Flashpoint can't be used")
+	check(not w.activate(p, "Q", {"origin": p.eye_position(), "dir": Vector3(0, 1, 0)}), "no wall in front: Shatterflash can't be used")
 	var wall := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
@@ -273,7 +273,7 @@ func _range_tests() -> void:
 	w.effect_spawned.connect(on_spawn)
 	var aim_pt := wall.global_position
 	var dir := (aim_pt - p.eye_position()).normalized()
-	check(w.activate(p, "Q", {"origin": p.eye_position(), "dir": dir}), "Flashpoint stuck to the wall")
+	check(w.activate(p, "Q", {"origin": p.eye_position(), "dir": dir}), "Shatterflash stuck to the wall")
 	await _wait(5)
 	check(charges.size() == 1 and absf(float((charges[0].far as Vector3).z) - (wall.global_position.z - 0.3)) < 0.1,
 		"it finds the far side of the wall")
@@ -302,8 +302,8 @@ func _range_tests() -> void:
 	await _wait(2)
 	check(not bot._blind_mask.visible, "no yellow when the flash didn't blind them")
 
-	section("Curveball left / right")
-	rs.set_agent("phoenix")
+	section("Flashorb left / right")
+	rs.set_agent("blaze")
 	p.global_position = bot.global_position + Vector3(0, 0, 14)
 	p.rotation = Vector3.ZERO
 	await _wait(3)
@@ -329,18 +329,18 @@ func _range_tests() -> void:
 	for bt in tc.buttons:
 		if bt.id == "curve":
 			curve_btn = bt
-	check(curve_btn != null and curve_btn.shown, "Phoenix gets the left/right curve button")
+	check(curve_btn != null and curve_btn.shown, "Blaze gets the left/right curve button")
 	if curve_btn:
 		tc._press(curve_btn)
 		check(PlayerInput.curve_side == -1.0, "tapping it switches to left")
 		tc._press(curve_btn)
 		check(PlayerInput.curve_side == 1.0, "and back to right")
-	rs.set_agent("jett")
+	rs.set_agent("aria")
 	tc._process(0.0)
 	check(curve_btn != null and not curve_btn.shown, "other agents don't see it")
-	rs.set_agent("phoenix")
+	rs.set_agent("blaze")
 
-	section("Phoenix heals by touching his flames")
+	section("Blaze heals by touching his flames")
 	w.clear_all()
 	p.status.clear()
 	p.health.reset(0)
@@ -348,17 +348,17 @@ func _range_tests() -> void:
 	var at := p.global_position
 	# A fire line just beside him: he touches its edge but isn't standing in it.
 	w.spawn({"kind": "firewall", "pos": at + Vector3(0.9, 0, -3), "yaw": 0.0, "length": 8.0, "height": 3.0,
-		"duration": 0.6, "dps": 30.0, "heal": 12.5, "team": -1, "caster": -1, "label": "Blaze"})
+		"duration": 0.6, "dps": 30.0, "heal": 12.5, "team": -1, "caster": -1, "label": "Firewall"})
 	await _wait(20)
-	check(p.status.has("heal"), "touching the edge of Blaze starts healing")
+	check(p.status.has("heal"), "touching the edge of Firewall starts healing")
 	await _wait(60 * 2)
 	check(p.health.health > 55, "and the heal keeps going after the fire is gone (40 -> %d)" % p.health.health)
 	p.health.health = 40
 	p.status.clear()
 	w.spawn({"kind": "area", "style": "fire", "pos": at + Vector3(3.9, 0, 0), "radius": 3.8, "duration": 0.6, "dps": 60.0,
-		"team": -1, "caster": -1, "label": "Hot Hands", "heal_caster": 12.5})
+		"team": -1, "caster": -1, "label": "Flames", "heal_caster": 12.5})
 	await _wait(20)
-	check(p.status.has("heal") and p.health.alive, "touching the edge of Hot Hands starts healing too")
+	check(p.status.has("heal") and p.health.alive, "touching the edge of Flames starts healing too")
 	await _wait(60)
 	rs.queue_free()
 	await _wait(5)
@@ -366,7 +366,7 @@ func _range_tests() -> void:
 
 func _buy_phase_tests() -> void:
 	section("Before the round starts")
-	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "jett",
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "aria",
 		"overrides": {"buy_time": 60.0}}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await _wait(30)
@@ -376,10 +376,10 @@ func _buy_phase_tests() -> void:
 	check(m.phase == MatchManager.Phase.BUY and m.abilities_locked(), "buy phase: abilities are locked")
 	p.kit.charges.C = 2
 	p.kit.charges.Q = 2
-	check(not m.world.activate(p, "C", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Cloudburst can't be thrown before the round")
+	check(not m.world.activate(p, "C", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Smokescreen can't be thrown before the round")
 	check(p.kit.charges.C == 2, "and no charge is lost")
-	check(not m.world.activate(p, "E", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Tailwind can't be used before the round")
-	check(m.world.activate(p, "Q", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Updraft works before the round")
+	check(not m.world.activate(p, "E", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Excel can't be used before the round")
+	check(m.world.activate(p, "Q", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Highglide works before the round")
 	p.kit.ult_points = p.kit.ult_needed()
 	check(not m.world.activate(p, "X", {}), "ultimates are locked before the round")
 	await _wait(30)
@@ -417,4 +417,4 @@ func _buy_phase_tests() -> void:
 		m._tick_spike_pickup()
 		check(not dstats.has_spike and m.spike.state == Spike.State.DROPPED, "defenders can't pick up (or plant) the spike")
 	check(not m.abilities_locked(), "round started: abilities unlocked")
-	check(m.world.activate(p, "C", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Cloudburst works once the round starts")
+	check(m.world.activate(p, "C", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Smokescreen works once the round starts")

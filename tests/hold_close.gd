@@ -14,9 +14,9 @@ func _ready():
 	sun.rotation_degrees = Vector3(-40, 30, 0)
 	sun.light_energy = 1.6
 	add_child(sun)
-	var guns := ["vandal", "classic", "phantom", "sheriff"]
+	var guns := ["raptor", "sidekick", "kestrel", "hammer"]
 	for i in 4:
-		var body: Node3D = AgentVisuals.body(GameData.agent("sova"), Color(0.3, 0.6, 1.0))
+		var body: Node3D = AgentVisuals.body(GameData.agent("scout"), Color(0.3, 0.6, 1.0))
 		body.position = Vector3(i * 1.3 - 1.95, 0, 0)
 		add_child(body)
 		var ap := body.find_child("AnimationPlayer", true, false) as AnimationPlayer

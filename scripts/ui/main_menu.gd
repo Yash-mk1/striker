@@ -17,6 +17,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	PlayerInput.release_mouse()
 	_agent = GameData.agent_order[0]
+	_offer_tutorial.call_deferred()
 	# 3D lobby: your agent centre stage, the rest of the squad behind.
 	_stage = LobbyStage.new()
 	add_child(_stage)
@@ -49,7 +50,7 @@ func _ready() -> void:
 	scroll.add_child(col)
 
 	var title := Label.new()
-	title.text = "STRIKEFIVE"
+	title.text = "IRONX"
 	title.add_theme_font_size_override("font_size", 46)
 	title.add_theme_color_override("font_color", Color(1, 0.4, 0.35))
 	col.add_child(title)
@@ -77,6 +78,7 @@ func _ready() -> void:
 	tr.offset_right = -18
 	tr.add_theme_constant_override("separation", 10)
 	add_child(tr)
+	tr.add_child(_small_button("HOW TO PLAY", open_tutorial))
 	var credits := _small_button("CREDITS", _show_credits)
 	tr.add_child(credits)
 	var gear := _small_button("SETTINGS", func(): SettingsScreen.open(self))
@@ -252,3 +254,62 @@ func _show_credits() -> void:
 	close.pressed.connect(panel.queue_free)
 	box.add_child(close)
 	add_child(panel)
+
+
+func open_tutorial() -> void:
+	Net.leave()
+	GameData.start_tutorial = true
+	get_tree().change_scene_to_file("res://scenes/range.tscn")
+
+
+## First launch: offer the tutorial once.
+func _offer_tutorial() -> void:
+	if Settings.last_session_crashed:
+		Settings.last_session_crashed = false
+		var note := Label.new()
+		note.text = "IRONX closed unexpectedly last time.  Settings > Profile > COPY ERROR LOG to share what happened."
+		note.add_theme_font_size_override("font_size", 18)
+		note.add_theme_color_override("font_color", Color(1, 0.7, 0.5))
+		note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		note.offset_top = 70
+		note.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		add_child(note)
+		get_tree().create_timer(10.0).timeout.connect(note.queue_free)
+	if Settings.tutorial_done or Engine.is_editor_hint():
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 45
+	add_child(layer)
+	var p := PanelContainer.new()
+	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	p.custom_minimum_size = Vector2(620, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.05, 0.07, 0.96)
+	sb.set_corner_radius_all(12)
+	sb.content_margin_left = 24
+	sb.content_margin_right = 24
+	sb.content_margin_top = 20
+	sb.content_margin_bottom = 20
+	p.add_theme_stylebox_override("panel", sb)
+	layer.add_child(p)
+	p.position -= Vector2(310, 120)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	p.add_child(v)
+	var l := Label.new()
+	l.text = "New to IRONX?\nTake the 2-minute tutorial: moving, shooting, abilities and how a match works."
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size", 22)
+	v.add_child(l)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	var go := _small_button("START TUTORIAL", open_tutorial)
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(go)
+	var later := _small_button("NOT NOW", func():
+		Settings.tutorial_done = true
+		Settings.save_settings()
+		layer.queue_free())
+	later.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(later)

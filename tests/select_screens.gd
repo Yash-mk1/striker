@@ -20,7 +20,7 @@ func _ready() -> void:
 	var sel: AgentSelect = mm.open_agent_select()
 	await get_tree().create_timer(2.5).timeout
 	await _shot("02_agent_select")
-	sel.select("sova") if GameData.agents.has("sova") else sel.select(GameData.agent_order[4])
+	sel.select("scout") if GameData.agents.has("scout") else sel.select(GameData.agent_order[4])
 	sel._show_ability("E")
 	sel._stage.inspect_yaw = 0.5
 	await get_tree().create_timer(0.6).timeout

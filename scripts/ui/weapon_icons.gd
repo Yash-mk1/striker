@@ -16,7 +16,7 @@ static func kind_of(def: Dictionary) -> String:
 		return "shotgun"
 	if cat == "heavy":
 		return "heavy"
-	if def.get("id", "") == "headhunter":
+	if def.get("id", "") == "leech":
 		return "pistol"
 	return "rifle"
 

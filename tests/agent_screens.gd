@@ -29,23 +29,23 @@ func _ready() -> void:
 	await _shot("04_fp_arms_reload")
 	await _f(120)
 	# Abilities in front of the player
-	r.set_agent("brimstone")
+	r.set_agent("major")
 	var w: AbilityWorld = r.world
 	var ahead := p.global_position + Vector3(0, 0, -9)
 	w.activate(p, "E", {"targets": [ahead + Vector3(-4, 0, -2), ahead + Vector3(4, 0, -4)]})
 	w.spawn({"kind": "area", "style": "fire", "pos": ahead + Vector3(0, 0, 3), "radius": 3.0, "duration": 8.0, "dps": 0.0, "team": -1, "caster": -1})
-	r.set_agent("sage")
+	r.set_agent("shifa")
 	await _f(5)
 	p.rotation = Vector3.ZERO
 	w.activate(p, "C", {"origin": p.eye_position(), "dir": Vector3(0.35, 0, -1).normalized()})
 	await _f(60)
 	await _shot("05_abilities_smoke_fire_wall")
-	r.set_agent("sova")
+	r.set_agent("scout")
 	w.activate(p, "X", {})
 	await _f(4)
 	await _shot("06_hunters_fury")
 	# Third-person agents in a match
-	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "jett"}
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "aria"}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await get_tree().create_timer(1.5).timeout
 	var ms = get_tree().current_scene

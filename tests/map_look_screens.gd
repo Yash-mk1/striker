@@ -18,7 +18,7 @@ func _ready() -> void:
 	await get_tree().create_timer(0.3).timeout
 	var q := int(OS.get_environment("SF_QUALITY")) if OS.get_environment("SF_QUALITY") != "" else 1
 	Settings.quality = q
-	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "jett",
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "aria",
 		"overrides": {"buy_time": 120.0}}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await get_tree().create_timer(2.0).timeout

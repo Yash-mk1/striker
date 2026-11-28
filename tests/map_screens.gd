@@ -1,5 +1,5 @@
 extends Node
-## Screenshots: defender on site at round start, Flashpoint far-side glow (needs xvfb).
+## Screenshots: defender on site at round start, Shatterflash far-side glow (needs xvfb).
 const OUT := "user://shots_fixes/"
 
 func _ready() -> void:
@@ -8,7 +8,7 @@ func _ready() -> void:
 	get_tree().root.add_child.call_deferred(self)
 	await get_tree().create_timer(0.3).timeout
 	Settings.force_touch_ui = true
-	GameData.match_setup = {"mode": "swiftplay", "side": "defend", "difficulty": "normal", "human": true, "agent": "breach",
+	GameData.match_setup = {"mode": "swiftplay", "side": "defend", "difficulty": "normal", "human": true, "agent": "tremor",
 		"overrides": {"buy_time": 60.0}}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await get_tree().create_timer(1.5).timeout
@@ -16,7 +16,7 @@ func _ready() -> void:
 	ms.buy_menu.visible = false
 	await _f(20)
 	await _shot("04_defender_on_site")
-	# Flashpoint: stand in A main facing the choke wall corner, place the charge, look from the far side.
+	# Shatterflash: stand in A main facing the choke wall corner, place the charge, look from the far side.
 	var m: MatchManager = ms.manager
 	m.phase = MatchManager.Phase.COMBAT
 	var p: Player = m.human

@@ -56,7 +56,7 @@ func _ready() -> void:
 	manager.round_started.connect(func(_r):
 		if manager.human_stats and manager.human_stats.alive:
 			_open_buy())
-	Settings.apply_quality(get_viewport(), manager.map.sun)
+	PerfGovernor.attach(self, get_viewport(), manager.map.sun)
 	if Net.online:
 		Net.register_match(manager)
 	else:

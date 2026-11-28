@@ -17,13 +17,13 @@ func _ready() -> void:
 	await get_tree().create_timer(1.5).timeout
 	get_tree().current_scene._mode = "deathmatch"
 	await _shot("01_menu")
-	GameData.match_setup = {"mode": "deathmatch", "difficulty": "normal", "human": true, "agent": "jett", "human_name": "Piyush"}
+	GameData.match_setup = {"mode": "deathmatch", "difficulty": "normal", "human": true, "agent": "aria", "human_name": "Piyush"}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await get_tree().create_timer(9.0).timeout
 	var m: DeathmatchManager = get_tree().current_scene.manager
 	m.stats[0].kills = 7
 	await _shot("02_in_game")
-	m.human.health.take_hit({"amount": 999, "zone": "body", "attacker": "test", "weapon": "vandal"})
+	m.human.health.take_hit({"amount": 999, "zone": "body", "attacker": "test", "weapon": "raptor"})
 	await get_tree().create_timer(1.0).timeout
 	await _shot("03_respawn_countdown")
 	await get_tree().create_timer(3.0).timeout

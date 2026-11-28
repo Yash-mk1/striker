@@ -13,14 +13,14 @@ static func think(bot: BotCombatant, m: MatchManager) -> void:
 	var fighting: bool = bot.target != null and is_instance_valid(bot.target) and bot.target.health.alive
 	var tdist: float = bot.global_position.distance_to(bot.target.global_position) if fighting else INF
 	match kit.agent_id():
-		"jett": _jett(bot, m, kit, side, ai, fighting, tdist)
-		"brimstone": _brimstone(bot, m, kit, side, ai, fighting, tdist)
-		"sova": _sova(bot, m, kit, side, ai, fighting, tdist)
-		"sage": _sage(bot, m, kit, side, ai, fighting, tdist)
-		"phoenix": _phoenix(bot, m, kit, side, ai, fighting, tdist)
-		"omen": _omen(bot, m, kit, side, ai, fighting, tdist)
-		"breach": _breach(bot, m, kit, side, ai, fighting, tdist)
-		"chamber": _chamber(bot, m, kit, side, ai, fighting, tdist)
+		"aria": _jett(bot, m, kit, side, ai, fighting, tdist)
+		"major": _brimstone(bot, m, kit, side, ai, fighting, tdist)
+		"scout": _sova(bot, m, kit, side, ai, fighting, tdist)
+		"shifa": _sage(bot, m, kit, side, ai, fighting, tdist)
+		"blaze": _phoenix(bot, m, kit, side, ai, fighting, tdist)
+		"vatic": _omen(bot, m, kit, side, ai, fighting, tdist)
+		"tremor": _breach(bot, m, kit, side, ai, fighting, tdist)
+		"deon": _chamber(bot, m, kit, side, ai, fighting, tdist)
 
 
 static func _aim_at(bot: BotCombatant, point: Vector3, lob := true) -> Dictionary:
@@ -60,8 +60,9 @@ static func _jett(bot, m, kit, side, ai, fighting, tdist) -> void:
 		bot._last_move = (bot.global_position - bot.target.global_position).normalized()
 		_use(bot, m, "E", _aim_at(bot, bot.target.global_position, false))
 		return
-	if fighting and tdist < 22.0 and kit.can_use("X") and bot.weapons[2] == null:
-		_use(bot, m, "X", {"origin": bot.eye_position(), "dir": bot.facing()})
+	var gust_r := float(kit.param("X", "radius", 12.0)) - 1.0
+	if kit.can_use("X") and (_enemies_near(bot, m, gust_r) >= 2 or (fighting and tdist < gust_r)):
+		_use(bot, m, "X", {}, "aria_ult")
 		return
 	if side == MatchRules.Side.ATTACK and ai._executing and kit.can_use("C"):
 		_use(bot, m, "C", _aim_at(bot, _site_point(m, ai)), "jett_smoke")
@@ -82,20 +83,32 @@ static func _brimstone(bot, m, kit, side, ai, fighting, tdist) -> void:
 			_use(bot, m, "E", {"targets": targets}, "brim_smokes")
 			return
 		if kit.can_use("C"):
-			_use(bot, m, "C", _aim_at(bot, bot.global_position + bot.facing() * 3.0), "brim_stim")
+			var hold: Vector3 = m.map.wp(FoundryMap.DEFENSE_HOLDS[ai.target_site][0][0])
+			if bot.global_position.distance_to(hold) < 26.0:
+				_use(bot, m, "C", _aim_at(bot, hold), "major_stun")
+				return
+	if not fighting and kit.can_use("C"):
+		var th0 := _threat(bot, m, 22.0)
+		if th0 != Vector3.INF and bot.global_position.distance_to(th0) > 6.0:
+			_use(bot, m, "C", _aim_at(bot, th0), "major_stun")
 			return
 	if fighting and tdist > 8.0 and tdist < 30.0 and kit.can_use("Q"):
 		_use(bot, m, "Q", _aim_at(bot, bot.target.global_position), "brim_molly")
 
 
 static func _sova(bot, m, kit, side, ai, fighting, tdist) -> void:
+	# Total Lock: attackers seal the other areas during an execute (no rotations);
+	# defenders seal the site the enemy is pushing once they've seen them.
 	if kit.can_use("X"):
-		for e in m.enemies_of(bot.team):
-			if e.health.alive and m.is_spotted(e.stats) and bot.global_position.distance_to(e.global_position) < 65.0:
-				bot._face_point(e.global_position, 1.0)
-				_use(bot, m, "X", {"origin": bot.eye_position(),
-					"dir": ((e.global_position + Vector3(0, 1.0, 0)) - bot.eye_position()).normalized()}, "sova_ult")
-				return
+		var lock_at := ""
+		if side == MatchRules.Side.ATTACK and ai._executing:
+			lock_at = "Mid"
+		elif side == MatchRules.Side.DEFEND and ai._spotted_site != "" and m.elapsed > 15.0:
+			lock_at = ai._spotted_site
+		if lock_at != "":
+			var centre: Vector3 = {"A": Vector3(-32, 0, -16), "B": Vector3(32, 0, -16), "Mid": Vector3.ZERO}[lock_at]
+			_use(bot, m, "X", {"targets": [centre]}, "scout_ult")
+			return
 	if kit.can_use("E"):
 		if side == MatchRules.Side.ATTACK and ai._executing:
 			_use(bot, m, "E", _aim_at(bot, _site_point(m, ai)), "sova_recon")
@@ -104,9 +117,14 @@ static func _sova(bot, m, kit, side, ai, fighting, tdist) -> void:
 			var main: Vector3 = m.map.wp("a_main_mid" if randf() < 0.5 else "b_main_mid")
 			_use(bot, m, "E", _aim_at(bot, main), "sova_recon")
 			return
-	if not fighting and bot._threat_t > 0.0 and bot._last_threat_pos != Vector3.INF and kit.can_use("Q"):
-		if bot.global_position.distance_to(bot._last_threat_pos) < 28.0:
-			_use(bot, m, "Q", _aim_at(bot, bot._last_threat_pos))
+	# Seeker: fire it toward an enemy we know about but can't see, or mid-fight.
+	var th := _threat(bot, m, 30.0)
+	if kit.can_use("Q") and th != Vector3.INF and bot.global_position.distance_to(th) < 30.0:
+		bot._face_point(th, 1.0)
+		_use(bot, m, "Q", _aim_at(bot, th + Vector3(0, 1.0, 0), false), "scout_seeker_%d" % kit.charges.Q)
+		return
+	if kit.can_use("Q") and fighting and tdist > 8.0:
+		_use(bot, m, "Q", _aim_at(bot, bot.target.global_position + Vector3(0, 1.0, 0), false), "scout_seeker_f%d" % kit.charges.Q)
 
 
 static func _sage(bot, m, kit, side, ai, fighting, tdist) -> void:
@@ -134,11 +152,24 @@ static func _sage(bot, m, kit, side, ai, fighting, tdist) -> void:
 		if bot.health.health < 55:
 			_use(bot, m, "E", {"origin": bot.eye_position(), "dir": Vector3.DOWN})
 			return
-	if fighting and tdist > 7.0 and tdist < 26.0 and kit.can_use("Q"):
-		_use(bot, m, "Q", _aim_at(bot, bot.target.global_position))
-		return
-	if side == MatchRules.Side.DEFEND and fighting and tdist > 10.0 and kit.can_use("C"):
-		_use(bot, m, "C", {"origin": bot.eye_position(), "dir": (bot.target.global_position - bot.global_position).normalized()}, "sage_wall")
+	# Boost when the team is about to fight together.
+	if kit.can_use("Q") and (fighting or (side == MatchRules.Side.ATTACK and ai._executing)):
+		var mates := 0
+		for a in m.team_bodies(bot.team):
+			if a != bot and a.health.alive and a.global_position.distance_to(bot.global_position) < 11.0:
+				mates += 1
+		if mates >= 1 or fighting:
+			_use(bot, m, "Q", {}, "shifa_boost_%d" % kit.charges.Q)
+			return
+	# Blight Field on where the enemy is (or on the site during an execute).
+	if kit.can_use("C"):
+		var th := _threat(bot, m, 45.0)
+		if th == Vector3.INF and fighting:
+			th = bot.target.global_position
+		if th == Vector3.INF and side == MatchRules.Side.ATTACK and ai._executing:
+			th = _site_point(m, ai)
+		if th != Vector3.INF and bot.global_position.distance_to(th) > 8.0:
+			_use(bot, m, "C", {"targets": [th]}, "shifa_blight")
 
 
 
@@ -173,8 +204,8 @@ static func _flash_risky(bot: BotCombatant, m: MatchManager, p: Vector3) -> bool
 
 
 static func _phoenix(bot, m, kit, side, ai, fighting, tdist) -> void:
-	# Run It Back before taking a fight on attack.
-	if kit.can_use("X") and bot.health.health > 70 and ((side == MatchRules.Side.ATTACK and ai._executing) or (fighting and tdist < 20.0)):
+	# Blessing of the Holyfire before taking a fight on attack.
+	if kit.can_use("X") and ((side == MatchRules.Side.ATTACK and ai._executing) or (fighting and tdist < 30.0)):
 		_use(bot, m, "X", {}, "phx_ult")
 		return
 	if fighting and tdist > 6.0 and tdist < 24.0 and kit.can_use("E"):
@@ -237,17 +268,21 @@ static func _omen(bot, m, kit, side, ai, fighting, tdist) -> void:
 
 static func _breach(bot, m, kit, side, ai, fighting, tdist) -> void:
 	if kit.can_use("X"):
-		var fwd: Vector3 = bot.facing()
-		var caught := 0
+		# Cataclysm on the spot where the most known enemies stand (2+), or the one we're fighting.
+		var best := Vector3.INF
+		var best_n := 0
 		for e in m.enemies_of(bot.team):
-			if not e.health.alive:
+			if not e.health.alive or not ("stats" in e) or not (m.is_spotted(e.stats) or e == bot.target):
 				continue
-			var rel: Vector3 = e.global_position - bot.global_position
-			rel.y = 0.0
-			if rel.length() < 28.0 and rad_to_deg(fwd.angle_to(rel.normalized())) < 20.0:
-				caught += 1
-		if caught >= 2 or (caught >= 1 and fighting and bot.health.health < 60):
-			_use(bot, m, "X", {"origin": bot.eye_position(), "dir": fwd}, "breach_ult")
+			var n := 0
+			for o in m.enemies_of(bot.team):
+				if o.health.alive and o.global_position.distance_to(e.global_position) < 9.0:
+					n += 1
+			if n > best_n:
+				best_n = n
+				best = e.global_position
+		if best != Vector3.INF and (best_n >= 2 or (fighting and bot.health.health < 60)):
+			_use(bot, m, "X", {"targets": [best]}, "breach_ult")
 			return
 	if side == MatchRules.Side.ATTACK and ai._executing:
 		var site := _site_point(m, ai)
@@ -269,11 +304,11 @@ static func _breach(bot, m, kit, side, ai, fighting, tdist) -> void:
 
 
 static func _chamber(bot, m, kit, side, ai, fighting, tdist) -> void:
-	# Tour De Force for long fights.
+	# Innate Hunter for long fights.
 	if kit.can_use("X") and fighting and tdist > 15.0 and bot.weapons[2] == null:
 		_use(bot, m, "X", {}, "chamber_ult")
 		return
-	# Headhunter instead of a weak sidearm on eco rounds.
+	# Leech instead of a weak sidearm on eco rounds.
 	if kit.can_use("Q") and bot.weapons[0] == null and bot.weapons[2] == null and fighting:
 		_use(bot, m, "Q", {})
 		return
@@ -292,3 +327,11 @@ static func _chamber(bot, m, kit, side, ai, fighting, tdist) -> void:
 		if anchor.global_position.distance_to(bot.global_position) < reach \
 				and anchor.global_position.distance_to(bot.global_position) > 4.0:
 			_use(bot, m, "E", {})
+
+
+static func _enemies_near(bot: BotCombatant, m: MatchManager, r: float) -> int:
+	var n := 0
+	for e in m.enemies_of(bot.team):
+		if e.health.alive and Vector2(e.global_position.x - bot.global_position.x, e.global_position.z - bot.global_position.z).length() <= r:
+			n += 1
+	return n

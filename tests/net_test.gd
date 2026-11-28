@@ -98,7 +98,7 @@ func _client() -> void:
 	while (not Net.online or not Net.players.has(Net.my_peer())) and _secs() < 20:
 		await get_tree().create_timer(0.2).timeout
 	results.in_lobby = Net.players.has(Net.my_peer())
-	Net.pick_agent("sage")
+	Net.pick_agent("shifa")
 	while (Net.cur_match == null or Net.cur_match.phase == MatchManager.Phase.WAITING) and _secs() < 60:
 		await get_tree().create_timer(0.2).timeout
 	var m: MatchManager = Net.cur_match
@@ -115,6 +115,7 @@ func _client() -> void:
 	var bought := false
 	var thrown := false
 	var seen_kinds := {}
+	var heal := {"tried": false, "from": 0, "best": 0}
 	while _secs() - start < 42:
 		await get_tree().physics_frame
 		phases[m.phase] = true
@@ -127,6 +128,14 @@ func _client() -> void:
 				bought = true
 				m.human_buy("ability", "Q")
 			continue
+		# Self-heal once hurt: the friend's own screen must show the health going back up.
+		if not heal.tried and m.human_stats.alive and m.human.health.health < 90 and m.human_stats.kit.can_use("E"):
+			heal.tried = true
+			heal.from = m.human.health.health
+			heal.best = heal.from
+			PlayerInput.ability_slot = "E"
+		if heal.tried and m.human_stats.alive:
+			heal.best = maxi(heal.best, m.human.health.health)
 		if placed and not thrown and m.human_stats.kit.charges.Q > 0:
 			thrown = true
 			PlayerInput.ability_slot = "Q"
@@ -139,6 +148,8 @@ func _client() -> void:
 	PlayerInput.fire_held = false
 	results.round_no_seen = m.round_no
 	results.client_agent = m.human_stats.agent_id
+	results.heal_tried = heal.tried
+	results.heal_seen_on_client = heal.best > heal.from
 	results.client_bought_slow_orb = bought
 	results.client_threw_ability = thrown
 	results.effect_kinds_seen_on_client = seen_kinds.keys()

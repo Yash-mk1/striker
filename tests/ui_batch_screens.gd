@@ -12,7 +12,7 @@ func _ready() -> void:
 	get_tree().change_scene_to_file("res://scenes/range.tscn")
 	await get_tree().create_timer(1.5).timeout
 	var rs = get_tree().current_scene
-	rs.player.weapons.give("vandal")
+	rs.player.weapons.give("raptor")
 	rs.player.weapons.equip(0, true)
 	await _shot("01_slots_rifle")
 	PlayerInput.switch_slot = 1
@@ -28,7 +28,7 @@ func _ready() -> void:
 	await _shot("04_training_range_ammo")
 	rs.menu.close()
 	# 2) match: bots walking / strafing in the open
-	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "jett",
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "aria",
 		"overrides": {"buy_time": 120.0}}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await get_tree().create_timer(2.0).timeout

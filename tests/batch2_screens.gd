@@ -1,5 +1,5 @@
 extends Node
-## Batch 2 screenshots (needs xvfb): Phoenix, Omen, Breach, Chamber abilities and screen effects.
+## Batch 2 screenshots (needs xvfb): Blaze, Vatic, Tremor, Deon abilities and screen effects.
 const OUT := "user://shots_batch2/"
 
 
@@ -25,8 +25,8 @@ func _ready() -> void:
 	p.rotation = Vector3.ZERO
 	var ahead := p.global_position + Vector3(0, 0, -8)
 
-	# Phoenix: Blaze across the lane + Hot Hands
-	r.set_agent("phoenix")
+	# Blaze: Firewall across the lane + Flames
+	r.set_agent("blaze")
 	w.spawn({"kind": "firewall", "pos": ahead + Vector3(-5, 0, 0), "yaw": PI * 0.5, "length": 10.0, "height": 3.0,
 		"duration": 60.0, "dps": 0.0, "heal": 0.0, "team": -1, "caster": -1})
 	w.spawn({"kind": "area", "style": "fire", "pos": ahead + Vector3(3, 0, 4), "radius": 3.0, "duration": 60.0, "dps": 0.0, "team": -1, "caster": -1})
@@ -42,8 +42,8 @@ func _ready() -> void:
 	p.status.clear()
 	await _f(30)
 
-	# Omen: teleport destination marker, then nearsight from Paranoia
-	r.set_agent("omen")
+	# Vatic: teleport destination marker, then nearsight from Dread Vision
+	r.set_agent("vatic")
 	w.activate(p, "C", {"origin": p.eye_position(), "dir": Vector3(0.15, -0.12, -1).normalized()})
 	await _f(2)
 	await _shot("03_omen_shrouded_step_marker")
@@ -57,8 +57,8 @@ func _ready() -> void:
 	p.rotation = Vector3.ZERO
 	await _f(10)
 
-	# Breach: Fault Line strip along the lane
-	r.set_agent("breach")
+	# Tremor: Fault Spike strip along the lane
+	r.set_agent("tremor")
 	w.activate(p, "E", {"origin": p.eye_position(), "dir": Vector3(0, -0.1, -1).normalized()})
 	await _f(2)
 	await _shot("05_breach_fault_line")
@@ -70,8 +70,8 @@ func _ready() -> void:
 	w.clear_all()
 	await _f(10)
 
-	# Chamber: trap + anchor on the floor, then Headhunter and Tour De Force in hand
-	r.set_agent("chamber")
+	# Deon: trap + anchor on the floor, then Leech and Innate Hunter in hand
+	r.set_agent("deon")
 	p.head.rotation_degrees.x = -28.0
 	p.set("_pitch", -28.0)
 	w.activate(p, "C", {"origin": p.eye_position(), "dir": Vector3(0, 0, -1)})
@@ -97,11 +97,11 @@ func _ready() -> void:
 	await _f(10)
 
 	# Third-person lineup of the batch 2 agents
-	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "phoenix"}
-	MatchManager.agent_pool = ["omen", "breach", "chamber", "phoenix"]
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "blaze"}
+	Roster.agent_pool = ["vatic", "tremor", "deon", "blaze"]
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await get_tree().create_timer(1.5).timeout
-	MatchManager.agent_pool = []
+	Roster.agent_pool = []
 	var ms = get_tree().current_scene
 	ms.buy_menu.visible = false
 	var m: MatchManager = ms.manager

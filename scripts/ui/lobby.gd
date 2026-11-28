@@ -190,7 +190,7 @@ func _build_join() -> void:
 	_content.add_child(_rooms_box)
 	_refresh_rooms()
 
-	_content.add_child(_label("CAN'T FIND IT? JOIN BY IP (shown on the host's screen)", 16, Color(1, 0.6, 0.55)))
+	_content.add_child(_label("CAN'T FIND IT? JOIN BY IP (shown on the host's screen; a 100.x.x.x IP works from anywhere with Tailscale)", 16, Color(1, 0.6, 0.55)))
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 10)
 	_ip_edit = _edit("e.g. 192.168.1.23")
@@ -203,6 +203,7 @@ func _build_join() -> void:
 	cb.custom_minimum_size.x = 180
 	row2.add_child(cb)
 	_content.add_child(row2)
+	_content.add_child(_button("PLAYING FROM DIFFERENT PLACES?", _show_tailscale_help, Color(0.2, 0.32, 0.45), 56))
 	_content.add_child(_button("BACK", func():
 		Net.leave()
 		Net.stop_discovery()
@@ -258,9 +259,17 @@ func _build_room() -> void:
 	var code := _label(Net.room_code if Net.room_code != "" else "....", 72, Color(1, 0.85, 0.4))
 	_content.add_child(code)
 	if host:
-		var ips := ", ".join(Net.local_addresses())
-		_content.add_child(_label("Friends: JOIN A ROOM, then enter this code.  Host IP: %s" % (ips if ips != "" else "unknown"),
+		var wifi: Array = []
+		var ts: Array = []
+		for ip in Net.local_addresses():
+			(ts if Net.is_tailscale(ip) else wifi).append(ip)
+		var ips := ", ".join(wifi)
+		_content.add_child(_label("Same Wi-Fi: friends JOIN A ROOM and enter this code.  Wi-Fi IP: %s" % (ips if ips != "" else "unknown"),
 			17, Color(1, 1, 1, 0.65)))
+		if not ts.is_empty():
+			_content.add_child(_label("Friends elsewhere (Tailscale): JOIN BY IP  %s" % ", ".join(ts), 20, Color(0.55, 0.9, 1.0)))
+		else:
+			_content.add_child(_label("Friends not on your Wi-Fi? Tap PLAYING FROM DIFFERENT PLACES on the join screen.", 15, Color(1, 1, 1, 0.45)))
 	else:
 		_content.add_child(_label("Connected. Waiting for the host to start...", 18, Color(0.5, 1.0, 0.7)))
 
@@ -346,3 +355,47 @@ func _setting_row(key: String, options: Array) -> HBoxContainer:
 		b.pressed.connect(func(): Net.set_setting(key, v))
 		row.add_child(b)
 	return row
+
+
+const TAILSCALE_HELP := """Play with friends who aren't on your Wi-Fi (free, about 5 minutes, once):
+
+1. Everyone installs the free Tailscale app (Play Store) and signs in.
+2. The host invites the others: Tailscale app > Share / Invite, or the admin page > Users > Invite.
+   Everyone must be in the SAME Tailscale network (tailnet).
+3. Everyone turns Tailscale ON before opening IRONX.
+4. The host creates a room. The room screen shows a blue "Tailscale" IP that starts with 100.
+5. Friends open JOIN A ROOM > JOIN BY IP, type that 100.x.x.x address and tap CONNECT.
+
+Tips: rooms nearby and room codes only work on the same Wi-Fi; over Tailscale always use the IP.
+Pick the friend with the best connection as host. The PING in the top corner shows each friend's lag;
+under 80 ms plays great, above 150 ms shots start to feel late (the host corrects for up to 300 ms)."""
+
+
+func _show_tailscale_help() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 60
+	add_child(layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.88)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(dim)
+	var box := VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 60
+	box.offset_right = -60
+	box.offset_top = 40
+	box.offset_bottom = -30
+	box.add_theme_constant_override("separation", 16)
+	layer.add_child(box)
+	var t := Label.new()
+	t.text = TAILSCALE_HELP
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	t.add_theme_font_size_override("font_size", 20)
+	t.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(t)
+	var close := Button.new()
+	close.text = "GOT IT"
+	close.custom_minimum_size = Vector2(0, 64)
+	close.add_theme_font_size_override("font_size", 24)
+	close.pressed.connect(layer.queue_free)
+	box.add_child(close)

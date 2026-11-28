@@ -37,7 +37,7 @@ static func is_overtime(mode: Dictionary, round_no: int) -> bool:
 
 ## Credits a player earns at the end of a round.
 ## won: their team won. loss_streak: consecutive losses INCLUDING this one (1-based).
-## kills: kills this round. planted: their team planted the Spike this round.
+## kills: kills this round. planted: their team planted the Core this round.
 static func round_income(mode: Dictionary, won: bool, loss_streak: int, kills: int, planted_by_team: bool) -> int:
 	var eco: Dictionary = mode.get("economy", {})
 	var income := 0

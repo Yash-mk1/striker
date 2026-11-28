@@ -18,6 +18,7 @@ var ult_sources: Dictionary = {}
 var bot_difficulty: Dictionary = {}
 ## Set by the main menu before loading a match scene.
 var match_setup: Dictionary = {"mode": "swiftplay", "side": "random", "difficulty": "normal"}
+var start_tutorial := false   # Training opens with the guided tutorial
 
 
 func _ready() -> void:

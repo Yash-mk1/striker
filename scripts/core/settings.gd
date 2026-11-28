@@ -9,7 +9,11 @@ var look_sensitivity: float = 1.0      # touch: degrees per screen-height of dra
 var ads_sensitivity: float = 0.8
 var mouse_sensitivity: float = 0.12    # desktop testing: degrees per pixel
 var quality: int = 1                   # 0 low, 1 medium, 2 high
-var show_fps: bool = true
+var show_fps: bool = false
+var fps_cap: int = 60                  # 30 / 60 / 90 / 120 (0 = no cap)
+var render_scale: float = 0.0          # 0 = from quality; else 0.5..1.0 of the screen resolution
+var auto_quality: bool = true
+var tutorial_done: bool = false          # drop resolution/shadows when the FPS dips (heat, busy fights)
 var buy_presets: Dictionary = {}       # tier -> preset, see BuyPresets (empty until the player defines them)
 var aim_assist: int = 1                # 0 off, 1 low (slows your swipe over an enemy), 2 high
 var gyro_ads: bool = false             # phone: tilt to fine-aim while scoped
@@ -24,8 +28,54 @@ var force_touch_ui: bool = false
 var player_name: String = "Player%d" % (randi() % 900 + 100)        # show touch controls on desktop for testing
 
 
+const RUN_FLAG := "user://running.flag"
+var last_session_crashed := false   # the game didn't close cleanly last time (see Profile > error log)
+
+
 func _ready() -> void:
 	load_settings()
+	last_session_crashed = FileAccess.file_exists(RUN_FLAG)
+	_set_run_flag(true)
+
+
+## A flag file exists while the game is in the foreground; a clean exit or going to the background
+## removes it. Found at start-up = the last session crashed.
+func _set_run_flag(on: bool) -> void:
+	if on:
+		var f := FileAccess.open(RUN_FLAG, FileAccess.WRITE)
+		if f:
+			f.store_string(Time.get_datetime_string_from_system())
+	elif FileAccess.file_exists(RUN_FLAG):
+		DirAccess.remove_absolute(RUN_FLAG)
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_PREDELETE:
+			_set_run_flag(false)
+		NOTIFICATION_APPLICATION_RESUMED:
+			_set_run_flag(true)
+
+
+## The newest log file's last lines (for "copy error log").
+static func read_log_tail(lines := 200) -> String:
+	var dir := "user://logs"
+	var best := ""
+	var best_t := 0
+	var d := DirAccess.open(dir)
+	if d == null:
+		return ""
+	for f in d.get_files():
+		if not f.ends_with(".log"):
+			continue
+		var t := FileAccess.get_modified_time(dir + "/" + f)
+		if t >= best_t:
+			best_t = t
+			best = dir + "/" + f
+	if best == "":
+		return ""
+	var all := FileAccess.get_file_as_string(best).split("\n")
+	return "\n".join(all.slice(maxi(0, all.size() - lines)))
 
 
 func load_settings() -> void:
@@ -41,9 +91,14 @@ func load_settings() -> void:
 	button_layout = cfg.get_value("controls", "button_layout", button_layout)
 	infinite_ammo = cfg.get_value("training", "infinite_ammo", infinite_ammo)
 	quality = cfg.get_value("video", "quality", quality)
+	fps_cap = cfg.get_value("video", "fps_cap", fps_cap)
+	render_scale = cfg.get_value("video", "render_scale", render_scale)
+	auto_quality = cfg.get_value("video", "auto_quality", auto_quality)
+	tutorial_done = cfg.get_value("profile", "tutorial_done", tutorial_done)
+	show_fps = cfg.get_value("video", "show_fps", show_fps)
 	show_fps = cfg.get_value("video", "show_fps", show_fps)
 	aim_assist = cfg.get_value("controls", "aim_assist", aim_assist)
-	buy_presets = cfg.get_value("buy", "presets", buy_presets)
+	buy_presets = migrate_presets(cfg.get_value("buy", "presets", buy_presets))
 	gyro_ads = cfg.get_value("controls", "gyro_ads", gyro_ads)
 	gyro_sens = cfg.get_value("controls", "gyro_sens", gyro_sens)
 	footstep_hints = cfg.get_value("controls", "footstep_hints", footstep_hints)
@@ -61,6 +116,11 @@ func save_settings() -> void:
 	cfg.set_value("controls", "button_layout", button_layout)
 	cfg.set_value("training", "infinite_ammo", infinite_ammo)
 	cfg.set_value("video", "quality", quality)
+	cfg.set_value("video", "fps_cap", fps_cap)
+	cfg.set_value("video", "render_scale", render_scale)
+	cfg.set_value("video", "auto_quality", auto_quality)
+	cfg.set_value("profile", "tutorial_done", tutorial_done)
+	cfg.set_value("video", "show_fps", show_fps)
 	cfg.set_value("video", "show_fps", show_fps)
 	cfg.set_value("controls", "aim_assist", aim_assist)
 	cfg.set_value("buy", "presets", buy_presets)
@@ -78,12 +138,33 @@ func use_touch_ui() -> bool:
 
 
 ## Applies render scale / shadow quality to a viewport and sun light.
+func base_render_scale() -> float:
+	if render_scale > 0.0:
+		return clampf(render_scale, 0.5, 1.0)
+	return [0.6, 0.8, 1.0][clampi(quality, 0, 2)]
+
+
 func apply_quality(vp: Viewport, sun: DirectionalLight3D) -> void:
-	var scales := [0.6, 0.8, 1.0]
-	vp.scaling_3d_scale = scales[clampi(quality, 0, 2)]
+	Engine.max_fps = fps_cap
+	vp.scaling_3d_scale = base_render_scale()
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.msaa_3d = Viewport.MSAA_DISABLED if quality == 0 else Viewport.MSAA_2X
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if quality < 2 else Viewport.SCREEN_SPACE_AA_DISABLED
 	if sun:
 		sun.shadow_enabled = quality > 0
 		sun.directional_shadow_max_distance = 40.0 if quality == 1 else 70.0
+
+
+## Weapon ids from before the IRONX rename, so saved buy presets keep working.
+const OLD_GUN_IDS := {"classic": "sidekick", "ghost": "hush", "sheriff": "hammer", "spectre": "wasp",
+	"phantom": "kestrel", "vandal": "raptor", "operator": "longbow"}
+
+
+static func migrate_presets(p: Dictionary) -> Dictionary:
+	var out := p.duplicate(true)
+	for tier in out:
+		var pr: Dictionary = out[tier]
+		for k in ["gun", "side"]:
+			if OLD_GUN_IDS.has(str(pr.get(k, ""))):
+				pr[k] = OLD_GUN_IDS[str(pr[k])]
+	return out

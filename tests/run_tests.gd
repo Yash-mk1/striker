@@ -48,14 +48,14 @@ func gd() -> Node:
 
 func _unit_tests() -> void:
 	var G := gd()
-	var vandal: Dictionary = G.weapon("vandal")
-	var phantom: Dictionary = G.weapon("phantom")
-	var classic: Dictionary = G.weapon("classic")
-	var op: Dictionary = G.weapon("operator")
-	var sheriff: Dictionary = G.weapon("sheriff")
+	var raptor: Dictionary = G.weapon("raptor")
+	var kestrel: Dictionary = G.weapon("kestrel")
+	var sidekick: Dictionary = G.weapon("sidekick")
+	var op: Dictionary = G.weapon("longbow")
+	var hammer: Dictionary = G.weapon("hammer")
 
 	section("Weapon data")
-	check(G.weapon_order.size() == 11, "11 weapons loaded incl. Blade Storm, Headhunter and Tour De Force (got %d)" % G.weapon_order.size())
+	check(G.weapon_order.size() == 10, "10 weapons loaded incl. Leech and Innate Hunter (got %d)" % G.weapon_order.size())
 	for id in G.weapon_order:
 		var w: Dictionary = G.weapon(id)
 		for key in ["name", "slot", "fire_mode", "fire_rate", "damage", "spread", "recoil", "ads"]:
@@ -65,30 +65,30 @@ func _unit_tests() -> void:
 	check(G.weapons_for_slot("sidearm").size() == 3, "3 sidearms")
 
 	section("Damage & falloff")
-	check(DamageModel.damage_for(vandal, "head", 49.0) == 160, "Vandal head 160 at 49 m (no falloff)")
-	check(DamageModel.damage_for(phantom, "head", 10.0) == 156, "Phantom head 156 at 10 m")
-	check(DamageModel.damage_for(phantom, "head", 20.0) == 140, "Phantom head 140 at 20 m")
-	check(DamageModel.damage_for(phantom, "head", 40.0) == 124, "Phantom head 124 at 40 m")
-	check(DamageModel.damage_for(classic, "body", 35.0) == 22, "Classic body falls off to 22 past 30 m")
-	check(DamageModel.damage_for(vandal, "leg", 5.0) == 34, "Vandal leg 34")
+	check(DamageModel.damage_for(raptor, "head", 49.0) == 160, "Raptor head 160 at 49 m (no falloff)")
+	check(DamageModel.damage_for(kestrel, "head", 10.0) == 156, "Kestrel head 156 at 10 m")
+	check(DamageModel.damage_for(kestrel, "head", 20.0) == 140, "Kestrel head 140 at 20 m")
+	check(DamageModel.damage_for(kestrel, "head", 40.0) == 124, "Kestrel head 124 at 40 m")
+	check(DamageModel.damage_for(sidekick, "body", 35.0) == 22, "Sidekick body falls off to 22 past 30 m")
+	check(DamageModel.damage_for(raptor, "leg", 5.0) == 34, "Raptor leg 34")
 
 	section("Health & armor")
 	var r := DamageModel.apply(100, 50, 160, 1.0)
-	check(r.lethal, "Vandal headshot kills through heavy armor")
+	check(r.lethal, "Raptor headshot kills through heavy armor")
 	var hp := 100
 	var ar := 50
 	for i in 3:
 		var x := DamageModel.apply(hp, ar, 40, 1.0)
 		hp = x.health
 		ar = x.armor
-	check(hp > 0, "3 Vandal body shots do not kill 100 HP + 50 armor (hp=%d)" % hp)
+	check(hp > 0, "3 Raptor body shots do not kill 100 HP + 50 armor (hp=%d)" % hp)
 	var x4 := DamageModel.apply(hp, ar, 40, 1.0)
-	check(x4.lethal, "4th Vandal body shot kills")
+	check(x4.lethal, "4th Raptor body shot kills")
 	var half := DamageModel.apply(100, 25, 40, 0.66)
 	check(half.armor_dealt == 25 and half.health == 85, "absorb ratio 0.66: armor soaks 25, 15 to health")
 	check(DamageModel.apply(100, 0, 26, 1.0).health == 74, "no armor: full damage to health")
-	var one_tap := DamageModel.apply(100, 50, DamageModel.damage_for(sheriff, "head", 20), 1.0)
-	check(one_tap.lethal, "Sheriff headshot one-taps heavy armor")
+	var one_tap := DamageModel.apply(100, 50, DamageModel.damage_for(hammer, "head", 20), 1.0)
+	check(one_tap.lethal, "Hammer headshot one-taps heavy armor")
 
 	section("Wall penetration")
 	var pen: Dictionary = G.penetration
@@ -100,20 +100,20 @@ func _unit_tests() -> void:
 	section("Spread vs movement")
 	var ws: float = G.p("walk_speed")
 	var rs: float = G.p("run_speed")
-	var still := Ballistics.spread_deg(vandal, 0.0, true, false, false, 0.0, ws, rs)
-	var walk := Ballistics.spread_deg(vandal, ws, true, false, false, 0.0, ws, rs)
-	var run := Ballistics.spread_deg(vandal, rs, true, false, false, 0.0, ws, rs)
-	var air := Ballistics.spread_deg(vandal, 0.0, false, false, false, 0.0, ws, rs)
-	var crouch := Ballistics.spread_deg(vandal, 0.0, true, true, false, 0.0, ws, rs)
-	var spray5 := Ballistics.spread_deg(vandal, 0.0, true, false, false, 5.0, ws, rs)
-	check(approx(still, float(GameData.weapon("vandal").spread.base)), "standing first shot = base spread %.2f deg (got %.3f)" % [float(GameData.weapon("vandal").spread.base), still])
+	var still := Ballistics.spread_deg(raptor, 0.0, true, false, false, 0.0, ws, rs)
+	var walk := Ballistics.spread_deg(raptor, ws, true, false, false, 0.0, ws, rs)
+	var run := Ballistics.spread_deg(raptor, rs, true, false, false, 0.0, ws, rs)
+	var air := Ballistics.spread_deg(raptor, 0.0, false, false, false, 0.0, ws, rs)
+	var crouch := Ballistics.spread_deg(raptor, 0.0, true, true, false, 0.0, ws, rs)
+	var spray5 := Ballistics.spread_deg(raptor, 0.0, true, false, false, 5.0, ws, rs)
+	check(approx(still, float(GameData.weapon("raptor").spread.base)), "standing first shot = base spread %.2f deg (got %.3f)" % [float(GameData.weapon("raptor").spread.base), still])
 	check(walk > still and run > walk, "run > walk > standing (%.2f > %.2f > %.2f)" % [run, walk, still])
 	check(run >= 2.0 and run > still * 10.0, "running is very inaccurate (%.2f deg)" % run)
 	check(air > run, "jumping is the least accurate (%.2f)" % air)
 	check(crouch < still, "crouching tightens spread")
 	check(spray5 > still, "spraying widens spread")
-	check(approx(Ballistics.spread_deg(op, 0.0, true, false, true, 0.0, ws, rs), 0.0), "Operator scoped & still = perfect")
-	check(Ballistics.spread_deg(op, 0.0, true, false, false, 0.0, ws, rs) >= 3.0, "Operator unscoped is inaccurate")
+	check(approx(Ballistics.spread_deg(op, 0.0, true, false, true, 0.0, ws, rs), 0.0), "Longbow scoped & still = perfect")
+	check(Ballistics.spread_deg(op, 0.0, true, false, false, 0.0, ws, rs) >= 3.0, "Longbow unscoped is inaccurate")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
 	var fwd := Vector3.FORWARD
@@ -125,9 +125,9 @@ func _unit_tests() -> void:
 
 	section("Recoil pattern: up, then left, then right (every gun)")
 	rng.seed = 2
-	check(Ballistics.recoil_offset(vandal, 0, rng) == Vector2.ZERO, "first bullet has no recoil")
+	check(Ballistics.recoil_offset(raptor, 0, rng) == Vector2.ZERO, "first bullet has no recoil")
 	var signatures := {}
-	for id in ["classic", "ghost", "sheriff", "spectre", "phantom", "vandal"]:
+	for id in ["sidekick", "hush", "hammer", "wasp", "kestrel", "raptor"]:
 		var w: Dictionary = G.weapon(id)
 		var rc: Dictionary = w.recoil
 		var climb := int(rc.climb_shots)
@@ -148,12 +148,12 @@ func _unit_tests() -> void:
 			if signatures[ids[i]] == signatures[ids[j]]:
 				unique = false
 	check(unique, "every gun has its own spray pattern")
-	var long_spray := Ballistics.recoil_path_point(vandal, 25)
+	var long_spray := Ballistics.recoil_path_point(raptor, 25)
 	check(long_spray.x > -2.5 and long_spray.x < 2.0, "long sprays keep sweeping inside the left/right range (%.2f)" % long_spray.x)
 
 	section("Weapon state: ammo, fire rate, reload")
-	var st := WeaponState.new(vandal)
-	check(st.ammo == 25 and st.reserve == 50, "Vandal starts 25/50")
+	var st := WeaponState.new(raptor)
+	check(st.ammo == 25 and st.reserve == 50, "Raptor starts 25/50")
 	check(st.can_fire(), "can fire when ready")
 	st.consume_shot()
 	check(st.ammo == 24, "ammo decrements")
@@ -173,7 +173,7 @@ func _unit_tests() -> void:
 	for i in 60:
 		st.tick(1.0 / 60.0)
 	check(st.spray < 0.5 and st.shots_in_burst == 0, "spray recovers after pausing (%.2f)" % st.spray)
-	var empty := WeaponState.new(sheriff)
+	var empty := WeaponState.new(hammer)
 	empty.ammo = 0
 	empty.reserve = 0
 	check(not empty.can_fire() and not empty.can_reload(), "empty with no reserve cannot fire or reload")
@@ -200,7 +200,7 @@ func _scene_tests() -> void:
 	var player: Player = main.player
 	check(player != null and player.is_inside_tree(), "player spawned")
 	check(main.map.lane_bots.size() >= 16, "lane bots spawned (%d)" % main.map.lane_bots.size())
-	check(player.weapons.state().def["id"] == "vandal", "starts with Vandal equipped")
+	check(player.weapons.state().def["id"] == "raptor", "starts with Raptor equipped")
 	check(player.health.health == 100 and player.health.armor == 50, "player 100 HP + 50 armor")
 	main.set_duel_bot(false)
 
@@ -266,7 +266,7 @@ func _scene_tests() -> void:
 	pin.fire_held = false
 	await _wait(5)
 	check(player.weapons.state().ammo == ammo_before - 1, "one tap fires one bullet")
-	check(kills.size() == 1 and kills[0].get("headshot", false), "first-shot Vandal headshot kills the bot")
+	check(kills.size() == 1 and kills[0].get("headshot", false), "first-shot Raptor headshot kills the bot")
 	await _wait(140)
 	check(bot.health.alive and bot.health.health == 100, "bot respawns with full health")
 
@@ -282,7 +282,7 @@ func _scene_tests() -> void:
 	var body := wood_bot.global_position + Vector3(0, 1.2, 0)
 	from = body + Vector3(0, 0, 8)
 	res = Ballistics.trace(space, from, Vector3(0, 0, -1), 50.0, "low", gd().penetration, player.hitbox_rids())
-	check(res.hitbox != null and approx(res.damage_mult, 0.5), "Classic-class bullet passes wood at 50%")
+	check(res.hitbox != null and approx(res.damage_mult, 0.5), "Sidekick-class bullet passes wood at 50%")
 	body = concrete_bot.global_position + Vector3(0, 1.2, 0)
 	from = body + Vector3(0, 0, 8)
 	res = Ballistics.trace(space, from, Vector3(0, 0, -1), 50.0, "high", gd().penetration, player.hitbox_rids())
@@ -298,7 +298,7 @@ func _scene_tests() -> void:
 	check(player.weapons.state().ammo == 25, "mag full after reload")
 	pin.switch_slot = 1
 	await _wait(3)
-	check(player.weapons.state().def["id"] == "classic", "switched to sidearm")
+	check(player.weapons.state().def["id"] == "sidekick", "switched to sidearm")
 	pin.switch_slot = 2
 	await _wait(3)
 	check(player.weapons.state().is_melee(), "switched to knife")

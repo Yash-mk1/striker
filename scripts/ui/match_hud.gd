@@ -89,7 +89,7 @@ func _draw() -> void:
 			_text(Vector2(0, c.y + 64 * u), label, int(16 * u), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 		elif hs.has_spike and manager.phase == MatchManager.Phase.COMBAT:
 			var on_site := FoundryMap.plant_site_at(manager.human.global_position) != ""
-			_text(Vector2(0, c.y + 80 * u), "HOLD USE TO PLANT" if on_site else "YOU CARRY THE SPIKE — go to a site",
+			_text(Vector2(0, c.y + 80 * u), "HOLD USE TO PLANT" if on_site else "YOU CARRY THE CORE — go to a site",
 				int(16 * u), Color(1, 0.8, 0.3, 0.9), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 
 	# Who killed you, and how much health they have left (shared automatically on death).
@@ -196,7 +196,7 @@ func _draw_top_bar(sz: Vector2, u: float, my_team: int) -> void:
 	var tstr := ""
 	var tcol := Color.WHITE
 	if manager.spike.state == Spike.State.PLANTED:
-		tstr = "SPIKE %d" % ceili(manager.spike.time_left)
+		tstr = "CORE %d" % ceili(manager.spike.time_left)
 		tcol = Color(1, 0.35, 0.3)
 	elif manager.phase == MatchManager.Phase.BUY:
 		tstr = "%d" % ceili(manager.time_left)

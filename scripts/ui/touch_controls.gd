@@ -80,7 +80,7 @@ func _ready() -> void:
 		var ab := TButton.new("ab_" + spec[0], spec[0], Vector2(spec[1], spec[2]), 27)
 		ab.shown = false
 		buttons.append(ab)
-	# Curveball direction (only for agents with a curving flash): tap to flip left/right.
+	# Flashorb direction (only for agents with a curving flash): tap to flip left/right.
 	var curve := TButton.new("curve", "", Vector2(0.686, 0.655), 25)
 	curve.shown = false
 	buttons.append(curve)
@@ -336,7 +336,7 @@ func _draw_slot(b: TButton, a: float, unit: float) -> void:
 			def = wc.slots[idx].def
 		equipped = wc.current == idx
 	if edit_mode and def.is_empty():
-		def = GameData.weapon(["vandal", "classic", "knife"][idx])
+		def = GameData.weapon(["raptor", "sidekick", "knife"][idx])
 	var w := b.r * b.wide
 	var h := b.r * 1.55
 	var rect := Rect2(b.center - Vector2(w, h) * 0.5, Vector2(w, h))

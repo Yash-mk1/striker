@@ -51,7 +51,7 @@ func _button(menu: BuyMenu, kind: String, id: String) -> Dictionary:
 
 func _buy_tests() -> void:
 	section("Buy menu: abilities stack and sell back")
-	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "jett",
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "aria",
 		"overrides": {"buy_time": 60.0}}
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
 	await _wait(30)
@@ -66,7 +66,7 @@ func _buy_tests() -> void:
 	var cap: int = st.kit.max_charges("C")
 	menu._on_item("ability", "C")
 	menu._on_item("ability", "C")
-	check(st.kit.charges.C == mini(start + 2, cap), "tapping Cloudburst twice buys two charges (%d -> %d / %d)" % [start, st.kit.charges.C, cap])
+	check(st.kit.charges.C == mini(start + 2, cap), "tapping Smokescreen twice buys two charges (%d -> %d / %d)" % [start, st.kit.charges.C, cap])
 	var credits_now := st.credits
 	var sell: Button = _button(menu, "ability", "C").get("sell")
 	check(sell != null and not sell.disabled, "SELL is available for charges bought this round")
@@ -80,7 +80,7 @@ func _buy_tests() -> void:
 	check(sell.disabled, "SELL greys out when nothing is left to sell")
 	menu._on_item("ability", "Q")
 	menu._on_item("ability", "Q")
-	check(st.kit.charges.Q == st.kit.max_charges("Q"), "Updraft fills to %d charges" % st.kit.max_charges("Q"))
+	check(st.kit.charges.Q == st.kit.max_charges("Q"), "Highglide fills to %d charges" % st.kit.max_charges("Q"))
 
 	section("Buy menu: shields")
 	st.credits = 3000
@@ -102,11 +102,11 @@ func _buy_tests() -> void:
 
 
 func _map_tap_tests() -> void:
-	section("Tactical map taps (Sky Smoke / Orbital Strike)")
+	section("Tactical map taps (Smokes / Artillery Strike)")
 	var ms = get_tree().current_scene
 	var tm: TacticalMap = ms.tactical
 	var got := []
-	tm.open(2, func(pts): got.append_array(pts), "Sky Smoke")
+	tm.open(2, func(pts): got.append_array(pts), "Smokes")
 	await _wait(2)
 	var r := tm._map_rect()
 	# A tap from a SECOND finger (index 1) while the first rests on the joystick.
@@ -131,7 +131,7 @@ func _map_tap_tests() -> void:
 	get_viewport().push_input(c, true)   # already in viewport coordinates
 	await _wait(2)
 	check(got.size() == 2 and not tm.visible, "CONFIRM sends both spots and closes the map")
-	tm.open(1, func(_p): got.append("x"), "Orbital Strike")
+	tm.open(1, func(_p): got.append("x"), "Artillery Strike")
 	await _wait(2)
 	tm.tap(tm._confirm.get_global_rect().get_center())
 	check(tm.visible, "CONFIRM with no spot keeps the map open")

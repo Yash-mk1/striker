@@ -1,7 +1,7 @@
 extends Node
 ## First-person screenshots of every gun at the hip and aiming (needs xvfb).
 const OUT := "user://shots_guns/"
-const GUNS := [["classic", 1], ["ghost", 1], ["sheriff", 1], ["spectre", 0], ["vandal", 0], ["phantom", 0], ["operator", 0], ["knife", 2]]
+const GUNS := [["sidekick", 1], ["hush", 1], ["hammer", 1], ["wasp", 0], ["raptor", 0], ["kestrel", 0], ["longbow", 0], ["knife", 2]]
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -14,11 +14,11 @@ func _ready() -> void:
 	var r = get_tree().current_scene
 	r.touch.visible = false
 	var p: Player = r.player
-	r.set_agent("chamber")
+	r.set_agent("deon")
 	for g in GUNS:
 		var id: String = g[0]
 		if g[1] == 0:
-			p.weapons.set_loadout(id, "classic")
+			p.weapons.set_loadout(id, "sidekick")
 		elif g[1] == 1:
 			p.weapons.set_loadout("", id)
 		p.weapons.equip(g[1])
@@ -32,7 +32,7 @@ func _ready() -> void:
 			await _f(40)
 			await _shot(id + "_ads")
 			PlayerInput.ads_active = false
-	for u in ["headhunter", "tour_de_force"]:
+	for u in ["leech", "innate_hunter"]:
 		p.weapons.equip_ult(u)
 		p.weapons.equip_left = 0.0
 		await _f(60)

@@ -14,7 +14,7 @@ extends Node3D
 ## Every way onto a site (main choke, link, heaven path) is exactly SITE_ENTRY_WIDTH wide:
 ## the diameter of a controller smoke, so one smoke fully blocks an entry.
 
-const SITE_ENTRY_WIDTH := 8.0   # = 2 x controller smoke radius (Sky Smoke / Dark Cover, 4 m)
+const SITE_ENTRY_WIDTH := 8.0   # = 2 x controller smoke radius (Smokes / Veil, 4 m)
 
 const BOUNDS := Rect2(-50, -50, 100, 100)
 const CELL := 2.0
@@ -115,7 +115,7 @@ const SPAWNS := {
 	"attack": [[-6, 43], [-3, 41], [0, 43], [3, 41], [6, 43]],
 	"defend": [[-6, -43], [-3, -41], [0, -43], [3, -41], [6, -43]],
 }
-# Every way into a site or the courtyard, where a smoke or Sage wall should sit flush:
+# Every way into a site or the courtyard, where a smoke or Shifa wall should sit flush:
 # [centre x, centre z, wall yaw (0 = wall runs along X, PI/2 = along Z), opening width].
 const ENTRANCES := [
 	[-30, 1.5, 0.0, 8.0], [30, 1.5, 0.0, 8.0],            # A / B main choke (where attackers come out of main)
@@ -131,7 +131,7 @@ const SNAP_RADIUS := 4.5
 # behind its own barriers (red for attackers, blue for defenders) until the round starts.
 const BARRIERS := {
 	"attack": [[-10.25, 40, 0.5, 8], [10.25, 40, 0.5, 8], [0, 35.75, 8, 0.5]],
-	# Like Valorant, the defenders' barrier is pushed out to where the attackers enter: across both
+	# The defenders' barrier is pushed out to where the attackers enter: across both
 	# main chokes, both links and mid top, so defenders can hold sites and heaven paths in the
 	# buy phase but never reach the courtyard. Each span is one 8 m entrance (links are 6 m).
 	"defend": [[-30, 1.5, 8, 0.5], [30, 1.5, 8, 0.5], [0, -10.25, 8, 0.5],
