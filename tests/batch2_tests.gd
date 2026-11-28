@@ -17,6 +17,7 @@ var _extra: Array = []
 func _ready() -> void:
 	await get_tree().process_frame
 	Settings.force_touch_ui = true
+	Settings.infinite_ammo = false        # Training default; the Leech checks count charges being spent
 	_math_tests()
 	rs = load("res://scenes/range.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(rs)

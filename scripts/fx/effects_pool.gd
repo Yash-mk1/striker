@@ -224,7 +224,10 @@ func puff(pos: Vector3, normal: Vector3) -> void:
 
 ## The flash quad lives on the gun (one per gun, reused); one shared light follows the latest shot.
 func muzzle_flash(parent: Node3D, local_pos: Vector3, suppressed: bool, size_mult: float) -> void:
-	var q := parent.get_meta("fx_flash", null) as MeshInstance3D
+	# has_meta first: get_meta with a null default still logs an error when the key is missing.
+	var q: MeshInstance3D = null
+	if parent.has_meta("fx_flash"):
+		q = parent.get_meta("fx_flash") as MeshInstance3D
 	if q == null or not is_instance_valid(q):
 		q = MeshInstance3D.new()
 		q.material_override = m_flash

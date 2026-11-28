@@ -192,6 +192,9 @@ func _scene_tests() -> void:
 	section("Scene: range loads")
 	# Drive the player through the same input path the touch controls use.
 	get_tree().root.get_node("Settings").force_touch_ui = true
+	# Training's infinite ammo is on by default and puts every fired bullet straight back, which hides
+	# what the shot and reload checks measure. A fresh machine (CI) has no saved settings, so set it here.
+	get_tree().root.get_node("Settings").infinite_ammo = false
 	var packed: PackedScene = load("res://scenes/range.tscn")
 	var main := packed.instantiate()
 	get_tree().root.add_child.call_deferred(main)
