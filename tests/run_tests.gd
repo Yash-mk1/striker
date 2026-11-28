@@ -291,10 +291,24 @@ func _scene_tests() -> void:
 	section("Scene: reload & switching")
 	player.global_position = main.map.player_spawn.origin
 	await _wait(5)
+	# Own the setup: make sure the primary is in hand with a part-empty magazine, so this does not
+	# depend on how many shots the scene above managed to fire on a slow machine.
+	if player.weapons.current != 0:
+		pin.switch_slot = 0
+		await _wait(10)
+	var rs: WeaponState = player.weapons.state()
+	rs.cancel_reload()
+	rs.ammo = 10
 	pin.reload_requested = true
-	await _wait(3)
-	check(player.weapons.state().reloading, "reload started")
-	await _wait(170)
+	for i in 30:
+		await _wait(1)
+		if rs.reloading:
+			break
+	check(rs.reloading, "reload started")
+	for i in 600:
+		await _wait(1)
+		if not rs.reloading:
+			break
 	check(player.weapons.state().ammo == 25, "mag full after reload")
 	pin.switch_slot = 1
 	await _wait(3)
