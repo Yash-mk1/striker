@@ -12,7 +12,7 @@ const STEPS := [
 	{"id": "aim", "text": "AIM DOWN SIGHTS  —  tap AIM for a precise shot (tap again to leave)"},
 	{"id": "reload", "text": "RELOAD  —  tap R"},
 	{"id": "jump", "text": "JUMP  —  tap JUMP"},
-	{"id": "ability", "text": "USE AN ABILITY  —  tap C, Q or E (in Training they refill)"},
+	{"id": "ability", "text": "USE AN ABILITY  —  tap one of the round ability icons (in Training they refill)"},
 ]
 const BASICS := """HOW A MATCH WORKS
 
@@ -21,7 +21,7 @@ const BASICS := """HOW A MATCH WORKS
 - BUY PHASE at the start of every round: guns, shields and ability charges (tap BUY).
   Set SAVE / HALF / FULL presets in Settings for one-tap buying.
 - Credits come from kills, planting and every round (more when you lose a few in a row).
-- Ultimates (X) charge from kills, deaths and the gold Ult Cells on the map.
+- Your ultimate (the gold icon) charges from kills, deaths and the gold Ult Cells on the map.
 - First to 5 rounds wins Swiftplay, 13 wins Standard. Deathmatch: just get kills.
 
 Next: open the agent card on the main menu to pick an agent and read their abilities."""

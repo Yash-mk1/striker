@@ -132,6 +132,12 @@ const ENTRANCES := [
 	[-26, -28.0, 0.0, 8.0], [26, -28.0, 0.0, 8.0],        # heaven path -> site
 ]
 const SNAP_RADIUS := 4.5
+## What each doorway in ENTRANCES is called (same order).
+const ENTRANCE_NAMES := [
+	"A Main Choke", "B Main Choke", "A Site: Main Door", "B Site: Main Door",
+	"A Site: Link Door", "B Site: Link Door", "Courtyard: A Door", "Courtyard: B Door",
+	"Courtyard: Top Door", "Courtyard: Bottom Door", "A Site: Heaven Door", "B Site: Heaven Door",
+]
 
 # Rooms with a ceiling (drawn by FoundryDressing: wooden underside + tiled roof): Haven-style covered passages,
 # spawns and lobbies. Sites, the courtyard and the long mains stay open to the sky.
@@ -335,6 +341,25 @@ func _build_graph() -> void:
 
 ## Snaps a smoke / wall spot to the nearest entrance so it sits flush across the opening.
 ## `fwd` (flat facing) is only used for walls: the wall must face the opening (across it, not along it).
+## A readable name for a spot on the map: the doorway it sits in, or the area around it.
+static func place_name(pos: Vector3) -> String:
+	for i in ENTRANCES.size():
+		var e: Array = ENTRANCES[i]
+		if Vector2(pos.x - float(e[0]), pos.z - float(e[1])).length() < 1.0:
+			return ENTRANCE_NAMES[i]
+	var best := ""
+	var best_d := INF
+	for k in CALLOUTS:
+		var r: Array = AREAS[k]
+		var dx := maxf(maxf(float(r[0]) - pos.x, pos.x - float(r[1])), 0.0)
+		var dz := maxf(maxf(float(r[2]) - pos.z, pos.z - float(r[3])), 0.0)
+		var d := Vector2(dx, dz).length()
+		if d < best_d:
+			best_d = d
+			best = CALLOUTS[k]
+	return best if best_d < 0.5 else ("Near " + best)
+
+
 ## Returns {pos, yaw, snapped, width}; unchanged pos/yaw when nothing is close enough.
 static func snap_to_entrance(pos: Vector3, fwd: Vector3 = Vector3.ZERO, need_facing: bool = false) -> Dictionary:
 	var best := -1

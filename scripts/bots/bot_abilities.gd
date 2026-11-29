@@ -227,8 +227,12 @@ static func _phoenix(bot, m, kit, side, ai, fighting, tdist) -> void:
 		var to: Vector3 = th - bot.eye_position()
 		to.y = 0.0
 		var curve := 1.0 if bot.rng.randf() < 0.5 else -1.0
-		var dir := to.normalized().rotated(Vector3.UP, deg_to_rad(30.0) * curve)
-		var pop: Vector3 = bot.eye_position() + dir * 7.0
+		var turn := deg_to_rad(float(kit.param("Q", "curve_deg", 85.0)))
+		var flight := float(kit.param("Q", "speed", 16.0)) * float(kit.param("Q", "pop_time", 0.65))
+		var dir := to.normalized().rotated(Vector3.UP, turn * 0.4 * curve)
+		# Where it will pop: the straight line across the arc, turned half way back.
+		var chord := 2.0 * flight / turn * sin(turn * 0.5)
+		var pop: Vector3 = bot.eye_position() + dir.rotated(Vector3.UP, -turn * 0.5 * curve) * chord
 		if not _flash_risky(bot, m, pop):
 			bot._face_point(th, 1.0)
 			if _use(bot, m, "Q", {"origin": bot.eye_position(), "dir": dir, "side": curve}, "phx_flash_%d" % kit.charges.Q):

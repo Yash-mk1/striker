@@ -16,7 +16,11 @@ var interact_held := false       # hold to plant / defuse
 var buy_requested := false
 var scoreboard_held := false
 var ability_slot := ""            # "C" / "Q" / "E" / "X" pressed this frame
-var curve_side := 1.0             # Blaze's Flashorb: 1 = curves right, -1 = curves left (arrow button / B key)
+var held_slot := ""               # ability held in the hand ("" = none), set by AbilityInput
+var held_kind := ""               # "flash" or "rift"
+var swipe_throw := 0              # Flashorb swipe: 1 = to the right, -1 = to the left
+var put_away := false             # tapped the held flash's button again
+var rift_note := ""               # what the Zap Rift button does right now
 var enabled := true
 
 var _mouse_captured := false
@@ -61,6 +65,10 @@ func reset() -> void:
 	jump_requested = false
 	reload_requested = false
 	interact_held = false
+	held_slot = ""
+	held_kind = ""
+	swipe_throw = 0
+	put_away = false
 
 
 # --- Desktop keyboard & mouse (for testing in the editor) -------------------
@@ -109,7 +117,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_X: ability_slot = "Q"
 			KEY_E: ability_slot = "E"
 			KEY_V: ability_slot = "X"
-			KEY_B: curve_side = -curve_side
+			KEY_LEFT: swipe_throw = -1
+			KEY_RIGHT: swipe_throw = 1
 			KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				_mouse_captured = false
@@ -124,6 +133,18 @@ func consume_ability() -> String:
 	var a := ability_slot
 	ability_slot = ""
 	return a
+
+
+func consume_swipe() -> int:
+	var s := swipe_throw
+	swipe_throw = 0
+	return s
+
+
+func consume_put_away() -> bool:
+	var p := put_away
+	put_away = false
+	return p
 
 
 func consume_buy() -> bool:

@@ -1,5 +1,6 @@
 {
   "_note": "Agents and abilities. All agents share one skeleton, height and hitboxes (fair). 'style' picks the body model, 'palette' its colours. Ability 'type' selects the implementation in scripts/agents/ability_world.gd; 'params' tune it. Slots: C, Q, E (signature), X (ultimate).",
+  "world": "It is 2041. Cities run on Cores: sealed reactor cells you can carry in one hand. A Core that is armed and left to burn wipes out every grid for blocks around it, and the people living there lose everything with it. No army can get to one fast enough, so licences go to small private crews. The licence is called IRONX. One crew arms the Core, the other stops them, and who is hired for which side changes with the contract.",
   "ult_sources": {
     "kill": 1,
     "death": 1,
@@ -12,6 +13,9 @@
       "id": "aria",
       "name": "Aria",
       "role": "Assault",
+      "title": "The Rooftop Courier",
+      "origin": "Valparaíso, Chile",
+      "story": "Aria grew up on the hill stairways of Valparaíso, running parcels from the port to houses no van could reach. To skip the two hundred steps home she strapped salvaged drone thrusters to a climbing harness. Smoke canisters on her wrist shook off anyone who wanted her cargo, and burst pads in her boots got her out when smoke wasn't enough.\n\nShe never asked what she was carrying until a parcel started to hum. It was a Core, already armed. She flew it out over the water with ninety seconds to spare, and every light in her neighbourhood stayed on.\n\nIRONX offered her a licence the next week. She took it on one condition: she opens the packages now. Her harness still has an overload that throws out all its air at once. She calls it the Enraged Gust and uses it when she is out of patience.",
       "style": "duelist",
       "palette": {
         "primary": [
@@ -97,6 +101,9 @@
       "id": "major",
       "name": "Major",
       "role": "Control",
+      "title": "The Old Hand",
+      "origin": "Nairobi, Kenya",
+      "story": "He left the army as a major after twenty-two years as a combat engineer, and nobody has called him anything else since. He spent most of those years in blackout cities, clearing streets and walking families past the people shooting at them. He learned that a good wall of smoke saves more lives than a good shot.\n\nHe still carries the tablet that calls his smokes into place. One old defence contract also left him a strike link that answers only to his voice. He doesn't like using it, and he never uses it twice to make a point.\n\nMajor joined IRONX after a recording from a Core theft showed a crew moving exactly the way he teaches. He had trained half of them. He intends to bring the rest home, one way or another.",
       "style": "controller",
       "palette": {
         "primary": [
@@ -189,6 +196,9 @@
       "id": "scout",
       "name": "Scout",
       "role": "Recon",
+      "title": "The Finder",
+      "origin": "Tromsø, Norway",
+      "story": "Scout flew search drones for a mountain rescue team above the Arctic Circle. When the snow came down, he was the one who found people under it. He built a sonar ball that could hear a body through ice, and rebuilt a heat beacon so it would chase warmth by itself.\n\nOne winter somebody armed a Core at a relay station on the ridge above him. Every radio and screen went dark in the middle of a rescue. His team walked on blind, and not all of them walked back.\n\nHe has not gone anywhere blind since. His drone goes first, his sonar goes second, and he goes last. The barrier projectors that once held back avalanches can now seal off an entire bomb site. He is cheerful, thorough and very hard to hide from.",
       "style": "initiator",
       "palette": {
         "primary": [
@@ -285,6 +295,9 @@
       "id": "shifa",
       "name": "Shifa",
       "role": "Anchor",
+      "title": "The Night Doctor",
+      "origin": "Hyderabad, India",
+      "story": "Shifa was running the night shift in an emergency ward when the summer grid collapse hit Hyderabad. For nine days she treated patients on failing generators. When supplies ran out she started making her own: a living gel that closes wounds, a pulse that keeps exhausted people on their feet, and a restart treatment that can bring someone back if she reaches them in time.\n\nThe blackout began with a stolen Core. She decided that waiting at the hospital for the injured was no longer enough.\n\nThe Blight Field is her own medicine turned inside out. It is the one thing she made that harms people, and she writes down every time she uses it. Her teammates have learned two things about her: she will come for them, and she will tell them off afterwards.",
       "style": "sentinel",
       "palette": {
         "primary": [
@@ -376,6 +389,9 @@
       "id": "blaze",
       "name": "Blaze",
       "role": "Assault",
+      "title": "The Fire Dancer",
+      "origin": "Salvador, Brazil",
+      "story": "By night Blaze performed with fire at street festivals. By day he was a volunteer firefighter. He mixed his own fuel and stitched a suit that turns the heat of his flames into first aid, so the fire that hurts everyone else patches him up.\n\nHis best trick was a flare thrown with so much spin that it bent around a corner and burst where nobody was looking. Crowds loved it. Guards at a Core depot, when he needed to get past them, did not.\n\nThat was the night a warehouse burned with two children inside. He walked in, and walked out carrying both. The neighbourhood said he had been blessed, and the name stuck to the strongest mix he makes: the Holyfire. Blaze says it was practice. He also never takes off the medal his grandmother gave him that morning.",
       "style": "duelist",
       "palette": {
         "primary": [
@@ -426,14 +442,14 @@
           "max": 2,
           "start": 1,
           "params": {
-            "pop_time": 0.5,
-            "speed": 14.0,
-            "curve_deg": 70.0,
+            "pop_time": 0.65,
+            "speed": 16.0,
+            "curve_deg": 85.0,
             "blind": 1.1,
             "range": 35.0,
             "kills_to_reset": 2
           },
-          "description": "Signature. Throw a flare that curves left or right (use the arrow button) and pops, blinding anyone who sees it. Two kills give one back.",
+          "description": "Signature. Tap to hold a flare, then swipe the way it should curve: swipe right for a right flash, left for a left flash. It bends around the corner and pops, blinding anyone who sees it. Tap the button again to put it away. Two kills give one back.",
           "signature": true
         },
         "E": {
@@ -470,6 +486,9 @@
       "id": "vatic",
       "name": "Vatic",
       "role": "Control",
+      "title": "The Man Who Saw Ahead",
+      "origin": "Last seen in Samarkand, Uzbekistan",
+      "story": "Before the mask, he was a signals analyst who could tell where the grid would fail days before it did. His employers built a frame powered by a Core: it worked out where a person was about to be, and put them there. He volunteered to test it.\n\nThe test lasted four seconds. By his own account it lasted much longer. He came out able to step across rooms, and sometimes across cities, to a place he has already seen himself standing. He also came out unable to remember his name. The file calls him Vatic.\n\nHis veils hide what he would rather others did not see. The wave he sends through walls is a small piece of what he saw inside those four seconds. He works for IRONX because in one future he keeps seeing, nobody stops the last Core.",
       "style": "controller",
       "palette": {
         "primary": [
@@ -559,6 +578,9 @@
       "id": "tremor",
       "name": "Tremor",
       "role": "Recon",
+      "title": "The Rock Breaker",
+      "origin": "Akureyri, Iceland",
+      "story": "Tremor drilled geothermal wells in the north of Iceland. He could press a hand to a rock face and tell you where it would crack. His charges send their force straight through stone and let it out on the far side, because he got tired of digging around things.\n\nWhen thieves armed a Core under the power plant outside town, there was no time to disarm it. He brought the access tunnel down on top of it and contained the burn underground. The town kept its heat through the winter. The company called it destruction of property and took his licence.\n\nIRONX gave him a new one. He is loud, friendly and almost impossible to stop once he starts. He still apologises to walls, but only the good ones.",
       "style": "initiator",
       "palette": {
         "primary": [
@@ -656,6 +678,9 @@
       "id": "deon",
       "name": "Deon",
       "role": "Anchor",
+      "title": "The Watchmaker",
+      "origin": "Cape Town, South Africa",
+      "story": "Deon learned patience at his father's workbench, repairing watches. He took it into close protection, guarding energy executives who paid well because nobody under his care was ever surprised. His watcher is built from clockwork habits: small, quiet and never asleep. His zap rift comes from the first rule he gives a client: never enter a room without already having a way out. His heavy pistol, the Leech, feeds back what it takes.\n\nHis last client asked him to destroy a prototype: five rifle rounds that can drag a fallen body back to its feet to fight for whoever fired. That same client turned out to be selling stolen Cores.\n\nDeon quit that evening. He kept the rounds, because a thing like that is safest with someone who counts. He has joined IRONX to collect what his client sold.",
       "style": "sentinel",
       "palette": {
         "primary": [
@@ -725,10 +750,12 @@
             "windup": 0.35,
             "transit": 0.3,
             "recover": 0.2,
-            "recharge": 30.0
+            "recharge": 30.0,
+            "pre_round_cooldown": 3.0
           },
-          "description": "Place a zap rift on the floor. While you are within 20 m of it, use again to teleport to it (untouchable in transit).",
-          "signature": true
+          "description": "Tap to hold the rift, tap again to place it at your feet. From up to 20 m away, tap to teleport to it (untouchable in transit), once every 30 s. Stand by it and tap to pick it up and place it somewhere else. Works before the round too, where it recharges in 3 s.",
+          "signature": true,
+          "pre_round": true
         },
         "X": {
           "name": "Innate Hunter",

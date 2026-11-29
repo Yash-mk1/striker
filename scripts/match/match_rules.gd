@@ -31,6 +31,16 @@ static func is_half_start(mode: Dictionary, round_no: int) -> bool:
 	return round_no == 1 or round_no == swap + 1
 
 
+## The last round played before the teams change sides.
+static func is_last_before_switch(mode: Dictionary, round_no: int) -> bool:
+	return round_no == int(mode.get("swap_after", 12))
+
+
+## The first round on the new sides: money, guns, shields, abilities and ultimates all start over.
+static func is_switch_round(mode: Dictionary, round_no: int) -> bool:
+	return round_no == int(mode.get("swap_after", 12)) + 1
+
+
 static func is_overtime(mode: Dictionary, round_no: int) -> bool:
 	return round_no > int(mode.get("swap_after", 12)) * 2
 

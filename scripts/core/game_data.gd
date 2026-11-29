@@ -14,6 +14,7 @@ var player: Dictionary = {}
 var modes: Dictionary = {}
 var agents: Dictionary = {}          # id -> agent definition
 var agent_order: Array[String] = []
+var world_lore := ""
 var ult_sources: Dictionary = {}
 var bot_difficulty: Dictionary = {}
 ## Set by the main menu before loading a match scene.
@@ -43,6 +44,7 @@ func load_all() -> void:
 		agents.clear()
 		agent_order.clear()
 		ult_sources = ad.get("ult_sources", {})
+		world_lore = str(ad.get("world", ""))
 		for a in ad.get("agents", []):
 			agents[a["id"]] = a
 			agent_order.append(a["id"])
@@ -53,6 +55,17 @@ func load_all() -> void:
 		for k in md:
 			if typeof(md[k]) == TYPE_DICTIONARY and md[k].has("rounds_to_win"):
 				modes[k] = md[k]
+
+
+var _ability_icons := {}
+
+## White 128 px icon for one agent ability (assets/icons/abilities/<agent>_<slot>.png).
+func ability_icon(agent_id: String, slot: String) -> Texture2D:
+	var key := "%s_%s" % [agent_id, slot]
+	if not _ability_icons.has(key):
+		var path := "res://assets/icons/abilities/%s.png" % key
+		_ability_icons[key] = load(path) if ResourceLoader.exists(path) else null
+	return _ability_icons[key]
 
 
 static func load_json(path: String) -> Variant:

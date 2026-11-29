@@ -82,6 +82,7 @@ func _drop_ult() -> void:
 
 
 func set_loadout(primary: String, sidearm: String) -> void:
+	set_held("")
 	slots = [null, null, null, null]
 	if primary != "":
 		give(primary)
@@ -123,6 +124,9 @@ func give(weapon_id: String) -> void:
 
 
 var _last_gun := 0
+var held_item: Node3D = null      # flare or rift in the hand instead of the gun
+var _held_nodes := {}             # kind -> Node3D (built once)
+var _held_raise := 0.0
 
 
 func state() -> WeaponState:
@@ -380,6 +384,82 @@ func _muzzle_position() -> Vector3:
 	return mz.global_position if mz else global_position + -global_transform.basis.z * 0.3
 
 
+# --- Held ability items ---------------------------------------------------------
+
+## Shows an ability item in the hand ("flash" or "rift") in place of the gun; "" puts it away.
+func set_held(kind: String) -> void:
+	if held_item:
+		held_item.visible = false
+	held_item = null
+	if kind == "":
+		return
+	if not _held_nodes.has(kind):
+		var n := _build_held(kind)
+		vm_root.add_child(n)
+		_held_nodes[kind] = n
+	held_item = _held_nodes[kind]
+	held_item.visible = true
+	_held_raise = 1.0
+	ads = false
+
+
+func _build_held(kind: String) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Held_" + kind
+	var grip := Node3D.new()
+	grip.name = "GripR"       # ViewArms puts the right hand here
+	grip.position = Vector3(0.0, -0.085, 0.0)
+	root.add_child(grip)
+	var add := func(mesh: Mesh, mat: Material, at: Vector3) -> MeshInstance3D:
+		var m := MeshInstance3D.new()
+		m.mesh = mesh
+		m.material_override = mat
+		m.position = at
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(m)
+		return m
+	var ball := func(r: float) -> SphereMesh:
+		var sm := SphereMesh.new()
+		sm.radius = r
+		sm.height = r * 2.0
+		sm.radial_segments = 16
+		sm.rings = 8
+		return sm
+	if kind == "flash":
+		add.call(ball.call(0.045), AbilityWorld.mat_unshaded(Color(1.0, 0.93, 0.65)), Vector3.ZERO)
+		add.call(ball.call(0.075), AbilityWorld.mat_unshaded(Color(1.0, 0.55, 0.15), 0.32), Vector3.ZERO)
+	else:
+		var dark := StandardMaterial3D.new()
+		dark.albedo_color = Color(0.18, 0.18, 0.2)
+		dark.metallic = 0.7
+		dark.roughness = 0.35
+		var disc := CylinderMesh.new()
+		disc.top_radius = 0.06
+		disc.bottom_radius = 0.075
+		disc.height = 0.035
+		add.call(disc, dark, Vector3.ZERO)
+		var ring := TorusMesh.new()
+		ring.inner_radius = 0.085
+		ring.outer_radius = 0.1
+		add.call(ring, AbilityWorld.mat_unshaded(Color(1.0, 0.78, 0.3), 0.95), Vector3.ZERO)
+		add.call(ball.call(0.022), AbilityWorld.mat_unshaded(Color(1.0, 0.85, 0.45)), Vector3(0, 0.04, 0))
+	return root
+
+
+func _animate_held(dt: float) -> void:
+	for id in _models:
+		_models[id].visible = false
+	_held_raise = move_toward(_held_raise, 0.0, dt * 5.0)
+	var speed := player.horizontal_speed()
+	if player.is_on_floor() and speed > 0.5:
+		_bob_t += dt * speed * 1.6
+	var bob := Vector3(sin(_bob_t) * 0.009, -absf(cos(_bob_t)) * 0.007, 0.0) * clampf(speed / 6.75, 0.0, 1.0)
+	held_item.position = Vector3(0.2, -0.17, -0.55) + bob + Vector3(0, -0.22 * _held_raise, 0)
+	held_item.rotation_degrees = Vector3(14.0, 0.0, 0.0)
+	held_item.scale = Vector3.ONE * 0.72
+	arms.pose(held_item, -1.0, true)
+
+
 # --- Viewmodel animation --------------------------------------------------------
 
 func add_landing_dip() -> void:
@@ -389,6 +469,13 @@ func add_landing_dip() -> void:
 func _animate(dt: float, s: WeaponState) -> void:
 	var m: Node3D = _models.get(s.def["id"])
 	if m == null:
+		return
+	if held_item != null:
+		ads = false
+		_ads_blend = 0.0
+		_recoil_punch = _recoil_punch.lerp(Vector2.ZERO, clampf(dt * 9.0, 0.0, 1.0))
+		player.recoil_pivot.rotation_degrees = Vector3(_recoil_punch.y, -_recoil_punch.x, 0.0)
+		_animate_held(dt)
 		return
 	_ads_blend = move_toward(_ads_blend, 1.0 if ads and equip_left <= 0.0 else 0.0, dt * 7.0)
 	m.visible = not is_scoped() and not is_reflex_view() and not is_iron_view()
@@ -445,6 +532,7 @@ func _animate(dt: float, s: WeaponState) -> void:
 
 
 func on_owner_died() -> void:
+	set_held("")
 	PlayerInput.fire_held = false
 	slots[3] = null
 	for id in _models:

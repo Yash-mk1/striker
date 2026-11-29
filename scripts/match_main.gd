@@ -10,6 +10,7 @@ var pause: Control
 var tactical: TacticalMap
 var map_view: MapViewer
 var ability_input: AbilityInput
+var end_actions: Control      # the results screen's buttons (shown once the match is over)
 
 
 func _ready() -> void:
@@ -39,12 +40,14 @@ func _ready() -> void:
 	touch.weapon_provider = func(): return manager.human.weapons if manager.human else null
 	tactical = TacticalMap.new()
 	tactical.bounds = FoundryMap.BOUNDS
-	tactical.areas = FoundryMap.AREAS.values()
+	tactical.manager = manager
+	tactical.world = manager.world
 	ui.add_child(tactical)
 	map_view = MapViewer.new()
 	map_view.manager = manager
 	map_view.hud = match_hud
-	map_view.blocked = func(): return tactical.visible or buy_menu.visible or pause.visible
+	map_view.blocked = func(): return tactical.visible or buy_menu.visible or pause.visible \
+		or manager.phase == MatchManager.Phase.MATCH_END
 	ui.add_child(map_view)
 	ability_input = AbilityInput.new()
 	ability_input.player = manager.human
@@ -54,6 +57,8 @@ func _ready() -> void:
 	buy_menu = BuyMenu.new()
 	buy_menu.manager = manager
 	ui.add_child(buy_menu)
+	end_actions = _build_end_actions()
+	ui.add_child(end_actions)
 	pause = _build_pause()
 	ui.add_child(pause)
 
@@ -71,6 +76,9 @@ func _ready() -> void:
 
 
 func _process(_dt: float) -> void:
+	if manager.phase == MatchManager.Phase.MATCH_END:
+		_show_results()
+		return
 	if manager.human == null:
 		return
 	var hs := manager.human_stats
@@ -93,6 +101,72 @@ func _process(_dt: float) -> void:
 	touch.visible = Settings.use_touch_ui() and not menu_open
 	if menu_open:
 		PlayerInput.fire_held = false
+
+
+## Match over: no game controls or menus, only the results and the way out.
+## The buttons appear after the MVP moment (which a tap skips).
+func _show_results() -> void:
+	touch.visible = false
+	buy_menu.visible = false
+	tactical.visible = false
+	map_view.close()
+	PlayerInput.fire_held = false
+	PlayerInput.release_mouse()
+	end_actions.visible = not is_instance_valid(match_hud.ceremony)
+
+
+## Where the results button goes: the host takes the whole room back to the lobby, an offline
+## player goes back to the main screen, and a friend can only leave (the host moves the room).
+func leave_results() -> void:
+	if Net.is_host():
+		Net.return_to_lobby()
+		return
+	Net.leave()
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+func _build_end_actions() -> Control:
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.visible = false
+	var col := VBoxContainer.new()
+	col.anchor_left = 0.0
+	col.anchor_right = 1.0
+	col.anchor_top = 0.795
+	col.anchor_bottom = 0.985
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 6)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(col)
+	var client := Net.online and not Net.is_host()
+	var b := Button.new()
+	b.name = "LeaveResults"
+	b.text = "LEAVE ROOM" if client else "BACK TO LOBBY"
+	b.custom_minimum_size = Vector2(460, 78)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.add_theme_font_size_override("font_size", 30)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.28, 0.3, 0.36) if client else Color(0.93, 0.27, 0.3)
+	sb.set_corner_radius_all(10)
+	var sbp := sb.duplicate() as StyleBoxFlat
+	sbp.bg_color = sb.bg_color.darkened(0.25)
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", sb)
+	b.add_theme_stylebox_override("pressed", sbp)
+	b.pressed.connect(leave_results)
+	col.add_child(b)
+	var note := Label.new()
+	if client:
+		note.text = "Waiting for the host to take everyone back to the lobby..."
+	elif Net.is_host():
+		note.text = "Brings everyone in the room back with you"
+	note.visible = note.text != ""
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.add_theme_font_size_override("font_size", 17)
+	note.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	col.add_child(note)
+	return root
 
 
 func _open_buy() -> void:

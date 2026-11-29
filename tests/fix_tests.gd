@@ -18,7 +18,10 @@ func _ready() -> void:
 	await _buy_tests()
 	await _map_tap_tests()
 	await _crosshair_tests()
+	await _smoke_map_tests()
 	await _path_tests()
+	await _round_and_results_tests()
+	await _icon_and_story_tests()
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -139,6 +142,126 @@ func _map_tap_tests() -> void:
 	check(not tm.visible, "CANCEL closes it")
 
 
+func _smoke_map_tests() -> void:
+	section("Smoke screen: labelled map, true spot, solid smoke")
+	var ms = get_tree().current_scene
+	var m: MatchManager = ms.manager
+	var tm: TacticalMap = ms.tactical
+	var p: Player = m.human
+	check(tm.manager == m and tm.world == m.world, "the placement screen draws the real match map")
+	var rect := Rect2(100, 20, 600, 600)
+	var w_pos := Vector3(-22, 0, 13)
+	for flip in [true, false]:
+		var back := MapPaint.to_world(MapPaint.to_screen(w_pos, rect, flip), rect, flip)
+		check(back.distance_to(w_pos) < 0.01, "a tap maps back to the same place (%s)" % ("attacking" if flip else "defending"))
+	check(MapPaint.to_screen(w_pos, rect, true) != MapPaint.to_screen(w_pos, rect, false), "defenders see it turned round, like the zoomed map")
+	check(FoundryMap.ENTRANCE_NAMES.size() == FoundryMap.ENTRANCES.size(), "every doorway has a name")
+	var door: Array = FoundryMap.ENTRANCES[0]
+	var ab: Dictionary = GameData.agent("major").abilities.E
+	var keep := p.global_position
+	p.global_position = Vector3(float(door[0]), 0.1, float(door[1]) + 15.0)
+	tm.player = p
+	tm.open(1, func(_x): pass, "Smokes", "", false, ab)
+	var land: Dictionary = tm.landing(Vector3(float(door[0]) + 1.5, 0, float(door[1]) + 1.0))
+	check(land.snapped and land.place == FoundryMap.ENTRANCE_NAMES[0], "near a doorway it shows the doorway it will fill (%s)" % land.place)
+	var real: Dictionary = AbilityWorld.smoke_spot(Vector3(float(door[0]) + 1.5, 0, float(door[1]) + 1.0), p.global_position, ab.params, true)
+	check((land.pos as Vector3).distance_to(real.pos) < 0.01, "the marker is exactly where the smoke will appear")
+	var open_spot: Dictionary = tm.landing(Vector3(0, 0, 0))
+	check(not open_spot.snapped and open_spot.place != "", "in the open it names the area (%s)" % open_spot.place)
+	var far: Dictionary = AbilityWorld.smoke_spot(p.global_position + Vector3(0, 0, -500), p.global_position, ab.params, false)
+	check(absf((far.pos as Vector3).distance_to(Vector3(p.global_position.x, 0, p.global_position.z)) - float(ab.params.range)) < 0.01,
+		"out of range spots are pulled back to the ability's range")
+	tm.visible = false
+	p.global_position = keep
+	m.world.clear_all()
+	m.world.spawn({"kind": "smoke", "pos": Vector3(0, 0, 0), "radius": 4.1, "duration": 3.0, "team": p.team})
+	await _wait(60)
+	check(m.world.smokes_of(p.team).size() == 1, "your team's smoke shows on the map")
+	check(m.world.smokes_of(1 - p.team).is_empty(), "enemies don't see it on theirs")
+	var cloud: AbilityWorld.SmokeCloud = null
+	for e in m.world.effects.values():
+		if e is AbilityWorld.SmokeCloud:
+			cloud = e
+	var mat := cloud._mesh.material_override as StandardMaterial3D
+	check(mat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and mat.albedo_color.a == 1.0, "the smoke is completely solid")
+	await _wait(100)
+	check(mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and mat.albedo_color.a < 1.0, "it only turns see-through while fading out")
+	m.world.clear_all()
+
+
+func _round_and_results_tests() -> void:
+	section("Round headings and the side switch")
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "blaze",
+		"overrides": {"buy_time": 60.0}}
+	get_tree().change_scene_to_file("res://scenes/match.tscn")
+	await _wait(40)
+	var ms = get_tree().current_scene
+	var m: MatchManager = ms.manager
+	var hud: MatchHud = ms.match_hud
+	var swap := int(m.mode.swap_after)
+	check(hud.round_heading().title == "ROUND 1" and not hud.round_heading().important, "round 1 is headed ROUND 1")
+	m.round_no = swap
+	check(str(hud.round_heading().note).begins_with("LAST ROUND BEFORE SWITCH"), "round %d says it's the last before the switch" % swap)
+	m.round_no = swap - 1
+	var st := m.human_stats
+	st.credits = 8000
+	st.primary = "raptor"
+	st.armor = 50
+	st.kit.charges.C = st.kit.max_charges("C")
+	st.kit.ult_points = st.kit.ult_needed()
+	st.kills = 7
+	m.score = [2, 1]
+	m.start_round()   # the last round before the switch: everything is kept
+	check(st.primary == "raptor" and st.kit.ult_points == st.kit.ult_needed(), "before the switch you keep gear and ultimate points")
+	m.loss_streak = [3, 0]
+	m.start_round()   # first round of the new half
+	check(str(hud.round_heading().note).begins_with("SIDES SWITCHED"), "the next round says sides switched")
+	check(st.primary == "" and st.armor == 0 and st.credits == int(m.mode.economy.start), "guns, shields and credits reset")
+	var fresh := true
+	for slot in ["C", "Q", "E"]:
+		var a: Dictionary = st.kit.ability(slot)
+		if int(st.kit.charges[slot]) != int(a.get("start", 0)):
+			fresh = false
+	check(fresh and st.kit.ult_points == 0, "abilities and ultimate points reset")
+	check(m.loss_streak == [0, 0], "the loss bonus resets")
+	check(m.score == [2, 1] and st.kills == 7, "the score and your K/D carry on")
+
+	section("Match over: a button out of the results screen")
+	check(not ms.end_actions.visible, "no results button during the match")
+	m.score = [int(m.mode.rounds_to_win) - 1, 0]
+	m._end_round({"winner_side": m.side_of_team(0), "reason": "elimination"})
+	m.time_left = 0.2
+	var waited := 0
+	while m.phase != MatchManager.Phase.MATCH_END and waited < 60 * 20:
+		await _wait(10)
+		waited += 10
+	await _wait(10)
+	check(m.phase == MatchManager.Phase.MATCH_END, "the match ended")
+	if is_instance_valid(hud.ceremony):
+		check(not ms.end_actions.visible, "the button waits for the MVP moment")
+		hud.ceremony.queue_free()   # a tap skips it
+		await _wait(10)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(ms.end_actions.visible, "the button appears on the results screen")
+	check(not ms.touch.visible and not ms.buy_menu.visible and not ms.map_view.visible, "game controls and menus are gone")
+	var btn := ms.end_actions.find_child("LeaveResults", true, false) as Button
+	check(btn != null and btn.text == "BACK TO LOBBY", "it says BACK TO LOBBY")
+	if btn:
+		var at: Vector2 = get_tree().root.get_final_transform() * btn.get_global_rect().get_center()
+		for down in [true, false]:
+			var e := InputEventScreenTouch.new()
+			e.index = 0
+			e.position = at
+			e.pressed = down
+			Input.parse_input_event(e)
+			await get_tree().process_frame
+			await get_tree().process_frame
+		await _wait(40)
+		var now := get_tree().current_scene
+		check(now != null and now.scene_file_path == "res://scenes/main.tscn", "tapping it with a finger goes back (%s)" % (now.scene_file_path if now else "?"))
+
+
 func _crosshair_tests() -> void:
 	section("Raised crosshair")
 	var ms = get_tree().current_scene
@@ -228,3 +351,57 @@ func _path_tests() -> void:
 	check(gave_up or slid or bot.global_position.distance_to(goal) < 1.5,
 		"a bot blocked by a wall slides around it or gives up (moved %.1f m)" % bot.global_position.distance_to(start))
 	wall.queue_free()
+
+
+## Every ability has its own icon (no slot letters on screen) and every agent has an origin and a story.
+func _icon_and_story_tests() -> void:
+	section("Ability icons and agent stories")
+	var missing: Array[String] = []
+	var seen := {}
+	var no_story: Array[String] = []
+	var long_enough := true
+	for id in GameData.agent_order:
+		for sl in ["C", "Q", "E", "X"]:
+			var tex := GameData.ability_icon(id, sl)
+			if tex == null:
+				missing.append("%s_%s" % [id, sl])
+			else:
+				seen[tex.get_image().get_data().hex_encode().md5_text()] = true
+		var a := GameData.agent(id)
+		if str(a.get("title", "")) == "" or str(a.get("origin", "")) == "" or str(a.get("story", "")) == "":
+			no_story.append(id)
+		long_enough = long_enough and str(a.get("story", "")).length() > 400
+	check(missing.is_empty(), "every ability has an icon (missing: %s)" % str(missing))
+	check(seen.size() == GameData.agent_order.size() * 4, "no two abilities share a picture (%d different)" % seen.size())
+	check(no_story.is_empty() and long_enough, "every agent has a title, an origin and a full story")
+	check(GameData.world_lore != "", "the shared world has a short introduction")
+
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	await _wait(20)
+	var sel := AgentSelect.open(get_tree().current_scene, {"current": "deon"})
+	await _wait(20)
+	var letters := 0
+	var icons_ok := true
+	for sl in sel._ab_btns:
+		var b: Button = sel._ab_btns[sl]
+		letters += 1 if b.text != "" else 0
+		icons_ok = icons_ok and b.icon == GameData.ability_icon("deon", sl)
+	check(letters == 0 and icons_ok, "agent select shows the agent's four icons instead of C / Q / E / X")
+	sel._show_ability("E")
+	var pressed := 0
+	for sl in sel._ab_btns:
+		pressed += 1 if (sel._ab_btns[sl] as Button).button_pressed else 0
+	check(pressed == 1 and (sel._ab_btns["E"] as Button).button_pressed, "only the ability being read is highlighted")
+	check(sel._ab_icon.texture == GameData.ability_icon("deon", "E") and not sel._ab_name.text.contains("["),
+		"the description shows the icon, with no slot letter")
+	check(sel._origin_lbl.text.contains("Cape Town"), "agent select shows where the agent is from")
+	sel.show_story()
+	await _wait(5)
+	var open_ok: bool = is_instance_valid(sel.story_panel)
+	var close: Button = sel.story_panel.find_child("CloseStory", true, false) if open_ok else null
+	check(open_ok and close != null, "STORY opens the agent's story with a CLOSE button")
+	if close != null:
+		close.pressed.emit()
+		await _wait(5)
+	check(not is_instance_valid(sel.story_panel), "CLOSE shuts the story page")
+

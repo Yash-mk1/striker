@@ -2,6 +2,34 @@
   "note": "3D models supplied for this private game. CC-BY 4.0 models require crediting the author.",
   "models": [
     {
+      "used_for": "Ability icons: Smokescreen",
+      "title": "smoke-bomb icon",
+      "author": "DarkZaitzev",
+      "license": "CC BY 3.0 (recoloured, background removed)",
+      "source": "https://game-icons.net"
+    },
+    {
+      "used_for": "Ability icons: Excel, Enraged Gust, Molotov, Seeker, Recon Gun, Blight Field, Boost, Resurrection, Flames, Foresight, Dread Vision, Prophecy Gate, Seismic Charge, Fault Spike, Cataclysm",
+      "title": "sprint, tornado, molotov, rocket, radar-sweep, poison-gas, lightning-helix, angel-wings, burning-embers, teleport, terror, magic-gate, time-bomb, groundbreaker, earth-crack icons",
+      "author": "Lorc",
+      "license": "CC BY 3.0 (recoloured, background removed)",
+      "source": "https://game-icons.net"
+    },
+    {
+      "used_for": "Ability icons: Stun Grenade, Artillery Strike, Recon Drone, Healing Orb, Firewall, Veil, Watcher",
+      "title": "stun-grenade, falling-bomb, delivery-drone, healing, firewall, fog, spider-eye icons",
+      "author": "Delapouite",
+      "license": "CC BY 3.0 (recoloured, background removed)",
+      "source": "https://game-icons.net"
+    },
+    {
+      "used_for": "Ability icons: Innate Hunter",
+      "title": "raise-zombie icon",
+      "author": "Skoll",
+      "license": "CC BY 3.0 (recoloured, background removed)",
+      "source": "https://game-icons.net"
+    },
+    {
       "used_for": "Agents and first-person arms (bodies and hair; outfits made for IRONX)",
       "title": "Universal Base Characters [Standard]",
       "author": "Quaternius",

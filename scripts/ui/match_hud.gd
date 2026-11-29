@@ -21,6 +21,52 @@ func _ready() -> void:
 		_banner_color = c
 		_banner_t = 3.0)
 	manager.match_ended.connect(_on_match_ended)
+	manager.round_ended.connect(_on_round_ended)
+
+
+const WIN_TEXT := {"elimination": "ELIMINATION", "time": "TIME EXPIRED", "detonation": "CORE DETONATED",
+	"defuse": "CORE DEFUSED"}
+const SWITCH_AMBER := Color(1.0, 0.72, 0.25)
+
+
+## The WON / LOST banner, from this player's own point of view.
+func _on_round_ended(info: Dictionary) -> void:
+	if manager.is_ffa():
+		return
+	var mine := manager.human_stats.team if manager.human_stats else 0
+	var won: bool = int(info.winner_team) == mine
+	var text := ("ROUND WON" if won else "ROUND LOST") + "  •  " + str(WIN_TEXT.get(info.reason, ""))
+	if MatchRules.is_last_before_switch(manager.mode, int(info.round)) and not manager._match_over:
+		text += "  •  SWITCHING SIDES"
+	_banner = text
+	_banner_color = Color(0.4, 1.0, 0.7) if won else Color(1.0, 0.4, 0.35)
+	_banner_t = 3.0
+
+
+## The heading for the current round: {title, note, important}.
+func round_heading() -> Dictionary:
+	var n := manager.round_no
+	var mine := manager.human_stats.team if manager.human_stats else 0
+	var side := "ATTACK" if manager.side_of_team(mine) == MatchRules.Side.ATTACK else "DEFEND"
+	var title := "ROUND %d" % n
+	if MatchRules.is_last_before_switch(manager.mode, n):
+		return {"title": title, "note": "LAST ROUND BEFORE SWITCH  •  %s" % side, "important": true}
+	if MatchRules.is_switch_round(manager.mode, n):
+		return {"title": title, "note": "SIDES SWITCHED: EVERYTHING RESET  •  NOW %s" % side, "important": true}
+	if MatchRules.is_overtime(manager.mode, n):
+		return {"title": title, "note": "OVERTIME  •  %s" % side, "important": true}
+	return {"title": title, "note": side, "important": false}
+
+
+func _draw_round_heading(sz: Vector2, u: float) -> void:
+	var h := round_heading()
+	var col := SWITCH_AMBER if h.important else Color(1, 1, 1, 0.85)
+	var w := 620.0 * u
+	draw_rect(Rect2(sz.x * 0.5 - w * 0.5, 82 * u, w, 70 * u), Color(0, 0, 0, 0.5))
+	if h.important:
+		draw_rect(Rect2(sz.x * 0.5 - w * 0.5, 150 * u, w, 3 * u), SWITCH_AMBER)
+	_text(Vector2(0, 117 * u), h.title, int(36 * u), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+	_text(Vector2(0, 142 * u), h.note, int(18 * u), col, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 
 
 func _on_match_ended(info: Dictionary) -> void:
@@ -69,10 +115,12 @@ func _draw() -> void:
 		_draw_footsteps(sz, u, my_team)
 
 	# Phase prompts
+	if manager.phase == MatchManager.Phase.BUY and not manager.is_ffa():
+		_draw_round_heading(sz, u)
 	if manager.phase == MatchManager.Phase.BUY and manager.human_stats and manager.human_stats.alive:
-		_text(Vector2(0, 118 * u), "BUY PHASE  •  %ds  —  tap BUY" % ceili(manager.time_left), int(20 * u),
+		_text(Vector2(0, 178 * u), "BUY PHASE  •  %ds  —  tap BUY" % ceili(manager.time_left), int(20 * u),
 			Color(1, 0.85, 0.4), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
-		_text(Vector2(0, 144 * u), "%d credits" % manager.human_stats.credits, int(18 * u),
+		_text(Vector2(0, 204 * u), "%d credits" % manager.human_stats.credits, int(18 * u),
 			Color(0.45, 1.0, 0.65), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 
 	# Plant / defuse progress for the human
@@ -236,8 +284,9 @@ func _draw_top_bar(sz: Vector2, u: float, my_team: int) -> void:
 				draw_arc(p, 6 * u, 0, TAU, 16, Color(col, 0.4), 1.5 * u)
 			i += 1
 	var side := "ATTACK" if manager.side_of_team(my_team) == MatchRules.Side.ATTACK else "DEFEND"
-	_text(Vector2(cx - 100 * u, y + 24 * u), "ROUND %d  •  %s" % [manager.round_no, side], int(14 * u),
-		Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, 200 * u)
+	var last := MatchRules.is_last_before_switch(manager.mode, manager.round_no)
+	_text(Vector2(cx - 200 * u, y + 24 * u), "ROUND %d  •  %s%s" % [manager.round_no, side, "  •  LAST BEFORE SWITCH" if last else ""],
+		int(14 * u), SWITCH_AMBER if last else Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, 400 * u)
 
 
 ## Screen rectangle of the minimap (tapping it opens the big map).
@@ -272,6 +321,9 @@ func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 		if k == "site_a" or k == "site_b":
 			col = Color(1, 0.75, 0.35, 0.35)
 		draw_rect(rect, col)
+	if manager.world:
+		for sm in manager.world.smokes_of(-1 if manager.is_ffa() else my_team):
+			MapPaint.smoke(self, to_map.call(sm.pos), float(sm.radius) * scale, u * 0.6, "")
 	for site in ["A", "B"]:
 		var pt: Vector3 = manager.map.wp(FoundryMap.SITE_WAYPOINT[site])
 		var p: Vector2 = to_map.call(pt)
@@ -355,18 +407,17 @@ func _draw_scoreboard(sz: Vector2, u: float, my_team: int) -> void:
 		y += 18 * u
 
 
+## Results: title, score and scoreboard. The way out is a real button (match_main.gd).
 func _draw_end(sz: Vector2, u: float) -> void:
-	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.03, 0.04, 0.06, 0.92))
+	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.03, 0.04, 0.06, 0.96))
 	var my_team := manager.human_stats.team if manager.human_stats else 0
 	if manager.is_ffa():
 		var rank: Array = (manager as DeathmatchManager).ranking()
 		var place := rank.find(manager.human_stats) + 1
 		var won := place == 1
-		_text(Vector2(0, 110 * u), "VICTORY" if won else "PLACE %d" % place, int(64 * u),
+		_text(Vector2(0, 88 * u), "VICTORY" if won else "PLACE %d" % place, int(54 * u),
 			Color(0.4, 1.0, 0.7) if won else Color(1, 0.85, 0.5), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 		_draw_ffa_scoreboard(sz, u)
-		var hint2 := "Tap II to return to the lobby" if Net.is_host() else ("Waiting for the host..." if Net.online else "Tap II for the menu")
-		_text(Vector2(0, sz.y - 40 * u), hint2, int(18 * u), Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 		return
 	var w: int = _end_info.get("winner_team", -1)
 	var title := "DRAW"
@@ -377,11 +428,8 @@ func _draw_end(sz: Vector2, u: float) -> void:
 	elif w >= 0:
 		title = "DEFEAT"
 		col = Color(1, 0.4, 0.35)
-	_text(Vector2(0, 110 * u), title, int(64 * u), col, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+	_text(Vector2(0, 74 * u), title, int(54 * u), col, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 	var sc: Array = _end_info.get("score", [0, 0])
-	_text(Vector2(0, 150 * u), "%d  —  %d" % [sc[my_team], sc[1 - my_team]], int(30 * u), Color.WHITE,
+	_text(Vector2(0, 112 * u), "%d  —  %d" % [sc[my_team], sc[1 - my_team]], int(28 * u), Color.WHITE,
 		HORIZONTAL_ALIGNMENT_CENTER, sz.x)
-	_draw_scoreboard(Vector2(sz.x, sz.y), u, my_team)
-	var hint := "Tap II to return to the lobby" if Net.is_host() else ("Waiting for the host..." if Net.online else "Tap II for the menu")
-	_text(Vector2(0, sz.y - 40 * u), hint, int(18 * u), Color(1, 1, 1, 0.7),
-		HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+	_draw_scoreboard(sz, u, my_team)

@@ -34,6 +34,10 @@ var _role_lbl: Label
 var _name_lbl: Label
 var _role_desc: Label
 var _ab_name: Label
+var _ab_icon: TextureRect
+var _origin_lbl: Label
+var _story_btn: Button
+var story_panel: Control        # the open story page (null when closed)
 var _ab_desc: Label
 var _lock_btn: Button
 var _squad_lbl: Label
@@ -213,6 +217,7 @@ func _build_left() -> void:
 		b.custom_minimum_size = Vector2(0, 98)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.expand_icon = true
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.add_theme_font_size_override("font_size", 14)
@@ -251,6 +256,20 @@ func _build_right() -> void:
 	v.add_child(_role_lbl)
 	_name_lbl = _label("", 56)
 	v.add_child(_name_lbl)
+	var origin_row := HBoxContainer.new()
+	origin_row.add_theme_constant_override("separation", 8)
+	v.add_child(origin_row)
+	_origin_lbl = _label("", 15, Color(1, 1, 1, 0.75))
+	_origin_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_origin_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	origin_row.add_child(_origin_lbl)
+	_story_btn = Button.new()
+	_story_btn.name = "StoryButton"
+	_story_btn.text = "STORY"
+	_story_btn.custom_minimum_size = Vector2(92, 44)
+	_story_btn.add_theme_font_size_override("font_size", 17)
+	_story_btn.pressed.connect(show_story)
+	origin_row.add_child(_story_btn)
 	var ar := HBoxContainer.new()
 	ar.add_theme_constant_override("separation", 6)
 	v.add_child(ar)
@@ -261,14 +280,38 @@ func _build_right() -> void:
 		b.button_group = group
 		b.custom_minimum_size = Vector2(0, 62)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 22)
-		b.text = slot
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_theme_constant_override("icon_max_width", 46)
+		if slot == "X":
+			for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
+				b.add_theme_color_override(state, Color(1.0, 0.82, 0.35))
+		var picked := StyleBoxFlat.new()          # clear gold frame on the ability being read
+		picked.bg_color = Color(1, 1, 1, 0.14)
+		picked.border_color = Color(1.0, 0.82, 0.35)
+		picked.set_border_width_all(2)
+		picked.set_corner_radius_all(4)
+		picked.set_content_margin_all(6)
+		for state in ["pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(state, picked)
 		var sl: String = slot
 		b.pressed.connect(func(): _show_ability(sl))
 		ar.add_child(b)
 		_ab_btns[slot] = b
-	_ab_name = _label("", 21, Color(1, 0.85, 0.5))
-	v.add_child(_ab_name)
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 10)
+	v.add_child(name_row)
+	_ab_icon = TextureRect.new()
+	_ab_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_ab_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_ab_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_ab_icon.custom_minimum_size = Vector2(46, 46)
+	_ab_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name_row.add_child(_ab_icon)
+	_ab_name = _label("", 19, Color(1, 0.85, 0.5))
+	_ab_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ab_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_row.add_child(_ab_name)
 	_ab_desc = _label("", 17, Color(1, 1, 1, 0.85))
 	v.add_child(_ab_desc)
 	v.add_child(HSeparator.new())
@@ -354,7 +397,11 @@ func select(id: String) -> void:
 	var pal: Array = a.get("palette", {}).get("secondary", [1, 1, 1])
 	_name_lbl.add_theme_color_override("font_color", Color(float(pal[0]), float(pal[1]), float(pal[2])).lerp(Color.WHITE, 0.35))
 	for sl in _ab_btns:
-		(_ab_btns[sl] as Button).text = sl
+		var btn: Button = _ab_btns[sl]
+		btn.icon = GameData.ability_icon(id, sl)
+		btn.tooltip_text = str(a.get("abilities", {}).get(sl, {}).get("name", ""))
+	_origin_lbl.text = "%s\n%s" % [str(a.get("title", "")), str(a.get("origin", ""))]
+	_story_btn.visible = str(a.get("story", "")) != ""
 	_show_ability("C")
 	_stage.set_lineup([{"agent": id, "name": "", "team": 0}])
 	_refresh_tiles()
@@ -381,7 +428,7 @@ func _animate_select(id: String) -> void:
 		ab.modulate.a = 0.0
 		_sel_tw.tween_property(ab, "modulate:a", 1.0, 0.2).set_delay(0.12 + i * 0.07)
 		i += 1
-	for l in [_ab_name, _ab_desc, _role_desc]:
+	for l in [_origin_lbl, _story_btn, _ab_icon, _ab_name, _ab_desc, _role_desc]:
 		l.modulate.a = 0.0
 		_sel_tw.tween_property(l, "modulate:a", 1.0, 0.3).set_delay(0.3)
 	if _tiles.has(id):
@@ -393,13 +440,59 @@ func _animate_select(id: String) -> void:
 
 func _show_ability(slot: String) -> void:
 	_sel_slot = slot
-	if _ab_btns.has(slot):
-		(_ab_btns[slot] as Button).set_pressed_no_signal(true)
+	for sl in _ab_btns:   # set_pressed_no_signal skips the button group, so clear the others here
+		(_ab_btns[sl] as Button).set_pressed_no_signal(sl == slot)
 	var ab: Dictionary = GameData.agent(_sel).get("abilities", {}).get(slot, {})
 	var price := int(ab.get("price", 0))
 	var tag := "SIGNATURE (free each round)" if ab.get("signature", false) else ("ULTIMATE" if slot == "X" else "%d credits" % price)
-	_ab_name.text = "%s   [%s]   %s" % [str(ab.get("name", "")).to_upper(), slot, tag]
+	_ab_name.text = "%s\n%s" % [str(ab.get("name", "")).to_upper(), tag]
+	_ab_icon.texture = GameData.ability_icon(_sel, slot)
+	_ab_icon.modulate = Color(1.0, 0.82, 0.35) if slot == "X" else Color.WHITE
 	_ab_desc.text = str(ab.get("description", ""))
+
+
+## The chosen agent's story and where they come from (CLOSE shuts it).
+func show_story() -> void:
+	var a := GameData.agent(_sel)
+	if is_instance_valid(story_panel):
+		story_panel.queue_free()
+	var shade := ColorRect.new()
+	shade.color = Color(0.02, 0.03, 0.05, 0.99)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 150)
+	for side in ["top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 26)
+	shade.add_child(margin)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	margin.add_child(v)
+	var pal: Array = a.get("palette", {}).get("secondary", [1, 1, 1])
+	v.add_child(_label(str(a.get("name", "")).to_upper(), 40, Color(float(pal[0]), float(pal[1]), float(pal[2])).lerp(Color.WHITE, 0.35)))
+	v.add_child(_label("%s   •   %s   •   %s" % [str(a.get("title", "")), str(a.get("role", "")), str(a.get("origin", ""))], 18, Color(1, 0.85, 0.5)))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 20)
+	scroll.add_child(body)
+	body.add_child(_label(str(a.get("story", "")), 21, Color(1, 1, 1, 0.95)))
+	body.add_child(_label("THE WORLD OF IRONX\n" + GameData.world_lore, 16, Color(1, 1, 1, 0.55)))
+	var close := Button.new()
+	close.name = "CloseStory"
+	close.text = "CLOSE"
+	close.custom_minimum_size = Vector2(260, 60)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	close.add_theme_font_size_override("font_size", 22)
+	close.pressed.connect(shade.queue_free)
+	v.add_child(close)
+	story_panel = shade
+	add_child(shade)
 
 
 func _update_lock() -> void:

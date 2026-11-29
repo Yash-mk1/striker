@@ -6,7 +6,6 @@ extends Control
 var manager: MatchManager
 var hud: MatchHud
 var blocked := Callable()   # true while another full-screen menu (buy, pause, spot picker) owns taps
-var _font: Font
 var _close_rect := Rect2()
 
 
@@ -14,7 +13,6 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
-	_font = ThemeDB.fallback_font
 	set_process(false)
 
 
@@ -76,11 +74,6 @@ func _input(event: InputEvent) -> void:
 		close()
 
 
-func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
-	draw_string_outline(_font, pos, s, align, width, size, maxi(size / 6, 2), Color(0, 0, 0, 0.8 * col.a))
-	draw_string(_font, pos, s, align, width, size, col)
-
-
 func _draw() -> void:
 	if manager == null or not visible:
 		return
@@ -88,66 +81,13 @@ func _draw() -> void:
 	var u := sz.y / 720.0
 	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.02, 0.03, 0.05, 0.86))
 	var side := sz.y - 70.0 * u
-	var origin := Vector2((sz.x - side) * 0.5, 40.0 * u)
-	var scale := side / FoundryMap.BOUNDS.size.x
+	var rect := Rect2(Vector2((sz.x - side) * 0.5, 40.0 * u), Vector2(side, side))
+	var flip := MapPaint.upright(manager)
 	var my_team := manager.human_stats.team if manager.human_stats else 0
-	var flip := manager.is_ffa() or manager.side_of_team(my_team) == MatchRules.Side.ATTACK
-	var to_map := func(p: Vector3) -> Vector2:
-		var x := (p.x - FoundryMap.BOUNDS.position.x) * scale
-		var y := (p.z - FoundryMap.BOUNDS.position.y) * scale
-		if not flip:
-			x = side - x
-			y = side - y
-		return origin + Vector2(x, y)
-	draw_rect(Rect2(origin, Vector2(side, side)), Color(0.1, 0.11, 0.14))
-	draw_rect(Rect2(origin, Vector2(side, side)), Color(1, 1, 1, 0.25), false, 2.0)
-	for k in FoundryMap.AREAS:
-		var r: Array = FoundryMap.AREAS[k]
-		var a: Vector2 = to_map.call(Vector3(r[0], 0, r[2]))
-		var b: Vector2 = to_map.call(Vector3(r[1], 0, r[3]))
-		var rect := Rect2(Vector2(minf(a.x, b.x), minf(a.y, b.y)), (b - a).abs())
-		var col := Color(0.62, 0.65, 0.72, 0.8)
-		if k == "site_a" or k == "site_b":
-			col = Color(0.95, 0.66, 0.4, 0.85)
-		elif k == "atk_spawn":
-			col = Color(0.85, 0.5, 0.48, 0.8)
-		elif k == "def_spawn":
-			col = Color(0.45, 0.65, 0.85, 0.8)
-		elif FoundryMap.ROOFED.has(k):
-			col = Color(0.52, 0.55, 0.64, 0.85)   # covered rooms read a little darker
-		draw_rect(rect, col)
-	for k in FoundryMap.CALLOUTS:
-		var r: Array = FoundryMap.AREAS[k]
-		var c: Vector2 = to_map.call(Vector3((r[0] + r[1]) * 0.5, 0, (r[2] + r[3]) * 0.5))
-		var w := absf(float(r[1] - r[0])) * scale
-		var fs := int(clampf(w / 7.5, 10.0 * u, 16.0 * u))
-		var lw := maxf(w, 78.0 * u)
-		_text(c + Vector2(-lw * 0.5, fs * 0.35), FoundryMap.CALLOUTS[k], fs, Color(1, 1, 1, 0.95), HORIZONTAL_ALIGNMENT_CENTER, lw)
-	for site in ["A", "B"]:
-		var pt: Vector3 = manager.map.wp(FoundryMap.SITE_WAYPOINT[site])
-		var p: Vector2 = to_map.call(pt)
-		_text(p + Vector2(-14 * u, -22 * u), site, int(40 * u), Color(1, 0.85, 0.4))
-	if manager.spike.visible or manager.spike.state == Spike.State.PLANTED:
-		var sp: Vector2 = to_map.call(manager.spike.global_position)
-		draw_rect(Rect2(sp - Vector2(7, 7) * u, Vector2(14, 14) * u), Color(1, 0.3, 0.25))
-	for s in manager.stats:
-		if not s.alive:
-			continue
-		var body: Node3D = manager.bodies[s.id]
-		var p: Vector2 = to_map.call(body.global_position)
-		if s.team == my_team:
-			var col := Color(0.45, 0.85, 1.0)
-			if body == manager.human:
-				col = Color(1, 1, 0.6)
-				var fwd := -body.global_transform.basis.z
-				var dir := Vector2(fwd.x, fwd.z) * (1.0 if flip else -1.0)
-				draw_line(p, p + dir.normalized() * 22 * u, col, 3 * u)
-			draw_circle(p, 8 * u, col)
-			_text(p + Vector2(10 * u, -8 * u), s.display_name, int(12 * u), Color(col, 0.9))
-			if s.has_spike:
-				draw_arc(p, 11 * u, 0, TAU, 16, Color(1, 0.8, 0.3), 2.0 * u)
-		elif manager.is_spotted(s):
-			draw_circle(p, 8 * u, Color(1, 0.35, 0.3))
+	MapPaint.areas(self, rect, flip)
+	MapPaint.labels(self, manager, rect, flip, u)
+	MapPaint.live_smokes(self, manager.world, -1 if manager.is_ffa() else my_team, rect, flip, u, true)
+	MapPaint.people(self, manager, rect, flip, u)
 	# Close button
 	var bs := 54.0 * u
 	_close_rect = Rect2(Vector2(sz.x - bs - 24.0 * u, 20.0 * u), Vector2(bs, bs))
@@ -156,4 +96,4 @@ func _draw() -> void:
 	var m := bs * 0.28
 	draw_line(_close_rect.position + Vector2(m, m), _close_rect.end - Vector2(m, m), Color.WHITE, 4.0 * u)
 	draw_line(Vector2(_close_rect.end.x - m, _close_rect.position.y + m), Vector2(_close_rect.position.x + m, _close_rect.end.y - m), Color.WHITE, 4.0 * u)
-	_text(Vector2(origin.x, origin.y - 12.0 * u), "MAP", int(20 * u), Color(1, 1, 1, 0.8))
+	MapPaint.text(self, Vector2(rect.position.x, rect.position.y - 12.0 * u), "MAP", int(20 * u), Color(1, 1, 1, 0.8))

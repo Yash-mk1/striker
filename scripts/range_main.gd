@@ -47,6 +47,7 @@ func _ready() -> void:
 	tactical = TacticalMap.new()
 	tactical.bounds = Rect2(-45, -65, 90, 90)
 	tactical.areas = [[-45, 45, -65, 25]]
+	tactical.world = world
 	ui.add_child(tactical)
 	tactical.closed.connect(func(): touch.visible = Settings.use_touch_ui())
 	ability_input = AbilityInput.new()

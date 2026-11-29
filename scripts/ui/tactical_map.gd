@@ -1,34 +1,48 @@
 class_name TacticalMap
 extends Control
 ## Full-screen map for map-targeted abilities (e.g. Smokes, Artillery Strike).
-## Tap spots on the map, then CONFIRM. Works with the match map or Training.
+## It is the same labelled map as the zoomed minimap, facing the same way. Tap spots, then
+## CONFIRM. A smoke shows as a solid disc at its real size, exactly where it will appear
+## (smokes near a doorway move into it), with the name of that place.
 
 signal closed
 
 var bounds := Rect2(-50, -50, 100, 100)   # world XZ shown
-var areas: Array = []                       # [x0, x1, z0, z1] walkable rects to draw
+var areas: Array = []                       # [x0, x1, z0, z1] walkable rects (Training only)
+var manager: MatchManager                   # set in matches: draws the labelled match map
+var world: AbilityWorld
 var player: Node3D
 var _max := 1
 var _points: Array[Vector3] = []
 var _cb: Callable
-var _font: Font
 var _confirm: Button
 var _cancel: Button
 var _title: Label
+var _hint: Label
+var _ability: Dictionary = {}
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
-	_font = ThemeDB.fallback_font
 	_title = Label.new()
 	_title.add_theme_font_size_override("font_size", 24)
-	_title.position = Vector2(24, 16)
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_title)
+	_hint = Label.new()
+	_hint.add_theme_font_size_override("font_size", 16)
+	_hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	add_child(_hint)
 	_confirm = _btn("CONFIRM", Color(0.25, 0.7, 0.45))
 	_cancel = _btn("CANCEL", Color(0.4, 0.2, 0.2))
 	resized.connect(_layout)
+
+
+func _process(_dt: float) -> void:
+	if visible:
+		queue_redraw()   # players move and smokes run out while the map is open
 
 
 ## Taps are read straight from the touchscreen (any finger), not from emulated mouse
@@ -98,62 +112,150 @@ func _layout() -> void:
 	var sz := get_viewport_rect().size
 	_confirm.position = Vector2(sz.x - 250, sz.y - 180)
 	_cancel.position = Vector2(sz.x - 250, sz.y - 95)
+	_title.position = Vector2(sz.x - 252, 14)
+	_title.size = Vector2(232, 0)
+	_hint.position = Vector2(sz.x - 252, 80)
+	_hint.size = Vector2(232, 0)
 
 
 var area_mode := false   # Total Lock: label the tapped spot with the area it seals
 
 
-func open(max_points: int, cb: Callable, title: String, hint := "", areas_only := false) -> void:
+func open(max_points: int, cb: Callable, title: String, hint := "", areas_only := false, ability := {}) -> void:
 	_max = maxi(max_points, 1)
 	_cb = cb
 	_points.clear()
+	_ability = ability
 	area_mode = areas_only
+	_title.text = title.to_upper()
 	if hint != "":
-		_title.text = "%s  —  %s" % [title, hint]
+		_hint.text = hint.left(1).to_upper() + hint.substr(1)
 	else:
-		_title.text = "%s  —  tap up to %d spot%s, then CONFIRM" % [title, _max, "" if _max == 1 else "s"]
+		_hint.text = "Tap up to %d spot%s on the map, then CONFIRM" % [_max, "" if _max == 1 else "s"]
 	_confirm.modulate = Color(1, 1, 1, 0.45)   # lights up once a spot is placed
 	visible = true
 	_layout()
 	queue_redraw()
 
 
+## As big as the screen allows, left of the title and buttons.
 func _map_rect() -> Rect2:
 	var sz := get_viewport_rect().size
-	var side := minf(sz.y - 90.0, sz.x - 320.0)
-	return Rect2(Vector2((sz.x - 270.0 - side) * 0.5 + 10.0, 70.0), Vector2(side, side))
+	var side := minf(sz.y - 24.0, sz.x - 290.0)
+	return Rect2(Vector2(maxf((sz.x - 270.0 - side) * 0.5, 10.0), (sz.y - side) * 0.5), Vector2(side, side))
+
+
+func _flip() -> bool:
+	return MapPaint.upright(manager)
 
 
 func _to_screen(p: Vector3) -> Vector2:
-	var r := _map_rect()
-	return r.position + Vector2((p.x - bounds.position.x) / bounds.size.x, (p.z - bounds.position.y) / bounds.size.y) * r.size
+	return MapPaint.to_screen(p, _map_rect(), _flip(), bounds)
 
 
 func _to_world(s: Vector2) -> Vector3:
-	var r := _map_rect()
-	var k := (s - r.position) / r.size
-	return Vector3(bounds.position.x + k.x * bounds.size.x, 0.0, bounds.position.y + k.y * bounds.size.y)
+	return MapPaint.to_world(s, _map_rect(), _flip(), bounds)
+
+
+func _is_smoke() -> bool:
+	return str(_ability.get("type", "")) == "map_smoke"
+
+
+## Where a tapped spot really ends up: {pos, snapped, place}. Same rule the ability itself uses.
+func landing(point: Vector3) -> Dictionary:
+	var pos := point
+	var snapped := false
+	if _is_smoke() and player != null:
+		var spot := AbilityWorld.smoke_spot(point, player.global_position, _ability.get("params", {}),
+			world != null and world.snap_enabled())
+		pos = spot.pos
+		snapped = spot.snapped
+	var place := ""
+	if manager != null:
+		place = FoundryMap.place_name(pos)
+	return {"pos": pos, "snapped": snapped, "place": place}
 
 
 func _draw() -> void:
 	var sz := get_viewport_rect().size
-	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.03, 0.04, 0.06, 0.92))
+	var u := sz.y / 720.0
+	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.02, 0.03, 0.05, 0.96))
 	var r := _map_rect()
-	draw_rect(r, Color(0.12, 0.13, 0.16))
-	for a in areas:
-		var p0 := _to_screen(Vector3(a[0], 0, a[2]))
-		var p1 := _to_screen(Vector3(a[1], 0, a[3]))
-		draw_rect(Rect2(p0, p1 - p0), Color(0.55, 0.58, 0.64, 0.55))
-	if player:
+	var flip := _flip()
+	var scale := r.size.x / bounds.size.x
+	var team: int = player.team if player != null and "team" in player else -1
+	if manager != null:
+		MapPaint.areas(self, r, flip)
+	else:
+		draw_rect(r, Color(0.12, 0.13, 0.16))
+		for a in areas:
+			var p0 := _to_screen(Vector3(a[0], 0, a[2]))
+			var p1 := _to_screen(Vector3(a[1], 0, a[3]))
+			draw_rect(Rect2(p0, p1 - p0).abs(), Color(0.55, 0.58, 0.64, 0.55))
+	if manager != null:
+		MapPaint.labels(self, manager, r, flip, u)
+		MapPaint.live_smokes(self, world, team, r, flip, u, true, bounds)
+		MapPaint.people(self, manager, r, flip, u, false)
+	else:
+		MapPaint.live_smokes(self, world, team, r, flip, u, true, bounds)
+	if manager == null and player:
 		var pp := _to_screen(player.global_position)
 		draw_circle(pp, 7, Color(1, 1, 0.5))
 		var fwd: Vector3 = player.aim_direction() if player.has_method("aim_direction") else Vector3.FORWARD
 		draw_line(pp, pp + Vector2(fwd.x, fwd.z).normalized() * 18, Color(1, 1, 0.5), 3)
+	var radius := float(_ability.get("params", {}).get("radius", 0.0))
+	var list: Array[String] = []
 	for i in _points.size():
-		var sp := _to_screen(_points[i])
-		draw_circle(sp, 16, Color(0.6, 0.65, 0.75, 0.6))
-		draw_arc(sp, 16, 0, TAU, 24, Color.WHITE, 2)
-		draw_string(_font, sp + Vector2(-5, 6), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.BLACK)
+		var spot := landing(_points[i])
+		var tapped := _to_screen(_points[i])
+		var sp := _to_screen(spot.pos)
+		if _is_smoke():
+			MapPaint.smoke(self, sp, radius * scale, u, "", true)
+			MapPaint.text(self, sp + Vector2(-6, 8) * u, str(i + 1), int(24 * u), Color.WHITE)
+			var label := "SMOKE %d" % (i + 1)
+			if spot.place != "":
+				label += "  •  " + str(spot.place)
+			MapPaint.name_tag(self, sp + Vector2(0, radius * scale + 4.0 * u), label, u, true)
+			if tapped.distance_to(sp) > 6.0 * u:
+				# The smoke moves from where you tapped: show the tapped spot and the link.
+				draw_line(tapped, sp, Color.WHITE, 2.0 * u, true)
+				draw_arc(tapped, 6.0 * u, 0, TAU, 16, Color.WHITE, 2.0 * u, true)
+			list.append("Smoke %d: %s%s" % [i + 1, spot.place if spot.place != "" else "placed",
+				"  (moved into the doorway)" if spot.snapped else ""])
+			continue
+		var gold := Color(1.0, 0.65, 0.2)
+		if radius > 0.0:
+			draw_circle(sp, radius * scale, Color(gold, 0.28))
+			draw_arc(sp, radius * scale, 0, TAU, 48, gold, 2.5 * u, true)
+		draw_circle(sp, 12 * u, gold)
+		draw_arc(sp, 12 * u, 0, TAU, 24, Color.WHITE, 2 * u, true)
+		MapPaint.text(self, sp + Vector2(-5, 6) * u, str(i + 1), int(18 * u), Color.WHITE)
+		var where: String = spot.place
 		if area_mode:
 			var an := AbilityWorld.lock_area_for(_points[i])
-			draw_string(_font, sp + Vector2(22, 8), ("%s SITE" % an) if an != "Mid" else "MID", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.6, 0.25))
+			where = ("%s SITE" % an) if an != "Mid" else "MID"
+			MapPaint.text(self, sp + Vector2(22, 8) * u, where, int(26 * u), gold)
+		if where != "":
+			list.append("Spot %d: %s" % [i + 1, where])
+	_draw_side_panel(sz, u, list)
+
+
+## Right column: where each picked spot is, and what the colours mean.
+func _draw_side_panel(sz: Vector2, u: float, list: Array[String]) -> void:
+	var font := ThemeDB.fallback_font
+	var x := sz.x - 252.0
+	var hint_h := font.get_multiline_string_size(_hint.text, HORIZONTAL_ALIGNMENT_LEFT, 232, 16).y
+	var y := _hint.position.y + hint_h + 42.0
+	for line in list:
+		draw_multiline_string(font, Vector2(x, y), line, HORIZONTAL_ALIGNMENT_LEFT, 232, 17, 3, Color(1, 0.9, 0.55))
+		y += font.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, 232, 17, 3).y + 8.0
+	y = maxf(y + 10.0, sz.y - 300.0)
+	var keys := [[MapPaint.SMOKE_FILL, "Smoke"], [Color(1, 1, 0.6), "You"]]
+	if manager != null:
+		keys.append_array([[Color(0.45, 0.85, 1.0), "Teammate"], [Color(1, 0.35, 0.3), "Spotted enemy"]])
+	for k in keys:
+		if y > sz.y - 190.0:
+			break
+		draw_circle(Vector2(x + 9, y - 5), 8, k[0])
+		draw_string(font, Vector2(x + 26, y), k[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, 0.8))
+		y += 24.0

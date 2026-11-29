@@ -30,6 +30,7 @@ class TButton:
 	var r := 0.0
 	var aims := false        # dragging this button also rotates the camera
 	var shown := true
+	var again := false       # this press landed on the already-held flash (lifting puts it away)
 	var wide := 0.0          # > 0: rounded rectangle this many radii wide (weapon slots)
 	func _init(i: String, l: String, a: Vector2, rad: float) -> void:
 		id = i; label = l; anchor = a; radius = rad
@@ -77,17 +78,14 @@ func _ready() -> void:
 	buttons.append_array(slot_btns)
 	# Agent abilities (an arc along the bottom, left of centre)
 	for spec in [["C", 0.395, 0.776], ["Q", 0.467, 0.787], ["E", 0.546, 0.79], ["X", 0.618, 0.82]]:
-		var ab := TButton.new("ab_" + spec[0], spec[0], Vector2(spec[1], spec[2]), 27)
+		var ab := TButton.new("ab_" + spec[0], spec[0], Vector2(spec[1], spec[2]), 31)
 		ab.shown = false
 		buttons.append(ab)
-	# Flashorb direction (only for agents with a curving flash): tap to flip left/right.
-	var curve := TButton.new("curve", "", Vector2(0.686, 0.655), 25)
-	curve.shown = false
-	buttons.append(curve)
 	# Kill banner: not a button; listed so the layout editor can move/resize it (the HUD draws it).
 	var kb := TButton.new(KillBanner.ID, "KILL", KillBanner.DEFAULT_ANCHOR, KillBanner.RADIUS)
 	kb.shown = false
 	buttons.append(kb)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS   # keeps the shrunk ability icons smooth
 	resized.connect(_layout)
 	Settings.changed.connect(_layout)
 	_layout()
@@ -176,6 +174,7 @@ func _on_touch(e: InputEventScreenTouch) -> void:
 				tapped.emit(e.position)
 		_tap_start.erase(e.index)
 	if e.pressed:
+		_swipes.erase(e.index)
 		var b := _button_at(e.position)
 		if b and b.touch == -1:
 			b.touch = e.index
@@ -198,6 +197,7 @@ func _on_touch(e: InputEventScreenTouch) -> void:
 		if e.index == _look_touch:
 			_look_touch = -1
 		_last_drag.erase(e.index)
+		_swipes.erase(e.index)
 	queue_redraw()
 
 
@@ -238,6 +238,8 @@ func _on_drag(e: InputEventScreenDrag) -> void:
 		PlayerInput.move = Vector2(n.x, -n.y)
 		queue_redraw()
 		return
+	if _flash_swipe(e, sz):
+		return
 	var aiming := e.index == _look_touch
 	for b in buttons:
 		if b.touch == e.index and b.aims:
@@ -249,6 +251,53 @@ func _on_drag(e: InputEventScreenDrag) -> void:
 		var sens := Settings.look_sensitivity * (Settings.ads_sensitivity if PlayerInput.ads_active else 1.0)
 		# 180 degrees per full screen-height swipe at sensitivity 1.0
 		PlayerInput.look_delta += delta / sz.y * 180.0 * sens
+
+
+const SWIPE_FRACTION := 0.065    # of the screen height: how far a sideways swipe must travel to throw
+const SWIPE_SPENT := Vector2.INF
+var _swipes := {}               # touch index -> distance travelled so far (SWIPE_SPENT once it threw)
+var _swipe_held := ""
+
+
+## Flashorb: a sideways swipe throws it, curving the way the finger moved. It counts from the
+## flash button itself (press and slide in one go) or, while the flare is in your hand, from
+## anywhere on the aiming side. While the flare is held those swipes don't turn the view.
+func _flash_swipe(e: InputEventScreenDrag, sz: Vector2) -> bool:
+	if _swipe_held != PlayerInput.held_slot:
+		_swipe_held = PlayerInput.held_slot
+		for k in _swipes.keys():
+			if _swipes[k] != SWIPE_SPENT:
+				_swipes.erase(k)
+	var on_button := false
+	for b in buttons:
+		if b.touch == e.index and _is_flash_button(b):
+			on_button = true
+	var held_look := PlayerInput.held_kind == "flash" and e.index == _look_touch
+	if not on_button and not held_look and _swipes.get(e.index) != SWIPE_SPENT:
+		return false
+	var last: Vector2 = _last_drag.get(e.index, e.position - e.relative)
+	_last_drag[e.index] = e.position
+	if _swipes.get(e.index) == SWIPE_SPENT:
+		return true    # this finger already threw: nothing more until it lifts
+	var gone: Vector2 = _swipes.get(e.index, Vector2.ZERO) + (e.position - last)
+	if gone.length() >= SWIPE_FRACTION * sz.y:
+		if absf(gone.x) > absf(gone.y):
+			PlayerInput.swipe_throw = 1 if gone.x > 0.0 else -1
+			_swipes[e.index] = SWIPE_SPENT
+			for b in buttons:
+				if b.touch == e.index:
+					b.again = false
+			return true
+		gone = Vector2.ZERO   # mostly up or down: not a throw, start measuring again
+	_swipes[e.index] = gone
+	return true
+
+
+func _is_flash_button(b: TButton) -> bool:
+	if not b.id.begins_with("ab_") or not kit_provider.is_valid():
+		return false
+	var kit: AbilityKit = kit_provider.call()
+	return kit != null and str(kit.ability(b.id.substr(3)).get("type", "")) == "curveball"
 
 
 func _press(b: TButton) -> void:
@@ -275,15 +324,17 @@ func _press(b: TButton) -> void:
 		"use": PlayerInput.interact_held = true
 		"buy": PlayerInput.buy_requested = true
 		"score": PlayerInput.scoreboard_held = true
-		"curve":
-			PlayerInput.curve_side = -PlayerInput.curve_side
-			Sfx.play("equip", -10.0, 1.6)
 		_:
 			if b.id.begins_with("ab_"):
-				PlayerInput.ability_slot = b.id.substr(3)
+				b.again = PlayerInput.held_kind == "flash" and PlayerInput.held_slot == b.id.substr(3)
+				if not b.again:
+					PlayerInput.ability_slot = b.id.substr(3)
 
 
 func _release(b: TButton) -> void:
+	if b.again:
+		b.again = false
+		PlayerInput.put_away = true   # tapped the held flare's button again without swiping
 	match b.id:
 		"use": PlayerInput.interact_held = false
 		"score": PlayerInput.scoreboard_held = false
@@ -301,6 +352,9 @@ func reset_touches() -> void:
 		b.touch = -1
 	_joy_touch = -1
 	_look_touch = -1
+	_swipes.clear()
+	for b in buttons:
+		b.again = false
 	PlayerInput.move = Vector2.ZERO
 	PlayerInput.fire_held = false
 	PlayerInput.interact_held = false
@@ -323,8 +377,6 @@ func _process(_dt: float) -> void:
 	for b in buttons:
 		if b.id.begins_with("ab_"):
 			b.shown = kit != null
-		elif b.id == "curve":
-			b.shown = kit != null and kit_has_curve(kit)
 		elif b.id == KillBanner.ID:
 			b.shown = false
 	_redraw_acc += _dt
@@ -371,30 +423,6 @@ func _draw_slot(b: TButton, a: float, unit: float) -> void:
 		int(maxf(h * 0.2, 8.0)), col)
 
 
-static func kit_has_curve(kit: AbilityKit) -> bool:
-	for slot in ["C", "Q", "E"]:
-		if str(kit.ability(slot).get("type", "")) == "curveball":
-			return true
-	return false
-
-
-## Left/right arrows; the side the flash will curve to is lit.
-func _draw_curve(b: TButton, a: float, unit: float) -> void:
-	var on := Color(1.0, 0.85, 0.4, minf(1.0, a * 1.8))
-	var off := Color(1, 1, 1, 0.3 * a / 0.55)
-	var s := b.r * 0.42
-	for side in [-1.0, 1.0]:
-		var cx := b.center + Vector2(side * b.r * 0.45, 0)
-		var tip := cx + Vector2(side * s * 0.6, 0)
-		var pts := PackedVector2Array([tip, cx + Vector2(-side * s * 0.5, -s * 0.75), cx + Vector2(-side * s * 0.5, s * 0.75)])
-		draw_colored_polygon(pts, on if side == PlayerInput.curve_side else off)
-	var fs := int(maxf(10.0 * unit, 9))
-	var label := "CURVE"
-	var ts := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
-	draw_string(_font, b.center + Vector2(-ts.x * 0.5, b.r + fs * 1.1), label, HORIZONTAL_ALIGNMENT_CENTER, -1, fs,
-		Color(1, 1, 1, minf(1.0, a * 1.4)))
-
-
 func _draw() -> void:
 	var a := Settings.controls_opacity
 	var sz := get_viewport_rect().size
@@ -438,17 +466,14 @@ func _draw() -> void:
 		if edit_mode and b.id == selected_id:
 			draw_arc(b.center, b.r + 6.0 * unit, 0, TAU, 48, Color(1.0, 0.8, 0.3), 3.0 * unit, true)
 		if edit_mode and b.id.begins_with("ab_"):
-			var fs0 := int(maxf(b.r * 0.5, 10))
-			draw_string(_font, b.center + Vector2(-fs0 * 0.3, fs0 * 0.35), b.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs0, Color.WHITE)
-			continue
-		if edit_mode and b.id == "curve":
-			_draw_curve(b, a, unit)
+			# The layout editor shows the icons of the agent you played last.
+			var last := str(GameData.match_setup.get("agent", ""))
+			if last == "" and not GameData.agent_order.is_empty():
+				last = GameData.agent_order[0]
+			_draw_icon(GameData.ability_icon(last, b.id.substr(3)), b.center, b.r, Color.WHITE)
 			continue
 		if b.id.begins_with("ab_"):
 			_draw_ability(b, a, unit)
-			continue
-		if b.id == "curve":
-			_draw_curve(b, a, unit)
 			continue
 		var fs := int(maxf(b.r * (0.42 if b.label.length() <= 4 else 0.3), 10))
 		var tsize := _font.get_string_size(b.label, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
@@ -464,6 +489,13 @@ func _is_toggled(b: TButton) -> bool:
 
 
 
+func _draw_icon(tex: Texture2D, center: Vector2, r: float, tint: Color) -> void:
+	if tex == null:
+		return
+	var side := r * 1.34
+	draw_texture_rect(tex, Rect2(center - Vector2(side, side) * 0.5, Vector2(side, side)), false, tint)
+
+
 func _draw_ability(b: TButton, a: float, unit: float) -> void:
 	var kit: AbilityKit = kit_provider.call() if kit_provider.is_valid() else null
 	if kit == null:
@@ -473,8 +505,10 @@ func _draw_ability(b: TButton, a: float, unit: float) -> void:
 	var col := Color(0.45, 0.85, 1.0) if slot != "X" else Color(1.0, 0.8, 0.3)
 	draw_circle(b.center, b.r, Color(col, (0.4 if b.touch != -1 else 0.22) * a / 0.55) if ready else Color(0.2, 0.2, 0.22, 0.4 * a / 0.55))
 	draw_arc(b.center, b.r, 0, TAU, 40, Color(col, (0.95 if ready else 0.35) * a / 0.55), 2.2 * unit, true)
-	var fs := int(b.r * 0.62)
-	draw_string(_font, b.center + Vector2(-fs * 0.32, fs * 0.25), slot, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.95 if ready else 0.45))
+	var recharging := float(kit.recharge_left.get(slot, 0.0)) if slot != "X" else 0.0
+	var counting := recharging > 0.0 and int(kit.charges.get(slot, 0)) <= 0
+	_draw_icon(GameData.ability_icon(str(kit.agent.get("id", "")), slot), b.center, b.r,
+		Color(1, 1, 1, 0.96 if ready else (0.22 if counting else 0.4)))
 	if slot == "X":
 		var k := float(kit.ult_points) / float(maxi(kit.ult_needed(), 1)) if not kit.unlimited else 1.0
 		draw_arc(b.center, b.r + 4 * unit, -PI * 0.5, -PI * 0.5 + TAU * k, 40, Color(1, 0.8, 0.3, 0.95), 3 * unit, true)
@@ -486,6 +520,17 @@ func _draw_ability(b: TButton, a: float, unit: float) -> void:
 		for i in cap:
 			var px := b.center + Vector2((i - (cap - 1) * 0.5) * 9 * unit, b.r + 8 * unit)
 			draw_circle(px, 3 * unit, Color(col, 0.95) if i < n else Color(1, 1, 1, 0.25))
-		var rc := float(kit.recharge_left.get(slot, 0.0))
-		if rc > 0.0 and n < cap:
-			draw_string(_font, b.center + Vector2(-b.r, -b.r - 4 * unit), "%ds" % ceili(rc), HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, int(12 * unit), Color(1, 1, 1, 0.8))
+		if counting:
+			# Nothing left until it recharges: the seconds sit big on the dimmed icon.
+			var big := int(b.r * 0.72)
+			var at := b.center + Vector2(-b.r, big * 0.36)
+			draw_string_outline(_font, at, "%d" % ceili(recharging), HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, big, int(maxf(5 * unit, 2)), Color(0, 0, 0, 0.8))
+			draw_string(_font, at, "%d" % ceili(recharging), HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, big, Color.WHITE)
+		elif recharging > 0.0 and n < cap:
+			draw_string(_font, b.center + Vector2(-b.r, -b.r - 4 * unit), "%ds" % ceili(recharging), HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, int(12 * unit), Color(1, 1, 1, 0.8))
+		# Zap Rift says what a tap will do right now.
+		if str(kit.ability(slot).get("type", "")) == "rendezvous" and PlayerInput.rift_note != "":
+			var note_at := b.center + Vector2(-b.r * 2, b.r + 27 * unit)
+			var note_col := Color(1.0, 0.5, 0.45) if PlayerInput.rift_note == "TOO FAR" else Color(1.0, 0.86, 0.45)
+			draw_string_outline(_font, note_at, PlayerInput.rift_note, HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(14 * unit), int(maxf(4 * unit, 2)), Color(0, 0, 0, 0.85))
+			draw_string(_font, note_at, PlayerInput.rift_note, HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(14 * unit), note_col)

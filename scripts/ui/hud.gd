@@ -133,6 +133,26 @@ static func blind_strength(left: float) -> float:
 	return clampf(left / 0.5, 0.0, 1.0)
 
 
+## While an ability is in your hand: how to use it.
+func _draw_held_hint(sz: Vector2, u: float) -> void:
+	var kind := PlayerInput.held_kind
+	if kind == "":
+		return
+	var c := Vector2(sz.x * 0.5, sz.y * 0.645)
+	var w := (580.0 if kind == "flash" else 450.0) * u
+	draw_rect(Rect2(c.x - w * 0.5, c.y - 30 * u, w, 66 * u if kind == "flash" else 42 * u), Color(0, 0, 0, 0.45))
+	if kind == "flash":
+		var col := Color(1.0, 0.85, 0.4)
+		for side in [-1.0, 1.0]:
+			var tip := c + Vector2(side * 250 * u, 0)
+			draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-side * 34 * u, -22 * u), tip + Vector2(-side * 34 * u, 22 * u)]), col)
+			draw_line(tip + Vector2(-side * 34 * u, 0), tip + Vector2(-side * 70 * u, 0), col, 8 * u)
+		_text(c + Vector2(-170 * u, 0), "SWIPE TO THROW", int(22 * u), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 340 * u)
+		_text(c + Vector2(-170 * u, 24 * u), "left = left flash   •   right = right flash", int(14 * u), Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 340 * u)
+	else:
+		_text(c + Vector2(-200 * u, 0), "TAP THE RIFT BUTTON AGAIN TO PLACE IT", int(19 * u), Color(1.0, 0.85, 0.45), HORIZONTAL_ALIGNMENT_CENTER, 400 * u)
+
+
 ## Deon: distance to your anchor, green while you can teleport, red when out of range.
 func _draw_anchor_info(sz: Vector2, u: float) -> void:
 	if player == null or player.kit == null or AbilityWorld.current == null:
@@ -146,9 +166,14 @@ func _draw_anchor_info(sz: Vector2, u: float) -> void:
 	var reach := float(ab.get("params", {}).get("range", 20.0))
 	var d := Vector2(anchor.global_position.x - player.global_position.x, anchor.global_position.z - player.global_position.z).length()
 	var ok := d <= reach
-	var txt := ("ANCHOR %d m" % int(d)) if ok else ("ANCHOR OUT OF RANGE  %d / %d m" % [int(d), int(reach)])
+	var txt := ("RIFT %d m" % int(d)) if ok else ("RIFT OUT OF RANGE  %d / %d m" % [int(d), int(reach)])
+	if d <= AbilityWorld.ANCHOR_PICKUP_RANGE:
+		txt = "RIFT AT YOUR FEET: tap to pick it up"
 	var col := Color(0.55, 1.0, 0.6) if ok else Color(1.0, 0.45, 0.4)
-	_text(Vector2(sz.x * 0.5 - 80 * u, sz.y * 0.80), txt, int(17 * u), col)
+	# Kept above the ability buttons so it never sits on their icons.
+	var at := Vector2(sz.x * 0.5, sz.y * 0.69)
+	draw_rect(Rect2(at.x - 190 * u, at.y - 20 * u, 380 * u, 28 * u), Color(0, 0, 0, 0.4))
+	_text(at + Vector2(-190 * u, 0), txt, int(17 * u), col, HORIZONTAL_ALIGNMENT_CENTER, 380 * u)
 
 
 func _update_vision() -> void:
@@ -212,6 +237,7 @@ func _draw() -> void:
 		return
 
 	_draw_anchor_info(sz, u)
+	_draw_held_hint(sz, u)
 
 	# Looking through a reflex sight (rifles / SMGs)
 	# Sights are drawn on the real aim point (aim_c), the same spot as the hip crosshair.
@@ -286,9 +312,19 @@ func _draw() -> void:
 		_text(Vector2(28 * u, sz.y - 84 * u - i * 20 * u), tags[i][0], int(15 * u), tags[i][1])
 	if player.kit and not Settings.use_touch_ui():
 		var k := player.kit
-		var line := "%s   C:%d  Q:%d  E:%d  X:%s   (keys Z X E V)" % [k.agent.get("name", ""), k.charges.C, k.charges.Q, k.charges.E,
-			"READY" if k.ult_ready() else "%d/%d" % [k.ult_points, k.ult_needed()]]
-		_text(Vector2(28 * u, sz.y - 70 * u - tags.size() * 20 * u), line, int(14 * u), Color(1, 1, 1, 0.8))
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		var y := sz.y - 70 * u - tags.size() * 20 * u
+		_text(Vector2(28 * u, y), str(k.agent.get("name", "")), int(14 * u), Color(1, 1, 1, 0.8))
+		var x := 28 * u + 74 * u
+		var keys := {"C": "Z", "Q": "X", "E": "E", "X": "V"}   # keyboard keys
+		for slot in keys:
+			var tex := GameData.ability_icon(str(k.agent.get("id", "")), slot)
+			if tex:
+				draw_texture_rect(tex, Rect2(x, y - 20 * u, 26 * u, 26 * u), false, Color(1, 1, 1, 0.95 if k.can_use(slot) else 0.35))
+			var count := ("READY" if k.ult_ready() else "%d/%d" % [k.ult_points, k.ult_needed()]) if slot == "X" else "x%d" % int(k.charges[slot])
+			_text(Vector2(x + 29 * u, y - 8 * u), count, int(13 * u), Color(1, 1, 1, 0.85))
+			_text(Vector2(x + 29 * u, y + 7 * u), "key %s" % keys[slot], int(10 * u), Color(1, 1, 1, 0.5))
+			x += (100 if slot != "X" else 80) * u
 
 	# --- Bottom-centre: weapon & ammo -------------------------------------------
 	if st:

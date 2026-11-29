@@ -54,7 +54,10 @@ func _data_tests() -> void:
 		for slot in ["C", "Q", "E", "X"]:
 			if GameData.agent(id).abilities[slot].get("pre_round", false):
 				others += 1
-	check(others == 2, "nothing else can be used before the round (%d pre-round abilities)" % others)
+	check(others == 3 and _ab("deon", "E").get("pre_round", false),
+		"only Highglide, Watcher and Zap Rift can be used before the round (%d)" % others)
+	check(float(_ab("deon", "E").params.recharge) == 30.0 and float(_ab("deon", "E").params.pre_round_cooldown) == 3.0,
+		"Zap Rift: every 30 s, or 3 s before the round starts")
 	var cb := _ab("blaze", "Q")
 	check(cb.get("signature", false) and int(cb.start) == 1 and int(cb.max) == 2 and int(cb.price) > 0,
 		"Flashorb is Blaze's signature: 1 free, a 2nd to buy")
@@ -343,23 +346,125 @@ func _range_tests() -> void:
 	if pops.size() == 2:
 		check((pops[0] - start).dot(right) > 1.0, "right setting curves right")
 		check((pops[1] - start).dot(right) < -1.0, "left setting curves left")
-	PlayerInput.curve_side = 1.0
+	check(_ab("blaze", "Q").params.curve_deg >= 85.0 and float(_ab("blaze", "Q").params.speed) * float(_ab("blaze", "Q").params.pop_time) > 10.0,
+		"the flare travels more than 10 m along its curve")
+	if pops.size() == 2:
+		var side_m := absf((pops[0] - start).dot(right))
+		check(side_m > 5.0, "and ends more than 5 m to the side (%.1f m)" % side_m)
+
+	section("Blaze holds the flash and swipes to throw")
+	w.clear_all()
 	var tc: TouchControls = rs.touch
-	tc._process(0.0)
-	var curve_btn: TouchControls.TButton = null
+	var ai: AbilityInput = rs.ability_input
+	p.global_position = bot.global_position + Vector3(0, 0, 14)
+	p.rotation = Vector3.ZERO
+	p.kit.fill_for_training()
+	PlayerInput.reset()
+	tc.reset_touches()
+	await _wait(3)
+	check(not tc.buttons.any(func(bt): return bt.id == "curve"), "there is no curve button any more")
+	var qb: TouchControls.TButton = null
 	for bt in tc.buttons:
-		if bt.id == "curve":
-			curve_btn = bt
-	check(curve_btn != null and curve_btn.shown, "Blaze gets the left/right curve button")
-	if curve_btn:
-		tc._press(curve_btn)
-		check(PlayerInput.curve_side == -1.0, "tapping it switches to left")
-		tc._press(curve_btn)
-		check(PlayerInput.curve_side == 1.0, "and back to right")
-	rs.set_agent("aria")
-	tc._process(0.0)
-	check(curve_btn != null and not curve_btn.shown, "other agents don't see it")
+		if bt.id == "ab_Q":
+			qb = bt
+	var sz := tc.get_viewport_rect().size
+	var at_btn := Vector2(qb.anchor.x * sz.x, qb.anchor.y * sz.y)
+	var thrown := []
+	var cb2 := func(spec): if spec.kind == "curveball": thrown.append(spec)
+	w.effect_spawned.connect(cb2)
+	_touch(tc, 0, at_btn, true)
+	await _frames(3)
+	_touch(tc, 0, at_btn, false)
+	await _frames(3)
+	check(ai.holding == "Q" and PlayerInput.held_kind == "flash", "one tap takes the flare into his hand")
+	check(p.weapons.held_item != null and p.weapons.held_item.visible, "the flare shows in first person")
+	check(thrown.is_empty(), "and nothing is thrown yet")
+	var yaw := p.rotation.y
+	var spot := Vector2(sz.x * 0.72, sz.y * 0.42)
+	_touch(tc, 1, spot, true)
+	for i in 6:
+		_slide(tc, 1, spot + Vector2(sz.y * 0.025 * (i + 1), 0), Vector2(sz.y * 0.025, 0))
+		await _frames(1)
+	_touch(tc, 1, spot + Vector2(sz.y * 0.15, 0), false)
+	await _frames(4)
+	check(thrown.size() == 1 and float(thrown[0].side) == 1.0, "swipe right: a right flash")
+	check(is_equal_approx(p.rotation.y, yaw) and PlayerInput.look_delta == Vector2.ZERO, "the swipe doesn't turn the view")
+	check(ai.holding == "" and p.weapons.held_item == null, "the gun comes back after the throw")
+	await _wait(50)
+	p.kit.fill_for_training()
+	# Press the button and slide left in one go.
+	_touch(tc, 0, at_btn, true)
+	await _frames(1)
+	for i in 5:
+		_slide(tc, 0, at_btn - Vector2(sz.y * 0.025 * (i + 1), 0), Vector2(-sz.y * 0.025, 0))
+		await _frames(1)
+	_touch(tc, 0, at_btn - Vector2(sz.y * 0.125, 0), false)
+	await _frames(4)
+	check(thrown.size() == 2 and float(thrown[1].side) == -1.0, "press the button and slide left: a left flash")
+	await _wait(50)
+	p.kit.fill_for_training()
+	# Second tap puts it away.
+	for i in 2:
+		_touch(tc, 0, at_btn, true)
+		await _frames(3)
+		_touch(tc, 0, at_btn, false)
+		await _frames(3)
+	check(ai.holding == "" and thrown.size() == 2, "tapping the button again puts the flare away, nothing thrown")
+	# FIRE puts it away too.
+	_touch(tc, 0, at_btn, true)
+	await _frames(3)
+	_touch(tc, 0, at_btn, false)
+	await _frames(3)
+	PlayerInput.fire_held = true
+	await _frames(3)
+	PlayerInput.fire_held = false
+	check(ai.holding == "", "FIRE puts the flare away")
+	# A reset (new round, full-screen map) drops it.
+	_touch(tc, 0, at_btn, true)
+	await _frames(3)
+	_touch(tc, 0, at_btn, false)
+	await _frames(3)
+	PlayerInput.reset()
+	await _frames(3)
+	check(ai.holding == "" and p.weapons.held_item == null, "a new round takes it out of his hand")
+	w.effect_spawned.disconnect(cb2)
+
+	section("Zap Rift: hold it, then place it")
+	rs.set_agent("deon")
+	w.clear_all()
+	PlayerInput.reset()
+	var base := bot.global_position + Vector3(3, 0, 20)
+	p.global_position = base
+	await _wait(3)
+	await _tap_slot("E")
+	check(ai.holding == "E" and PlayerInput.rift_note == "PLACE" and w.anchor_of(p) == null, "first tap: the rift is in his hand")
+	await _tap_slot("E")
+	check(ai.holding == "" and w.anchor_of(p) != null, "second tap: placed at his feet")
+	check(PlayerInput.rift_note == "PICK UP", "standing by it the button says PICK UP")
+	p.global_position = base + Vector3(0, 0, 12)
+	await _wait(3)
+	await _frames(2)
+	check(PlayerInput.rift_note == "TELEPORT", "12 m away it says TELEPORT")
+	await _tap_slot("E")
+	await _wait(60)
+	check(Vector2(p.global_position.x - base.x, p.global_position.z - base.z).length() < 0.6, "tap teleports him to it")
+	check(float(p.kit.recharge_left.get("E", 0.0)) > 0.0 or int(p.kit.charges.E) > 0, "the charge is spent and recharging")
+	await _tap_slot("E")
+	check(w.anchor_of(p) == null, "tap while standing by it picks it up, even while recharging")
+	await _tap_slot("E")
+	await _tap_slot("E")
+	check(w.anchor_of(p) != null, "and he can place it again")
+	p.global_position = base + Vector3(0, 0, 24)
+	await _wait(3)
+	await _frames(2)
+	check(PlayerInput.rift_note == "TOO FAR", "24 m away it says TOO FAR")
+	w.clear_all()
+	p.kit.fill_for_training()
 	rs.set_agent("blaze")
+	p.global_position = base          # back onto the floor for the next checks
+	p.velocity = Vector3.ZERO
+	p.health.reset(0)
+	await _wait(10)
 
 	section("Blaze heals by touching his flames")
 	w.clear_all()
@@ -383,6 +488,32 @@ func _range_tests() -> void:
 	await _wait(60)
 	rs.queue_free()
 	await _wait(5)
+
+
+func _touch(tc: TouchControls, index: int, pos: Vector2, pressed: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = index
+	e.position = pos
+	e.pressed = pressed
+	tc._input(e)
+
+
+func _slide(tc: TouchControls, index: int, pos: Vector2, rel: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = index
+	e.position = pos
+	e.relative = rel
+	tc._input(e)
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _tap_slot(slot: String) -> void:
+	PlayerInput.ability_slot = slot
+	await _frames(3)
 
 
 func _buy_phase_tests() -> void:

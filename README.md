@@ -12,7 +12,7 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
   The host picks teams, mode and bot difficulty; empty slots become bots. If a friend disconnects, a bot takes over.
   After the match the host can bring everyone back to the room.
 - **Agents** (8): Aria, Blaze (Assault agents) · Major, Vatic (Control agents) · Scout, Tremor (Recon agents) ·
-  Shifa, Deon (Anchor agents), each with C / Q / E (signature) / X (ultimate). Pick your agent in Training (switch any time), in the main menu for bot
+  Shifa, Deon (Anchor agents), each with three abilities (one is the signature) and an ultimate. Every ability has its own icon. Pick your agent in Training (switch any time), in the main menu for bot
   matches, and in the friends lobby (one of each per team). Every agent has the same height and hitboxes.
   Abilities are bought in the buy phase, the signature is free each round, and ultimates charge from kills, deaths,
   plants, defuses and the two ultimate orbs in mid. Bots use abilities too.
@@ -51,10 +51,15 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
   shots and purchases; the host checks them and sends the results back.
 
 ## Abilities
-- Four ability buttons (C, Q, E, X) sit right of centre. The dots show charges, a number shows the recharge time,
-  and the ring on X fills with ultimate points.
+- Four round icon buttons sit right of centre: three abilities and the gold ultimate. The same icons show in agent
+  select, the buy menu and the ability descriptions (`assets/icons/abilities/<agent>_<slot>.png`; the slot letters
+  C / Q / E / X are only internal names in the data and in this file). The dots show charges, a number shows the
+  recharge time, and the ring on the ultimate fills with ultimate points.
 - Throwables fly where you aim. Self abilities (dash, updraft, heal) fire instantly. **Smokes** and **Artillery Strike**
-  open the tactical map: tap spots, then CONFIRM.
+  open the tactical map: tap spots, then CONFIRM. It is the same labelled map as the zoomed minimap (turned the same
+  way). A smoke is a solid violet disc at its true size, tagged with its number and place; if it will move into a
+  doorway, the disc is drawn there. Your team's smokes also show on the minimap and the zoomed map. Smokes in the
+  world are completely solid and only turn see-through while they fade out (last 0.6 s).
 - **Recon Drone**: you steer it with your aim, FIRE tags an enemy, and it ends after 7 s or when shot down.
 - **Healing Orb** heals the teammate you aim at, or yourself. **Resurrection** revives the fallen teammate you aim at.
 - **Flashes** (Flashorb, Shatterflash): when a flash pops, each player in range with a clear view of it (walls and smokes
@@ -66,7 +71,7 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
   arrival (CAN be hit again, can't shoot until it ends). Everyone sees a marker at the destination.
   Foresight: 0.5 s / 0.4 s / 0.3 s. Prophecy Gate: 1.6 s / 0.5 s / 0.6 s.
 - **Watcher** (Deon's trap): spots an enemy within 7 m in its line of sight, arms for 0.5 s, then slows (50%, 6 s)
-  and reveals them. It has 20 HP, so shoot it to destroy it. Press C again within 5 m to pick it back up (charge
+  and reveals them. It has 20 HP, so shoot it to destroy it. Press its button again within 5 m to pick it back up (charge
   returned); a destroyed trap is gone for the round.
 - **Map**: every way onto a site (main choke, link, heaven path) is 8 m wide, exactly one controller smoke.
   Both teams start in their own spawn room behind their own barriers (red for attackers, blue for
@@ -80,17 +85,21 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
   small standing spread). Each next bullet climbs; pause briefly and the gun resets. A Raptor tapped
   about 3 times a second fires every shot as a "first shot"; 3-round bursts need a ~0.6 s pause.
   Only attackers can pick up or plant the spike.
-- **Zap Rift**: the anchor is an object on the floor; teleport to it from anywhere within 20 m (the HUD shows the
-  distance, red when out of range). Stand on it and press E to pick it up and place it elsewhere.
+- **Zap Rift**: tap once to hold the rift, tap again to place it at your feet. From up to 20 m away, tap to teleport
+  to it, once every 30 s. Within 2.5 m, tap to pick it up and place it again. The button says what a tap will do
+  (HOLD / PLACE / TELEPORT / PICK UP / TOO FAR). It works before the round, where it recharges in 3 s.
 - **Shatterflash** needs a wall: the charge sticks to it, the far side glows as it builds up, then it bursts out the
   far side. Flashes blind anyone looking at them, teammates and the thrower included.
-- **Before the round** (buy phase) only Shifa's Blight Field, Aria's Highglide and Deon's Watcher can be used.
+- **Before the round** (buy phase) only Aria's Highglide and Deon's Watcher and Zap Rift can be used.
 - **Signatures**: Blaze's Flashorb (1 free, buy a 2nd, two kills give one back), Aria's Excel (two kills
   recharge it). Recharging: Smokes and Veil 30 s, Fault Spike 35 s, Healing Orb 40 s, Recon Gun 40 s,
   Zap Rift 30 s.
-- **Flashorb** curves left or right: the arrow button next to the abilities (B on desktop) picks the side.
+- **Flashorb**: tap to take the flare into Blaze's hand, then swipe left or right to throw it curving that way (or
+  press the button and slide in one motion). Swipes don't turn the view while the flare is held, so aim first.
+  Tap the button again, FIRE or switch weapon to put it away. Arrow keys on desktop. The flare flies about 10 m
+  along its curve and ends about 6 m to the side.
 - **Blaze** starts healing as soon as he touches his own fire, and keeps healing for 3 s after.
-- **Leech**: each bullet is one charge (up to 8). Press Q again to put it away. **Innate Hunter**: kills leave a slow field.
+- **Leech**: each bullet is one charge (up to 8). Press its button again to put it away. **Innate Hunter**: kills leave a slow field.
 - **Blessing of the Holyfire**: if you die or 10 s pass, you return to the marker with full health. No kill is given.
 - **Firewall / Flames** heal Blaze when he touches them. **Dread Vision** and **Fault Spike** go through walls.
 - **Agents**: each agent has their own model (female body: Aria, Shifa; male body: the other six) with their own
@@ -118,7 +127,7 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
 - Right side: drag anywhere to aim. Dragging from the big **FIRE** button aims while shooting.
 - Buttons: FIRE (two: right and top-left), AIM, JUMP, CROUCH (toggle), R (reload), II (menu).
 - **Default layout** (the one from your editor screenshot): small FIRE mid-left, big FIRE bottom right,
-  AIM / JUMP down the right edge, CROUCH + R along the bottom, abilities C Q E X in an arc along the bottom,
+  AIM / JUMP down the right edge, CROUCH + R along the bottom, the four ability icons in an arc along the bottom,
   primary + secondary boxes bottom centre, knife box top right. Ammo counter sits right of centre so it never
   hides behind the slot boxes.
 - **Jump cancels aim, and stands you up.** Jumping while scoped lowers the gun; jumping while crouched
@@ -160,8 +169,8 @@ Helpers for playing on a phone; all are in Settings -> Controls.
 - **Flush placement**: every entrance is 8 m (links into the courtyard 6 m) and listed in `FoundryMap.ENTRANCES`.
   A big smoke (radius >= 3.5 m: Smokes, Veil...) that lands within 4.5 m of an entrance centres on
   it and seals it exactly. Shifa's wall is now 5 x 1.6 = **8 m** and snaps across an entrance when you face it.
-- **Wall hologram**: tap **C** and a hush wall appears where it will go (cyan = free spot, **green = locked
-  flush across an entrance**). Tap C again or FIRE to place it; another ability, a weapon switch or dying cancels it.
+- **Wall hologram**: tap the wall ability and a hush wall appears where it will go (cyan = free spot, **green = locked
+  flush across an entrance**). Tap it again or FIRE to place it; another ability, a weapon switch or dying cancels it.
 
 ## Map look (Foundry, original industrial pass; restyled in v0.2.3 below)
 Gameplay geometry is unchanged; the look is layered on top (`scripts/world/maps/foundry_dressing.gd`,
@@ -243,10 +252,12 @@ Frame-drop pass. Everything below keeps the picture the same; nothing was measur
 
 Roles: Assault, Recon, Control, Anchor. Objective: the Core. Guns: Sidekick, Hush, Hammer, Wasp, Kestrel, Raptor, Longbow, Combat Knife.
 
-| Agent | Role | C | Q | E | X |
+Each agent's origin and story are in [docs/AGENTS.md](docs/AGENTS.md) and on the STORY button in agent select.
+
+| Agent | Role | Ability 1 | Ability 2 | Ability 3 | Ultimate |
 |---|---|---|---|---|---|
 | Aria | Assault | Smokescreen | Highglide (pre-round) | Excel (dash, signature) | Enraged Gust: enemies within 12 m float for 4 s, no shooting or abilities |
-| Blaze | Assault | Firewall (heals Blaze) | Flashorb (curves, signature) | Flames (heals Blaze) | Blessing of the Holyfire: 15 s, heals 8 HP/s, bullets burn 5 dmg/s for 5 s |
+| Blaze | Assault | Firewall (heals Blaze) | Flashorb (hold + swipe to curve, signature) | Flames (heals Blaze) | Blessing of the Holyfire: 15 s, heals 8 HP/s, bullets burn 5 dmg/s for 5 s |
 | Major | Control | Stun Grenade: deafen + daze 2 s | Molotov | Smokes (3 map smokes) | Artillery Strike |
 | Shifa | Anchor | Blight Field: map-placed, 12 m, 8 s, enemies slower + 2 dmg/s | Boost: allies in 12 m +15% for 6 s | Healing Orb | Resurrection |
 | Scout | Recon | Recon Drone | Seeker: slow heat-seeking missile, 40 HP, 30 dmg + 2 s ping | Recon Gun: ball pings enemies, 80 HP, shootable | Total Lock: seal A, B or Mid entrances for 6 s |
@@ -256,9 +267,16 @@ Roles: Assault, Recon, Control, Anchor. Objective: the Core. Guns: Sidekick, Hus
 
 All numbers live in `data/agents.json` and `data/weapons.json`.
 
+## Rounds and the end of a match
+- Each buy phase is headed **ROUND n**. The last round of a half says **LAST ROUND BEFORE SWITCH**; the next says
+  **SIDES SWITCHED**. At the switch guns, shields, credits, ability charges, ultimate points and the loss bonus all
+  reset. The score and your K/D/A carry on.
+- When a match ends, the MVP moment plays (tap to skip), then the results screen has **BACK TO LOBBY** (host or solo)
+  or **LEAVE ROOM** (a friend; the host moves the whole room back).
+
 ## Agent select, quick-buy presets, MVP and Deathmatch
 
-- **Agent select** (tap the agent card on the main menu, or the agent button in a friends room): portrait grid with a role filter, your agent big in the middle (drag to turn it), role and ability panel (tap C / Q / E / X to read each ability), red LOCK IN. In a room, agents a teammate already locked are crossed out with their name and the squad's picks are listed.
+- **Agent select** (tap the agent card on the main menu, or the agent button in a friends room): portrait grid with a role filter, your agent big in the middle (drag to turn it), role and ability panel (tap an ability icon to read it, STORY for the agent's origin), red LOCK IN. In a room, agents a teammate already locked are crossed out with their name and the squad's picks are listed.
 - **Quick-buy presets** (Settings > Buy presets): define what SAVE, HALF and FULL buy (gun, pistol, shield, abilities). In the buy menu the three QUICK buttons buy exactly that, only what you can afford. An empty preset shows "SET X PRESET FIRST" and opens the settings tab.
 - **MVP ceremony**: at the end of a match the MVP agent spins in on the hangar stage with a banner, KDA / score cards and confetti. Match MVP = best player on the winning team, then the TEAM MVP of the other side. Tap to skip.
 - **Deathmatch**: free-for-all, 8 players. You and any friends in the room, bots fill the rest (or all bots when you play alone). Random gun on every respawn, respawn after 3 s far from the others, no abilities, buying or spike. Ends at 30 kills or after 6:00 (edit `data/modes.json`). Pick it in the main menu mode row or as the host in a room.
@@ -287,7 +305,7 @@ godot --headless --fixed-fps 60 --path . res://tests/match_tests.tscn           
 godot --headless --fixed-fps 60 --path . res://tests/agent_tests.tscn                 # agents & every ability
 godot --headless --fixed-fps 60 --path . res://tests/batch2_tests.tscn                # flashes, teleport window, trap, ...
 godot --headless --fixed-fps 60 --path . res://tests/fix_tests.tscn                   # buy menu, map taps, crosshair, bot paths
-godot --headless --fixed-fps 60 --path . res://tests/rules_tests.tscn                 # pre-round, signatures, trap pickup, curve side
+godot --headless --fixed-fps 60 --path . res://tests/rules_tests.tscn                 # pre-round, signatures, trap pickup, swipe flash, Zap Rift
 godot --headless --fixed-fps 60 --path . res://tests/ux_tests.tscn                    # settings, layout, tap pickup, hands, lobby, aim, quick buy, assist
 # multiplayer: run both at once on one machine
 godot --headless --path . res://tests/net_test.tscn -- --role=host

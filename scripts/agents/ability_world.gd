@@ -79,6 +79,33 @@ func snap_enabled() -> bool:
 	return host != null and host.get("map") is FoundryMap
 
 
+## Where a map-placed smoke really appears: pulled back inside the ability's range, then moved
+## into a doorway if one is close. The placement screen uses this too, so it shows the truth.
+static func smoke_spot(target: Vector3, from: Vector3, p: Dictionary, snap: bool) -> Dictionary:
+	var tp := target
+	var flat := Vector3(tp.x - from.x, 0, tp.z - from.z)
+	if flat.length() > float(p.get("range", 999.0)):
+		tp = from + flat.normalized() * float(p.range)
+	var pos := Vector3(tp.x, 0.0, tp.z)
+	var snapped := false
+	if snap and float(p.get("radius", 0.0)) >= 3.5:
+		var sn := FoundryMap.snap_to_entrance(pos)
+		pos = sn.pos
+		snapped = sn.snapped
+	return {"pos": pos, "snapped": snapped}
+
+
+## The smokes a team has up right now: [{pos, radius, left}] (team -1 = every smoke).
+func smokes_of(team: int) -> Array:
+	var out := []
+	for n in effects.values():
+		if n is SmokeCloud and is_instance_valid(n) and not n.is_queued_for_deletion():
+			var owner_team := int(n.spec.get("team", -1))
+			if team < 0 or owner_team < 0 or owner_team == team:
+				out.append({"pos": n.global_position, "radius": n.radius, "left": maxf(n.duration - n.t, 0.0)})
+	return out
+
+
 ## aim: {origin: Vector3, dir: Vector3, targets: Array[Vector3] (map abilities)}
 func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 	var kit: AbilityKit = caster.kit
@@ -105,7 +132,7 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 	match str(ab.get("type", "")):
 		"throw_smoke":
 			kit.consume(slot)
-			_throw(origin, dir, p, team, cid, {"kind": "smoke", "radius": p.radius, "duration": p.duration})
+			_throw(origin, dir, p, team, cid, {"kind": "smoke", "radius": p.radius, "duration": p.duration, "team": team})
 		"molly":
 			kit.consume(slot)
 			_throw(origin, dir, p, team, cid, {"kind": "area", "style": "fire", "radius": p.radius,
@@ -119,14 +146,8 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 				if not kit.can_use(slot):
 					break
 				kit.consume(slot)
-				var tp: Vector3 = t
-				if Vector2(tp.x - caster.global_position.x, tp.z - caster.global_position.z).length() > float(p.range):
-					var flat := Vector3(tp.x - caster.global_position.x, 0, tp.z - caster.global_position.z).normalized()
-					tp = caster.global_position + flat * float(p.range)
-				var smoke_pos := Vector3(tp.x, 0.0, tp.z)
-				if snap_enabled() and float(p.radius) >= 3.5:
-					smoke_pos = FoundryMap.snap_to_entrance(smoke_pos).pos
-				spawn({"kind": "smoke", "pos": smoke_pos, "radius": p.radius, "duration": p.duration})
+				var smoke_pos: Vector3 = smoke_spot(t, caster.global_position, p, snap_enabled()).pos
+				spawn({"kind": "smoke", "pos": smoke_pos, "radius": p.radius, "duration": p.duration, "team": team})
 		"orbital":
 			var targets2: Array = aim.get("targets", [])
 			if targets2.is_empty():
@@ -252,6 +273,9 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 			if not kit.can_use(slot):
 				return false
 			kit.consume(slot)
+			# Before the round starts the rift only needs a few seconds to charge again.
+			if host != null and host.has_method("abilities_locked") and host.abilities_locked():
+				kit.recharge_left[slot] = float(p.get("pre_round_cooldown", 3.0))
 			_teleport(caster, anchor.global_position + Vector3(0, 0.05, 0), p)
 		"drone":
 			kit.consume(slot)
@@ -565,7 +589,7 @@ func pre_round_allowed(ab: Dictionary) -> bool:
 
 
 const TRAP_PICKUP_RANGE := 5.0
-const ANCHOR_PICKUP_RANGE := 2.0
+const ANCHOR_PICKUP_RANGE := 2.5
 
 
 ## Deon's anchor for this body (works on the host and on clients).
@@ -854,6 +878,7 @@ class Effect extends Node3D:
 
 
 class SmokeCloud extends Effect:
+	const FADE_SECONDS := 0.6
 	var radius := 4.0
 	var _mesh: MeshInstance3D
 	var _body: StaticBody3D
@@ -867,9 +892,9 @@ class SmokeCloud extends Effect:
 		sm.radial_segments = 20
 		sm.rings = 10
 		_mesh.mesh = sm
+		# Solid: nothing at all shows through. It only turns see-through while it fades out.
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.52, 0.56, 0.62, 0.96)
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(0.52, 0.56, 0.62, 1.0)
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mat.roughness = 1.0
 		mat.rim_enabled = true
@@ -895,9 +920,11 @@ class SmokeCloud extends Effect:
 		Sfx.play_at("land", global_position, 2.0, 0.6)
 
 	func step(_dt: float) -> void:
-		if duration - t < 1.0:
-			var k := clampf(duration - t, 0.0, 1.0)
-			(_mesh.material_override as StandardMaterial3D).albedo_color.a = 0.96 * k
+		if duration - t < FADE_SECONDS:
+			var k := clampf((duration - t) / FADE_SECONDS, 0.0, 1.0)
+			var mat := _mesh.material_override as StandardMaterial3D
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.albedo_color.a = k
 			if k < 0.4:
 				_body.collision_layer = 0
 

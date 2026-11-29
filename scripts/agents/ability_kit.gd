@@ -92,6 +92,16 @@ func round_reset() -> void:
 	_kills = {}
 
 
+## Side switch: back to how the match began (bought charges and ultimate points are gone).
+func match_reset() -> void:
+	for slot in ["C", "Q", "E"]:
+		charges[slot] = int(ability(slot).get("start", 0))
+		recharge_left[slot] = 0.0
+	ult_points = 0
+	kill_counter = 0
+	_kills = {}
+
+
 func max_charges(slot: String) -> int:
 	return int(ability(slot).get("max", 1))
 

@@ -13,6 +13,7 @@ var _buttons: Array = []   # [{button, kind, id}]
 var _panel: PanelContainer
 var _refresh_t := 0.0
 var _ability_label: Label
+var _title: Label
 
 
 func _ready() -> void:
@@ -39,10 +40,10 @@ func _ready() -> void:
 
 	var header := HBoxContainer.new()
 	root.add_child(header)
-	var t := Label.new()
-	t.text = "BUY"
-	t.add_theme_font_size_override("font_size", 28)
-	header.add_child(t)
+	_title = Label.new()
+	_title.text = "BUY"
+	_title.add_theme_font_size_override("font_size", 22)
+	header.add_child(_title)
 	_credits = Label.new()
 	_credits.add_theme_font_size_override("font_size", 26)
 	_credits.add_theme_color_override("font_color", Color(0.45, 1.0, 0.65))
@@ -236,6 +237,14 @@ func _process(dt: float) -> void:
 func refresh() -> void:
 	var st := manager.human_stats
 	_credits.text = "%d CREDITS" % st.credits
+	var round_number := manager.round_no
+	var note := ""
+	if MatchRules.is_last_before_switch(manager.mode, round_number):
+		note = "  •  LAST ROUND BEFORE SWITCH"
+	elif MatchRules.is_switch_round(manager.mode, round_number):
+		note = "  •  SIDES SWITCHED"
+	_title.text = "ROUND %d%s" % [round_number, note]
+	_title.add_theme_color_override("font_color", MatchHud.SWITCH_AMBER if note != "" else Color.WHITE)
 	var kit := st.kit
 	if kit:
 		_ability_label.text = "ABILITIES  •  %s (%s)" % [kit.agent.get("name", ""), kit.agent.get("role", "")]
@@ -252,7 +261,12 @@ func refresh() -> void:
 			price = kit.price(e.id)
 			var n := int(kit.charges[e.id])
 			var cap := kit.max_charges(e.id)
-			b.text = "[%s] %s\n%s   %d/%d" % [e.id, ab.get("name", ""), "FREE" if price == 0 else str(price), n, cap]
+			b.text = "%s\n%s   %d/%d" % [ab.get("name", ""), "FREE" if price == 0 else str(price), n, cap]
+			b.icon = GameData.ability_icon(str(kit.agent.get("id", "")), e.id)
+			b.expand_icon = true
+			b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			b.add_theme_constant_override("icon_max_width", 46)
+			b.add_theme_constant_override("h_separation", 8)
 			b.disabled = not kit.can_buy(e.id) or price > st.credits
 			b.modulate = Color(0.55, 1.0, 0.7) if n >= cap else Color.WHITE
 			var sell: Button = e.get("sell")
@@ -303,10 +317,24 @@ func show_ability_info() -> Control:
 		var ab := kit.ability(slot)
 		var l := Label.new()
 		var tag := "ULTIMATE" if slot == "X" else ("SIGNATURE" if ab.get("signature", false) else "%d credits" % int(ab.get("price", 0)))
-		l.text = "[%s]  %s   (%s)\n%s" % [slot, str(ab.get("name", "")).to_upper(), tag, ab.get("description", "")]
+		l.text = "%s   (%s)\n%s" % [str(ab.get("name", "")).to_upper(), tag, ab.get("description", "")]
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.add_theme_font_size_override("font_size", 18)
-		v.add_child(l)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 18)
+		var pic := TextureRect.new()
+		pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		pic.texture = GameData.ability_icon(str(kit.agent.get("id", "")), slot)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.custom_minimum_size = Vector2(60, 60)
+		pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if slot == "X":
+			pic.modulate = Color(1.0, 0.82, 0.35)
+		row.add_child(pic)
+		row.add_child(l)
+		v.add_child(row)
 	var close := Button.new()
 	close.text = "CLOSE"
 	close.custom_minimum_size = Vector2(0, 56)

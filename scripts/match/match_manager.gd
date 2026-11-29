@@ -332,10 +332,18 @@ func start_round() -> void:
 
 	var half_start := MatchRules.is_half_start(mode, round_no)
 	var ot := MatchRules.is_overtime(mode, round_no)
+	var switched := MatchRules.is_switch_round(mode, round_no)
+	if switched:
+		loss_streak = [0, 0]   # the new half starts with a clean economy too
 	world.clear_all()
 	_spawn_orbs()
 	for s in stats:
-		s.kit.round_reset()
+		if switched:
+			s.kit.match_reset()
+			s.death_primary = ""
+			s.death_sidearm = "sidekick"
+		else:
+			s.kit.round_reset()
 		bodies[s.id].status.clear()
 		if half_start:
 			s.credits = int(mode.economy.start)
@@ -392,14 +400,7 @@ func start_round() -> void:
 	_set_phase(Phase.BUY, float(mode.get("buy_time", 30.0)))
 	if net_mode == "host":
 		Net.send_round_start(round_no, _spawn_list())
-	round_started.emit(round_no)
-	var side_txt := "ATTACK" if side_of_team(0) == MatchRules.Side.ATTACK else "DEFEND"
-	var label := "ROUND %d" % round_no
-	if half_start and round_no > 1:
-		label = "SIDES SWAPPED  •  " + label
-	if ot:
-		label = "OVERTIME  •  " + label
-	announce.emit("%s  —  %s" % [label, side_txt], Color(1, 1, 1))
+	round_started.emit(round_no)   # every phone writes its own heading (match_hud.gd)
 
 
 func _set_phase(p: Phase, duration: float) -> void:
@@ -449,6 +450,8 @@ func _physics_process(dt: float) -> void:
 	match phase:
 		Phase.BUY:
 			time_left -= dt
+			for s in stats:
+				s.kit.tick(dt)   # only abilities usable before the round can be recharging here
 			if time_left <= 0.0:
 				_begin_combat()
 		Phase.COMBAT:
@@ -856,13 +859,8 @@ func _end_round(res: Dictionary) -> void:
 		_match_over = true
 		winner_team = w
 	_set_phase(Phase.ROUND_END, float(mode.get("match_end_time" if _match_over else "round_end_time", 7.0)))
-	round_ended.emit(info)
-	var won_by_me := win_team == 0
-	var reason_txt: String = {"elimination": "ELIMINATION", "time": "TIME EXPIRED", "detonation": "CORE DETONATED",
-		"defuse": "CORE DEFUSED"}.get(res.reason, "")
-	announce.emit(("ROUND WON" if won_by_me else "ROUND LOST") + "  •  " + reason_txt,
-		Color(0.4, 1.0, 0.7) if won_by_me else Color(1.0, 0.4, 0.35))
-	Sfx.play("round_win" if won_by_me else "round_lose", -1.0)
+	round_ended.emit(info)   # every phone writes its own WON / LOST banner (match_hud.gd)
+	Sfx.play("round_win" if win_team == viewer_team() else "round_lose", -1.0)
 
 
 ## Free-for-all modes override these.
@@ -1046,7 +1044,8 @@ func _kit_snapshots() -> Dictionary:
 ## A friend used an ability: the host validates it with their kit and runs it.
 func remote_ability(peer: int, slot: String, aim: Dictionary) -> void:
 	var s := stats_for_peer(peer)
-	if s == null or not s.alive or phase != Phase.COMBAT or not guard.rate_ok(peer, "ability", 150):
+	# The buy phase is let through too: AbilityWorld only allows the "before the round" abilities then.
+	if s == null or not s.alive or not (phase == Phase.COMBAT or phase == Phase.BUY) or not guard.rate_ok(peer, "ability", 150):
 		return
 	var body: BotCombatant = bodies[s.id]
 	var origin: Vector3 = aim.get("origin", body.eye_position())
@@ -1323,6 +1322,7 @@ func apply_round_end(info: Dictionary) -> void:
 	score = info.score
 	round_history.append(info)
 	_set_phase(Phase.ROUND_END, float(mode.get("round_end_time", 7.0)))
+	round_ended.emit(info)
 	var won: bool = int(info.winner_team) == (human_stats.team if human_stats else 0)
 	Sfx.play("round_win" if won else "round_lose", -1.0)
 
