@@ -530,7 +530,7 @@ func _crouch_interact_tests() -> void:
 	check(float(m.plant_progress.get(p.stats.id, 0.0)) > 0.4, "the plant progresses while crouched")
 	check(absf(BotCombatant.crouch_drop_of(p) - 0.55) < 0.001, "bots know to aim lower at a crouched player")
 	var net_row: Array = m.net_bodies().filter(func(r): return r[0] == p.stats.id)[0]
-	check(net_row[3] == true, "friends see you crouched (network crouch flag)")
+	check((int(net_row[3]) & MatchManager.STANCE_CROUCH) != 0, "friends see you crouched (network crouch flag)")
 	PlayerInput.interact_held = false
 	await _wait(30)
 	check(not p.crouched and p.head.position.y > 1.55, "letting go stands you back up")

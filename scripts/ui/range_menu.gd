@@ -42,6 +42,17 @@ func _ready() -> void:
 	title.add_theme_font_size_override("font_size", 26)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
+	header.add_theme_constant_override("separation", 12)
+	# Always in view, whichever tab is open: the way out of Training.
+	var leave := _button("EXIT TRAINING", exit_training)
+	leave.name = "ExitTraining"
+	leave.custom_minimum_size = Vector2(210, 56)
+	var red := StyleBoxFlat.new()
+	red.bg_color = Color(0.68, 0.2, 0.19)
+	red.set_corner_radius_all(6)
+	for state in ["normal", "hover", "pressed", "focus"]:
+		leave.add_theme_stylebox_override(state, red)
+	header.add_child(leave)
 	var resume := _button("RESUME", func(): close())
 	resume.custom_minimum_size = Vector2(170, 56)
 	header.add_child(resume)
@@ -63,6 +74,12 @@ func _fit() -> void:
 	_panel.scale = Vector2(s, s)
 	_panel.pivot_offset = _panel.size * 0.5
 	_panel.position = sz * 0.5 - _panel.size * 0.5
+
+
+func exit_training() -> void:
+	PlayerInput.enabled = true
+	PlayerInput.reset()
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
 func open() -> void:
@@ -225,9 +242,6 @@ func _build_range() -> Control:
 	v.add_child(_button("RESET POSITION", func():
 		player.respawn()
 		close()))
-	v.add_child(_button("QUIT TO MAIN MENU", func():
-		PlayerInput.enabled = true
-		get_tree().change_scene_to_file("res://scenes/main.tscn")))
 	return v
 
 
@@ -267,11 +281,22 @@ func _build_settings() -> Control:
 	v.add_child(_slider("Button size", 0.7, 1.4, 0.05, Settings.button_scale, func(x): Settings.button_scale = x))
 	v.add_child(_slider("Controls opacity", 0.2, 1.0, 0.05, Settings.controls_opacity, func(x): Settings.controls_opacity = x))
 	v.add_child(_slider("Crosshair height", 0.0, Player.AIM_RAISE_MAX, 0.5, Settings.crosshair_height, func(x): Settings.crosshair_height = x))
+	var climb := CheckButton.new()
+	climb.name = "CrosshairFollowsSpray"
+	climb.text = "Crosshair and scope move with your spray"
+	climb.add_theme_font_size_override("font_size", 19)
+	climb.button_pressed = Settings.crosshair_follows_spray
+	climb.toggled.connect(func(on):
+		Settings.crosshair_follows_spray = on
+		Settings.save_settings())
+	v.add_child(climb)
 	var all_b := Button.new()
 	all_b.text = "ALL SETTINGS / EDIT BUTTON LAYOUT"
 	all_b.custom_minimum_size = Vector2(420, 56)
 	all_b.add_theme_font_size_override("font_size", 19)
-	all_b.pressed.connect(func(): SettingsScreen.open(get_tree().current_scene))
+	all_b.pressed.connect(func():
+		var screen := SettingsScreen.open(get_tree().current_scene)
+		screen.tree_exited.connect(func(): climb.set_pressed_no_signal(Settings.crosshair_follows_spray)))
 	v.add_child(all_b)
 	var q := HBoxContainer.new()
 	var ql := Label.new()

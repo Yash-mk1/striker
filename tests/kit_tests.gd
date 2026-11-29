@@ -150,7 +150,7 @@ func _unit_in_match() -> void:
 	a.global_position = e.global_position + Vector3(0, 0, 9)
 	a.kit = AbilityKit.new(GameData.agent("aria"))
 	a.kit.ult_points = 99
-	check(m.world.activate(a, "X", {}), "Aria casts Enraged Gust")
+	check(m.world.activate(a, "X", {"origin": a.eye_position(), "dir": Vector3(0, 0, -1)}), "Aria casts Enraged Gust")
 	e.controller = "ai"
 	await _wait(80)
 	check(e.global_position.y > y0 + 1.5, "the enemy is lifted into the air (%.1f m)" % (e.global_position.y - y0))

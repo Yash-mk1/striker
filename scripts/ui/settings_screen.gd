@@ -80,6 +80,13 @@ func _controls_tab() -> Control:
 	v.add_child(_slider("Look sensitivity", 0.2, 3.0, 0.05, Settings.look_sensitivity, "%.2f", func(x): Settings.look_sensitivity = x))
 	v.add_child(_slider("Aim (ADS) sensitivity", 0.2, 1.5, 0.05, Settings.ads_sensitivity, "%.2f", func(x): Settings.ads_sensitivity = x))
 	v.add_child(_slider("Crosshair height (0 = centre)", 0.0, Player.AIM_RAISE_MAX, 0.5, Settings.crosshair_height, "%.1f°", func(x): Settings.crosshair_height = x))
+	var climb := CheckButton.new()
+	climb.name = "CrosshairFollowsSpray"
+	climb.text = "Crosshair and scope move with your spray (shows where bullets are going)"
+	climb.button_pressed = Settings.crosshair_follows_spray
+	climb.add_theme_font_size_override("font_size", 22)
+	climb.toggled.connect(func(on): Settings.crosshair_follows_spray = on)
+	v.add_child(climb)
 	v.add_child(_slider("All buttons size", 0.6, 1.6, 0.05, Settings.button_scale, "%.2fx", func(x): Settings.button_scale = x; Settings.changed.emit()))
 	v.add_child(_slider("Buttons opacity", 0.2, 1.0, 0.05, Settings.controls_opacity, "%.2f", func(x): Settings.controls_opacity = x))
 	var aa := HBoxContainer.new()
@@ -375,7 +382,7 @@ func _profile_tab() -> Control:
 	ver.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
 	v.add_child(ver)
 	var log_btn := Button.new()
-	log_btn.text = "COPY ERROR LOG (paste it to Piyush / in chat if something broke)"
+	log_btn.text = "COPY ERROR LOG"
 	log_btn.custom_minimum_size = Vector2(0, 56)
 	log_btn.add_theme_font_size_override("font_size", 18)
 	log_btn.pressed.connect(func():

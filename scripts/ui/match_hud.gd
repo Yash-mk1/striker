@@ -179,7 +179,7 @@ func _draw() -> void:
 
 
 ## Footstep markers: a small chevron on a ring round the crosshair points to every enemy that is
-## running nearby (walking and crouching stay silent, like the real sound). Brighter = closer.
+## running nearby (walking, crouching, jumping and dashing show nothing). Brighter = closer.
 const STEP_RANGE := 26.0
 func _draw_footsteps(sz: Vector2, u: float, my_team: int) -> void:
 	var me: Node3D = manager.human
@@ -195,8 +195,7 @@ func _draw_footsteps(sz: Vector2, u: float, my_team: int) -> void:
 			continue
 		if b.stats.team == my_team or not b.stats.alive:
 			continue
-		var spd: float = b.horizontal_speed() if b.has_method("horizontal_speed") else 0.0
-		if spd < 4.8:
+		if not (b.has_method("is_running") and b.is_running()):
 			continue
 		var local := inv * (b.global_position - me.global_position)
 		var d := Vector2(local.x, local.z).length()

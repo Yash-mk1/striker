@@ -147,7 +147,10 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 					break
 				kit.consume(slot)
 				var smoke_pos: Vector3 = smoke_spot(t, caster.global_position, p, snap_enabled()).pos
-				spawn({"kind": "smoke", "pos": smoke_pos, "radius": p.radius, "duration": p.duration, "team": team})
+				var smoke := {"kind": "smoke", "pos": smoke_pos, "radius": p.radius, "duration": p.duration, "team": team}
+				if p.has("color"):
+					smoke["color"] = p.color        # e.g. Vatic's dark purple veil
+				spawn(smoke)
 		"orbital":
 			var targets2: Array = aim.get("targets", [])
 			if targets2.is_empty():
@@ -184,12 +187,9 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 			kit.consume(slot)
 			var fdir := Vector3(dir.x, 0, dir.z).normalized()
 			var start := caster.global_position + fdir * 1.2
-			var length := float(p.length)
-			var q := PhysicsRayQueryParameters3D.create(start + Vector3.UP * 0.5, start + Vector3.UP * 0.5 + fdir * length, 1)
-			var hit := get_world_3d().direct_space_state.intersect_ray(q)
-			if not hit.is_empty():
-				length = maxf(start.distance_to(hit.position) - 0.3, 1.5)
-			spawn({"kind": "firewall", "pos": Vector3(start.x, 0.0, start.z), "yaw": atan2(fdir.x, fdir.z), "length": length,
+			# Walls and buildings don't stop it: the full length always comes out.
+			spawn({"kind": "firewall", "pos": Vector3(start.x, 0.0, start.z), "yaw": atan2(fdir.x, fdir.z), "length": p.length,
+				"travel": p.get("travel_speed", 0.0),
 				"height": p.height, "duration": p.duration, "dps": p.dps, "heal": p.heal_caster, "team": team, "caster": cid, "label": ab.name})
 		"curveball":
 			kit.consume(slot)
@@ -307,8 +307,11 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 			host.revive_body(dead, caster)
 		"gust":
 			kit.consume(slot)
-			spawn({"kind": "gust", "pos": Vector3(caster.global_position.x, caster.global_position.y, caster.global_position.z),
-				"radius": p.radius, "float": p.float_time, "team": team, "caster": cid})
+			# A long straight line in the direction she faces (like Tremor's line), not a circle round her.
+			var gdir := Vector3(dir.x, 0, dir.z)
+			gdir = gdir.normalized() if gdir.length() > 0.01 else Vector3.FORWARD
+			spawn({"kind": "gust", "pos": caster.global_position, "dir": gdir,
+				"length": p.length, "width": p.width, "float": p.float_time, "team": team, "caster": cid})
 		"holyfire":
 			kit.consume(slot)
 			var hd := float(p.duration)
@@ -652,10 +655,22 @@ func _live_trap(caster: Node) -> Node3D:
 	return t
 
 
-## Picks a placed (not destroyed, not triggered) trap back up and returns its charge.
+## Deon's placed Watcher for this body (works on the host and on clients).
+func trap_of(body: Node) -> Trap:
+	var cid := _cid(body)
+	var meta: Variant = body.get_meta("trap") if body.has_meta("trap") else null
+	if meta != null and is_instance_valid(meta) and not (meta as Node).is_queued_for_deletion():
+		return meta
+	for e in effects.values():
+		if e is Trap and is_instance_valid(e) and not e.is_queued_for_deletion() and int(e.spec.get("caster", -99)) == cid:
+			return e
+	return null
+
+
+## Picks a placed trap back up and returns its charge. Not once it has spotted someone (or been destroyed).
 func _pick_up_trap(caster: Node3D, slot: String) -> bool:
 	var t := _live_trap(caster)
-	if t == null or t.global_position.distance_to(caster.global_position) > TRAP_PICKUP_RANGE:
+	if t == null or (t as Trap).armed or t.global_position.distance_to(caster.global_position) > TRAP_PICKUP_RANGE:
 		return false
 	var kit: AbilityKit = caster.kit
 	kit.charges[slot] = mini(int(kit.charges[slot]) + 1, kit.max_charges(slot))
@@ -774,10 +789,15 @@ func clear_all() -> void:
 
 ## True if `pos` is inside any smoke (used for the in-smoke screen overlay).
 func point_in_smoke(pos: Vector3) -> bool:
+	return smoke_at(pos) != null
+
+
+## The smoke a point is inside (null if none).
+func smoke_at(pos: Vector3) -> SmokeCloud:
 	for n in effects.values():
 		if n is SmokeCloud and is_instance_valid(n) and n.global_position.distance_to(pos) < n.radius * 0.95:
-			return true
-	return false
+			return n
+	return null
 
 
 func moving_effects() -> Array:
@@ -879,6 +899,8 @@ class Effect extends Node3D:
 
 class SmokeCloud extends Effect:
 	const FADE_SECONDS := 0.6
+	const GREY := Color(0.52, 0.56, 0.62)
+	var color := GREY
 	var radius := 4.0
 	var _mesh: MeshInstance3D
 	var _body: StaticBody3D
@@ -894,11 +916,14 @@ class SmokeCloud extends Effect:
 		_mesh.mesh = sm
 		# Solid: nothing at all shows through. It only turns see-through while it fades out.
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.52, 0.56, 0.62, 1.0)
+		var tint: Array = spec.get("color", [])
+		if tint.size() == 3:
+			color = Color(float(tint[0]), float(tint[1]), float(tint[2]))
+		mat.albedo_color = Color(color, 1.0)
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mat.roughness = 1.0
 		mat.rim_enabled = true
-		mat.rim = 0.4
+		mat.rim = 0.4 if color == GREY else 0.08     # a bright edge would wash out a dark smoke
 		_mesh.material_override = mat
 		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_mesh.position.y = radius * 0.55
@@ -1444,6 +1469,8 @@ class Drone extends Effect:
 
 class FireWall extends Effect:
 	var _blockers: Array = []
+	var _segments: Array = []     # per piece: [distance along the line, [its nodes], its vision blocker]
+	var reach := 0.0              # how far the fire has raced out so far
 
 	func build() -> void:
 		rotation.y = float(spec.yaw)
@@ -1489,14 +1516,24 @@ class FireWall extends Effect:
 			glow.material_override = AbilityWorld.mat_unshaded(col, 0.45)
 			glow.position = Vector3(0, float(spec.height) * 0.4, z)
 			add_child(glow)
+			_segments.append([i * length / n, [parts, glow], b])
+		_grow()
 		Sfx.play_at("land", global_position, 2.0, 1.5)
+
+	## Lights each piece as the front of the fire reaches it ("travel" 0 = all at once).
+	func _grow() -> void:
+		var speed := float(spec.get("travel", 0.0))
+		reach = float(spec.length) if speed <= 0.0 else minf(t * speed, float(spec.length))
+		for seg in _segments:
+			var lit: bool = reach >= float(seg[0])
+			for node in seg[1]:
+				node.visible = lit
+			(seg[2] as StaticBody3D).collision_layer = MASK_SMOKE if lit and duration - t >= 0.6 else 0
 
 	var _tick := 0.0
 
 	func step(dt: float) -> void:
-		if duration - t < 0.6:
-			for b in _blockers:
-				b.collision_layer = 0
+		_grow()
 		if not authority:
 			return
 		_tick -= dt
@@ -1510,7 +1547,7 @@ class FireWall extends Effect:
 				continue
 			var rel: Vector3 = b.global_position - global_position
 			var along := rel.dot(fwd)
-			if along < -0.5 or along > float(spec.length) + 0.5:
+			if along < -0.5 or along > reach + 0.5:
 				continue
 			var side := (rel - fwd * along)
 			side.y = 0.0
@@ -1520,6 +1557,10 @@ class FireWall extends Effect:
 					AbilityWorld.start_fire_heal(world, b, float(spec.heal))
 				continue
 			if side.length() > 1.1:
+				continue
+			# Fire that runs inside or past a wall doesn't burn someone on the other side of it.
+			var on_line := global_position + fwd * clampf(along, 0.0, reach) + Vector3.UP
+			if not world._clear_line(on_line, Vector3(b.global_position.x, on_line.y, b.global_position.z), Ballistics.MASK_WORLD):
 				continue
 			if enemy_of_team(b):
 				b.health.take_hit({"amount": maxi(1, int(round(float(spec.dps) * 0.25))), "zone": "body",
@@ -1814,6 +1855,7 @@ class Trap extends Effect:
 	var stats: CombatantStats = null
 	var _target: Node3D = null
 	var _arm_left := -1.0
+	var armed := false            # it has spotted someone: it's being used and can't be picked up
 	var _scan := 0.0
 	var _light: MeshInstance3D
 
@@ -1875,6 +1917,7 @@ class Trap extends Effect:
 				continue
 			if world._clear_line(global_position + Vector3(0, 0.3, 0), b.global_position + Vector3(0, 1.0, 0), MASK_SMOKE):
 				_target = b
+				armed = true
 				_arm_left = float(spec.arm)
 				b.status.apply("revealed", float(spec.reveal))
 				Sfx.play_at("spike_beep", global_position, 4.0, 1.5)
@@ -1884,6 +1927,7 @@ class Trap extends Effect:
 
 	func on_event(event: String, data: Variant) -> void:
 		if event == "armed":
+			armed = true
 			_light.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.2, 0.15))
 			Sfx.play_at("spike_beep", global_position, 4.0, 1.5)
 		else:
@@ -2013,31 +2057,47 @@ static func particles(parent: Node3D, col: Color, amount: int, radius: float, up
 	return pt
 
 
-## Aria's Enraged Gust: every enemy within the radius is lifted and hangs helpless in the air.
 class GustBurst extends Effect:
+	## Aria's Enraged Gust: a straight blast of wind. The strip on the floor is exactly what it hits.
 	var _swirls: Dictionary = {}    # body -> particles following it while it's in the air
 
 	func build() -> void:
 		duration = float(spec.float) + 0.3
-		var r := float(spec.radius)
-		var dome := MeshInstance3D.new()
-		var sph := SphereMesh.new()
-		sph.radius = 1.0
-		sph.height = 1.0
-		sph.is_hemisphere = true
-		dome.mesh = sph
-		var dmat := AbilityWorld.mat_unshaded(Color(0.75, 0.95, 1.0), 0.25, true)
-		dome.material_override = dmat
-		add_child(dome)
-		var dtw := dome.create_tween()
-		dtw.set_parallel(true)
-		dtw.tween_property(dome, "scale", Vector3(r, r * 0.35, r), 0.45)
-		dtw.tween_property(dmat, "albedo_color:a", 0.0, 0.6)
-		AbilityWorld.ring_fx(self, r, Color(0.7, 0.95, 1.0), 0.7, 0.3)
-		AbilityWorld.ring_fx(self, r * 0.7, Color(0.85, 1.0, 1.0), 0.9, 1.2)
-		var pt := AbilityWorld.particles(self, Color(0.8, 0.95, 1.0), 60, r * 0.6, 6.0, 1.0, 0.3)
+		var length := float(spec.length)
+		var w := float(spec.width)
+		var dir: Vector3 = spec.dir
+		# Local +Z runs along the gust (look_at points -Z, so look the opposite way).
+		look_at(global_position - Vector3(dir.x, 0, dir.z), Vector3.UP)
+		var strip := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(w, 0.04, 1.0)
+		strip.mesh = bm
+		var smat := AbilityWorld.mat_unshaded(Color(0.7, 0.95, 1.0), 0.5)
+		strip.material_override = smat
+		strip.position = Vector3(0, 0.06, 0.5)
+		strip.scale = Vector3(1, 1, 0.05)
+		add_child(strip)
+		# The strip shoots out to full length, then fades.
+		var tw := strip.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(strip, "scale:z", length, 0.25)
+		tw.tween_property(strip, "position:z", length * 0.5, 0.25)
+		tw.tween_property(smat, "albedo_color:a", 0.0, 1.4).set_delay(0.5)
+		# Thin wind streaks racing down the line. They start a few metres out so they don't fill her screen.
+		var pt := AbilityWorld.particles(self, Color(0.85, 0.97, 1.0), 70, 0.4, 0.0, 0.5, 0.1)
+		var streak := BoxMesh.new()
+		streak.size = Vector3(0.025, 0.025, 0.9)
+		pt.mesh = streak
+		pt.material_override = AbilityWorld.mat_unshaded(Color(0.85, 0.97, 1.0), 0.55)
+		pt.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		pt.emission_box_extents = Vector3(w * 0.5, 0.7, (length - 3.0) * 0.5)
+		pt.position = Vector3(0, 1.0, (length + 3.0) * 0.5)
+		pt.direction = Vector3(0, 0, 1)
+		pt.spread = 2.0
+		pt.initial_velocity_min = 8.0
+		pt.initial_velocity_max = 14.0
 		pt.one_shot = true
-		pt.explosiveness = 0.8
+		pt.explosiveness = 0.6
 		Sfx.play_at("jump", global_position, 6.0, 0.45)
 		if not authority:
 			return
@@ -2045,17 +2105,24 @@ class GustBurst extends Effect:
 		for b in world._bodies():
 			if not b.health.alive or b == c or not enemy_of_team(b):
 				continue
-			var d := Vector2(b.global_position.x - global_position.x, b.global_position.z - global_position.z).length()
-			if d <= r:
+			if covers(b.global_position):
 				b.status.apply("float", float(spec.float), 1.0, c)
 				world._notify_status(b, "float", float(spec.float), 1.0)
 
+	## True if a point is inside the strip (walls don't stop the wind, like Tremor's line).
+	func covers(point: Vector3, margin := 0.0) -> bool:
+		var dir: Vector3 = spec.dir
+		var rel := point - global_position
+		rel.y = 0.0
+		var along := rel.dot(dir)
+		return along >= -margin and along <= float(spec.length) + margin \
+			and (rel - dir * along).length() <= float(spec.width) * 0.5 + margin
+
 	func step(_dt: float) -> void:
-		# Visual only (works on every phone): wind swirls around anyone hanging in the air nearby.
-		var r := float(spec.radius) + 2.0
+		# Visual only (works on every phone): wind swirls around anyone hanging in the air along the line.
 		for b in world._bodies():
 			var airborne: bool = b.health.alive and b.global_position.y > global_position.y + 0.6 \
-				and Vector2(b.global_position.x - global_position.x, b.global_position.z - global_position.z).length() <= r
+				and covers(b.global_position, 2.0)
 			if airborne and not _swirls.has(b):
 				var pt := AbilityWorld.particles(self, Color(0.85, 0.97, 1.0), 24, 0.6, 1.5, 0.6, 0.12)
 				pt.top_level = true

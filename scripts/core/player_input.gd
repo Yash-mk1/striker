@@ -20,6 +20,7 @@ var held_slot := ""               # ability held in the hand ("" = none), set by
 var held_kind := ""               # "flash" or "rift"
 var swipe_throw := 0              # Flashorb swipe: 1 = to the right, -1 = to the left
 var put_away := false             # tapped the held flash's button again
+var trap_note := ""             # what the Watcher button will do (PICK UP / PLACED / "")
 var rift_note := ""               # what the Zap Rift button does right now
 var enabled := true
 

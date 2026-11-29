@@ -249,9 +249,9 @@ func _effect_tests() -> void:
 	p.global_position = bot.global_position + Vector3(0, 0, 8)
 	p.velocity = Vector3.ZERO
 	await _wait(5)
-	check(w.activate(p, "X", {}), "Enraged Gust used")
+	check(w.activate(p, "X", {"origin": p.eye_position(), "dir": Vector3(0, 0, -1)}), "Enraged Gust used")
 	await _wait(3)
-	check(bot.status.has("float") and bot.status.time_left("float") > 3.5, "enemies within 12 m float for 4 s")
+	check(bot.status.has("float") and bot.status.time_left("float") > 3.5, "an enemy in the gust's line floats for 4 s")
 	check(not bot.status.can_act(), "floating enemies can't shoot or use abilities")
 	check(not p.status.has("float"), "Aria herself stays on the ground")
 	await _wait(_secs_a(4.2))

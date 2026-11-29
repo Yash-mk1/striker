@@ -117,6 +117,19 @@ func hitbox_rids() -> Array[RID]:
 	return out
 
 
+const RUNNING_FROM := 4.8     # walking tops out at 3.8 m/s (4.4 with a boost), running is 6.75
+const RUNNING_TO := 9.5       # anything faster is a dash, not footsteps
+
+
+## The one rule for "is this running": feet on the ground, standing, and faster than a walk.
+static func running_pace(speed: float, grounded: bool, low: bool) -> bool:
+	return grounded and not low and speed >= RUNNING_FROM and speed <= RUNNING_TO
+
+
+func is_running() -> bool:
+	return health.alive and running_pace(horizontal_speed(), is_on_floor(), crouched)
+
+
 func horizontal_speed() -> float:
 	return Vector2(velocity.x, velocity.z).length()
 
@@ -479,8 +492,11 @@ func _update_drone_camera() -> void:
 
 
 ## Screen position of the real aim point (where bullets go), for the crosshair.
-func aim_screen_point() -> Vector2:
-	var p := eye_position() - aim_basis().z * 50.0
+## `offset` (yaw right +, pitch up +, degrees) moves it the same way recoil moves a bullet.
+func aim_screen_point(offset := Vector2.ZERO) -> Vector2:
+	var basis_now := aim_basis()
+	var dir := (-basis_now.z).rotated(basis_now.x, deg_to_rad(offset.y)).rotated(Vector3.UP, deg_to_rad(-offset.x))
+	var p := eye_position() + dir * 50.0
 	if camera.is_position_behind(p):
 		return get_viewport().get_visible_rect().size * 0.5
 	return camera.unproject_position(p)

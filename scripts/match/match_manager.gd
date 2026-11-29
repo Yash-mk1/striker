@@ -1061,14 +1061,20 @@ func apply_effect(spec: Dictionary) -> void:
 		human.drone = world.effects.get(int(spec.id))
 
 
+const STANCE_CROUCH := 1
+const STANCE_RUN := 2
+
+
 func net_bodies() -> Array:
 	var out := []
 	for s in stats:
 		var b: Node3D = bodies[s.id]
 		var yaw: float = b.global_rotation.y + (PI if b is Player else 0.0)
 		var crouch: bool = b.crouched if b is Player else b.crouching
-		# [.., hidden in transit, blind time left in 0.1 s] (clients show the yellow flashed face)
-		out.append([s.id, b.global_position, yaw, crouch, b.current_weapon_id(), b.intangible,
+		# [id, pos, yaw, stance bits, gun, hidden in transit, blind time left in 0.1 s]
+		# (stance bits share one number so the snapshot doesn't grow: crouched, running)
+		var stance := (STANCE_CROUCH if crouch else 0) | (STANCE_RUN if b.is_running() and not b.intangible else 0)
+		out.append([s.id, b.global_position, yaw, stance, b.current_weapon_id(), b.intangible,
 			int(ceil(b.status.time_left("blind") * 10.0))])
 	return out
 
@@ -1304,7 +1310,8 @@ func apply_bodies(data: Array) -> void:
 			continue
 		var b: Node3D = bodies.get(id)
 		if b is BotCombatant:
-			b.net_target(e[1], float(e[2]), bool(e[3]), str(e[4]))
+			b.net_running = (int(e[3]) & STANCE_RUN) != 0
+			b.net_target(e[1], float(e[2]), (int(e[3]) & STANCE_CROUCH) != 0, str(e[4]))
 			if e.size() > 6:
 				var blind_left := int(e[6]) / 10.0
 				if blind_left > 0.0:

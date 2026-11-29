@@ -29,6 +29,7 @@ var rng := RandomNumberGenerator.new()
 var _models: Dictionary = {}               # weapon id -> Node3D viewmodel
 var _sight_cache: Dictionary = {}          # model name -> sight-line height
 var _recoil_punch := Vector2.ZERO          # visual camera punch in degrees (yaw, pitch)
+var _climb := Vector2.ZERO                 # where the next bullet will go, off the aim (yaw, pitch degrees)
 var _kick := 0.0                           # viewmodel kickback 0..1
 var _bob_t := 0.0
 var _land_dip := 0.0
@@ -140,6 +141,7 @@ func equip(idx: int, instant: bool = false) -> void:
 	if prev and prev.reloading:
 		prev.cancel_reload()
 	current = idx
+	_climb = Vector2.ZERO
 	var s: WeaponState = slots[idx]
 	equip_left = 0.0 if instant else float(s.def.get("equip_time", 0.75))
 	_equip_anim = 0.0 if instant else 1.0
@@ -225,6 +227,7 @@ func tick(dt: float) -> void:
 			st.cooldown = maxf(st.cooldown - dt, 0.0)
 
 	equip_left = maxf(equip_left - dt, 0.0)
+	_update_climb(dt, s)
 
 	# ADS
 	var can_ads := not s.is_melee() and not s.reloading and equip_left <= 0.0
@@ -264,6 +267,19 @@ func _begin_reload_fx(s: WeaponState) -> void:
 	ads = false
 	PlayerInput.ads_active = false
 	Sfx.play("reload", -4.0)
+
+
+## Follows the spray pattern the bullets are on, eased so a crosshair drawn with it glides.
+func _update_climb(dt: float, s: WeaponState) -> void:
+	var target := Vector2.ZERO
+	if not s.is_melee() and s.shots_in_burst > 0:
+		target = Ballistics.recoil_path_point(s.def, s.shots_in_burst)
+	_climb = _climb.lerp(target, clampf(dt * 22.0, 0.0, 1.0))
+
+
+## Degrees (yaw right +, pitch up +) from the aim point to where the next bullet goes, without its random wobble.
+func spray_climb() -> Vector2:
+	return _climb
 
 
 ## Training option: the magazine never empties and there's nothing to reload.

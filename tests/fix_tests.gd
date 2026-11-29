@@ -22,6 +22,7 @@ func _ready() -> void:
 	await _path_tests()
 	await _round_and_results_tests()
 	await _icon_and_story_tests()
+	await _round_two_tests()
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -404,4 +405,164 @@ func _icon_and_story_tests() -> void:
 		close.pressed.emit()
 		await _wait(5)
 	check(not is_instance_valid(sel.story_panel), "CLOSE shuts the story page")
+
+
+## Playtest round: Watcher pickup, Firewall through walls, straight-line gust, crosshair that follows
+## the spray, Training exit, dark Veil, arrows only for runners.
+func _round_two_tests() -> void:
+	var rs = load("res://scenes/range.tscn").instantiate()
+	get_tree().root.add_child(rs)
+	await _wait(20)
+	var p: Player = rs.player
+	var w: AbilityWorld = rs.world
+	var bot: TrainingBot = rs.map.lane_bots[0]
+	rs.set_bots_strafe(false)
+	rs.set_duel_bot(false)
+	var home := p.global_position
+
+	section("Watcher: pick it up from the button")
+	rs.set_agent("deon")
+	p.kit.unlimited = false
+	p.kit.charges.C = 1
+	p.global_position = bot.global_position + Vector3(0, 0, 25)
+	p.rotation = Vector3(0, PI, 0)
+	await _wait(5)
+	PlayerInput.ability_slot = "C"
+	await _wait(8)
+	check(w.trap_of(p) != null and p.kit.charges.C == 0, "the button places it")
+	check(PlayerInput.trap_note == "PICK UP", "standing by it, the button says PICK UP (%s)" % PlayerInput.trap_note)
+	var spot := p.global_position
+	p.global_position += Vector3(9, 0, 0)
+	await _wait(5)
+	check(PlayerInput.trap_note == "PLACED", "further than 5 m it says PLACED")
+	PlayerInput.ability_slot = "C"
+	await _wait(8)
+	check(w.trap_of(p) != null, "and a tap from there leaves it where it is")
+	p.global_position = spot
+	await _wait(5)
+	PlayerInput.ability_slot = "C"
+	await _wait(8)
+	check(w.trap_of(p) == null and p.kit.charges.C == 1, "back beside it, a tap picks it up and returns the charge")
+	PlayerInput.ability_slot = "C"
+	await _wait(8)
+	var trap: AbilityWorld.Trap = w.trap_of(p)
+	check(trap != null, "placed again")
+	trap.armed = true      # it has just spotted someone
+	await _wait(3)
+	check(PlayerInput.trap_note == "", "once it has spotted someone the button offers nothing")
+	check(not w.activate(p, "C", {}) and p.kit.charges.C == 0 and is_instance_valid(trap), "and it can't be picked up")
+	w.clear_all()
+
+	section("Firewall goes through walls")
+	rs.set_agent("blaze")
+	p.kit.fill_for_training()
+	var wall := StaticBody3D.new()
+	wall.collision_layer = 1
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(8, 4, 0.6)
+	cs.shape = box
+	wall.add_child(cs)
+	rs.add_child(wall)
+	p.global_position = home
+	p.rotation = Vector3.ZERO
+	wall.global_position = home + Vector3(0, 2, -5)
+	await _wait(5)
+	check(w.activate(p, "C", {"origin": p.eye_position(), "dir": Vector3(0, 0, -1)}), "Firewall cast at a wall 5 m ahead")
+	var fire: AbilityWorld.FireWall = w.effects.values().filter(func(e): return e is AbilityWorld.FireWall)[0]
+	check(absf(float(fire.spec.length) - 12.0) < 0.01, "the full 12 m comes out (%.1f)" % float(fire.spec.length))
+	await _wait(6)
+	check(fire.reach > 0.5 and fire.reach < 8.0, "it races outward rather than appearing at once (%.1f m after 0.1 s)" % fire.reach)
+	await _wait(60)
+	check(absf(fire.reach - 12.0) < 0.01, "and reaches 12 m, past the wall")
+	var lit: int = fire._blockers.filter(func(b): return b.collision_layer == AbilityWorld.MASK_SMOKE).size()
+	check(lit == fire._blockers.size(), "every piece blocks vision once the fire gets there")
+	wall.queue_free()
+	w.clear_all()
+
+	section("Enraged Gust is a straight line")
+	rs.set_agent("aria")
+	p.kit.fill_for_training()
+	var line_bot: TrainingBot = rs.map.lane_bots[0]
+	line_bot.health.reset(0)
+	line_bot.status.clear()
+	var ahead := line_bot.global_position
+	var cases := [[Vector3(0, 0, 18), true, "18 m straight ahead (out of the old 12 m circle)"],
+		[Vector3(7, 0, 6), false, "7 m off to the side"], [Vector3(0, 0, -6), false, "6 m behind her"],
+		[Vector3(0, 0, 27), false, "27 m ahead, past the end"]]
+	for c in cases:
+		line_bot.status.clear()
+		p.global_position = ahead + (c[0] as Vector3)
+		await _wait(3)
+		p.kit.fill_for_training()
+		w.activate(p, "X", {"origin": p.eye_position(), "dir": Vector3(0, 0, -1)})
+		await _wait(3)
+		check(line_bot.status.has("float") == bool(c[1]), "%s: %s" % [c[2], "lifted" if c[1] else "untouched"])
+		w.clear_all()
+	line_bot.status.clear()
+	p.global_position = home
+	p.velocity = Vector3.ZERO
+
+	section("Crosshair follows the spray")
+	p.rotation = Vector3.ZERO
+	p.weapons.give("raptor")
+	await _wait(90)
+	var was := Settings.crosshair_follows_spray
+	Settings.crosshair_follows_spray = true
+	var still := p.aim_screen_point()
+	check(p.weapons.spray_climb().length() < 0.05, "before firing it sits on the aim point")
+	PlayerInput.fire_held = true
+	await _wait(30)
+	var climb := p.weapons.spray_climb()
+	var shots: int = p.weapons.state().shots_in_burst
+	var want := Ballistics.recoil_path_point(p.weapons.state().def, shots)
+	check(shots >= 4 and climb.y > 1.0, "spraying moves it up (%.1f deg after %d shots)" % [climb.y, shots])
+	check(climb.distance_to(want) < 0.6, "to where the next bullet goes (off by %.2f deg)" % climb.distance_to(want))
+	var moved_up := p.aim_screen_point().y - p.aim_screen_point(climb).y
+	check(moved_up > 5.0, "on screen that is %.0f px above the old spot" % moved_up)
+	PlayerInput.fire_held = false
+	await _wait(70)
+	check(p.weapons.spray_climb().length() < 0.1, "it glides back once you stop")
+	check(still.distance_to(p.aim_screen_point()) < 3.0, "to the same place as before")
+	Settings.crosshair_follows_spray = true
+	Settings.save_settings()
+	Settings.crosshair_follows_spray = false
+	Settings.load_settings()
+	check(Settings.crosshair_follows_spray, "the switch is remembered after saving")
+	Settings.crosshair_follows_spray = was
+	Settings.save_settings()
+
+	section("Arrows only for runners")
+	check(Player.running_pace(6.75, true, false), "running shows an arrow")
+	check(not Player.running_pace(GameData.p("walk_speed", 3.8), true, false), "walking (shift / light push) doesn't")
+	check(not Player.running_pace(GameData.p("walk_speed", 3.8) * 1.15, true, false), "not even walking with a boost")
+	check(not Player.running_pace(2.6, true, true) and not Player.running_pace(6.75, true, true), "crouching doesn't")
+	check(not Player.running_pace(6.75, false, false), "jumping or falling doesn't")
+	check(not Player.running_pace(37.0, true, false), "a dash doesn't")
+
+	section("Veil is dark purple")
+	var veil: Array = GameData.agent("vatic").abilities.E.params.color
+	var dark := w.spawn({"kind": "smoke", "pos": home + Vector3(0, 0, -12), "radius": 4.0, "duration": 5.0, "color": veil}) as AbilityWorld.SmokeCloud
+	var grey := w.spawn({"kind": "smoke", "pos": home + Vector3(30, 0, -12), "radius": 4.0, "duration": 5.0}) as AbilityWorld.SmokeCloud
+	check(dark.color.b > dark.color.r and dark.color.r > dark.color.g and dark.color.get_luminance() < 0.2, "dark and purple")
+	check(grey.color == AbilityWorld.SmokeCloud.GREY, "other smokes stay grey")
+	check(w.smoke_at(dark.global_position + Vector3(0, 1.5, 0)) == dark, "inside it, the screen takes its colour")
+	rs.set_agent("vatic")
+	p.kit.fill_for_training()
+	w.clear_all()
+	await _wait(2)
+	w.activate(p, "E", {"targets": [home + Vector3(0, 0, -15)]})
+	var cast: Array = w.effects.values().filter(func(e): return e is AbilityWorld.SmokeCloud)
+	check(cast.size() == 1 and cast[0].color.get_luminance() < 0.2, "Vatic's own Veil comes out that way")
+
+	section("Training has an exit")
+	rs._open_menu()
+	await _wait(10)
+	var leave: Button = rs.menu.find_child("ExitTraining", true, false)
+	check(leave != null and leave.is_visible_in_tree() and leave.text == "EXIT TRAINING", "EXIT TRAINING sits at the top of the pause menu")
+	if leave != null:
+		var view := get_viewport().get_visible_rect()
+		check(view.encloses(leave.get_global_rect()), "fully on screen")
+	rs.queue_free()
+	await _wait(5)
 

@@ -60,10 +60,17 @@ static func _jett(bot, m, kit, side, ai, fighting, tdist) -> void:
 		bot._last_move = (bot.global_position - bot.target.global_position).normalized()
 		_use(bot, m, "E", _aim_at(bot, bot.target.global_position, false))
 		return
-	var gust_r := float(kit.param("X", "radius", 12.0)) - 1.0
-	if kit.can_use("X") and (_enemies_near(bot, m, gust_r) >= 2 or (fighting and tdist < gust_r)):
-		_use(bot, m, "X", {}, "aria_ult")
-		return
+	# Enraged Gust is a straight line: aim it at the enemy being fought, or into a group ahead.
+	var gust_reach := float(kit.param("X", "length", 22.0)) - 3.0
+	if kit.can_use("X"):
+		var at := Vector3.INF
+		if fighting and tdist < gust_reach:
+			at = bot.target.global_position
+		elif _enemies_near(bot, m, gust_reach) >= 2:
+			at = _threat(bot, m, gust_reach)
+		if at != Vector3.INF:
+			_use(bot, m, "X", _aim_at(bot, at, false), "aria_ult")
+			return
 	if side == MatchRules.Side.ATTACK and ai._executing and kit.can_use("C"):
 		_use(bot, m, "C", _aim_at(bot, _site_point(m, ai)), "jett_smoke")
 

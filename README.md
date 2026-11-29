@@ -16,7 +16,7 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
   matches, and in the friends lobby (one of each per team). Every agent has the same height and hitboxes.
   Abilities are bought in the buy phase, the signature is free each round, and ultimates charge from kills, deaths,
   plants, defuses and the two ultimate orbs in mid. Bots use abilities too.
-- **Training**: unlimited credits (every gun free), targets, strafing bots, wall-penetration test, spray wall, duel bot. A height barrier stops chained Highglides at 4 m
+- **Training**: unlimited credits (every gun free), targets, strafing bots, wall-penetration test, spray wall, duel bot. Tap II, then **EXIT TRAINING** to leave. A height barrier stops chained Highglides at 4 m
   (`RangeMap.HEIGHT_LIMIT`); matches have no barrier.
 - **Opening screen**: the IRONX artwork with the theme music (tap to skip, otherwise 6.5 s). The theme keeps playing
   in the main menu and fades out when you leave it. The artwork is also the app icon
@@ -72,7 +72,8 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
   Foresight: 0.5 s / 0.4 s / 0.3 s. Prophecy Gate: 1.6 s / 0.5 s / 0.6 s.
 - **Watcher** (Deon's trap): spots an enemy within 7 m in its line of sight, arms for 0.5 s, then slows (50%, 6 s)
   and reveals them. It has 20 HP, so shoot it to destroy it. Press its button again within 5 m to pick it back up (charge
-  returned); a destroyed trap is gone for the round.
+  returned). The button lights up and says PICK UP when you're close enough (PLACED when you're not). Once it has
+  spotted someone, or been destroyed, it can't be picked up.
 - **Map**: every way onto a site (main choke, link, heaven path) is 8 m wide, exactly one controller smoke.
   Both teams start in their own spawn room behind their own barriers (red for attackers, blue for
   defenders) and leave when the round starts.
@@ -84,6 +85,8 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
 - **Recoil**: the first bullet of a burst has no recoil and goes exactly to the crosshair (only the
   small standing spread). Each next bullet climbs; pause briefly and the gun resets. A Raptor tapped
   about 3 times a second fires every shot as a "first shot"; 3-round bursts need a ~0.6 s pause.
+  **Crosshair follows spray** (Settings > Controls, or Training's pause menu; off by default): the crosshair, sight dot
+  and scope climb and drift with the spray, to where the next bullet will go (random wobble and spread still apply).
   Only attackers can pick up or plant the spike.
 - **Zap Rift**: tap once to hold the rift, tap again to place it at your feet. From up to 20 m away, tap to teleport
   to it, once every 30 s. Within 2.5 m, tap to pick it up and place it again. The button says what a tap will do
@@ -101,6 +104,8 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
 - **Blaze** starts healing as soon as he touches his own fire, and keeps healing for 3 s after.
 - **Leech**: each bullet is one charge (up to 8). Press its button again to put it away. **Innate Hunter**: kills leave a slow field.
 - **Blessing of the Holyfire**: if you die or 10 s pass, you return to the marker with full health. No kill is given.
+- **Firewall** races out 12 m from Blaze straight through walls and buildings (it won't burn someone on the other side
+  of a wall from the flames). Vatic's **Veil** is dark purple; other smokes are grey.
 - **Firewall / Flames** heal Blaze when he touches them. **Dread Vision** and **Fault Spike** go through walls.
 - **Agents**: each agent has their own model (female body: Aria, Shifa; male body: the other six) with their own
   outfit colours, hair and headgear, and glowing team armbands (blue = yours, red = enemy). All are the same height
@@ -153,8 +158,8 @@ Helpers for playing on a phone; all are in Settings -> Controls.
   you can see. It never moves the crosshair for you.
 - **Gyro aiming** (off by default): tilt the phone to fine-aim while scoped. Axes follow Godot's
   screen-oriented gyro values; **not tested on a real phone yet**, so tell me if an axis is flipped.
-- **Footstep markers**: white chevrons on a ring round your crosshair point at enemies running within 26 m
-  (walking and crouching stay silent, like the sound). Brighter = closer.
+- **Footstep markers**: white chevrons on a ring round your crosshair point at enemies running within 26 m.
+  Walking (light joystick push / Shift), crouching, jumping and dashing show nothing. Brighter = closer.
 - **Killed-by panel**: when you die it shows who killed you and how much health they have left.
 - **Quick buy**: three one-tap packs at the top of the buy menu. SAVE = Hush + light shield, HALF = Wasp +
   light shield + 2 abilities, FULL = Raptor (or Kestrel / Wasp) + heavy shield + 3 abilities. Each only buys
@@ -256,7 +261,7 @@ Each agent's origin and story are in [docs/AGENTS.md](docs/AGENTS.md) and on the
 
 | Agent | Role | Ability 1 | Ability 2 | Ability 3 | Ultimate |
 |---|---|---|---|---|---|
-| Aria | Assault | Smokescreen | Highglide (pre-round) | Excel (dash, signature) | Enraged Gust: enemies within 12 m float for 4 s, no shooting or abilities |
+| Aria | Assault | Smokescreen | Highglide (pre-round) | Excel (dash, signature) | Enraged Gust: a 22 m x 5 m line ahead, through walls; enemies in it float for 4 s, no shooting or abilities |
 | Blaze | Assault | Firewall (heals Blaze) | Flashorb (hold + swipe to curve, signature) | Flames (heals Blaze) | Blessing of the Holyfire: 15 s, heals 8 HP/s, bullets burn 5 dmg/s for 5 s |
 | Major | Control | Stun Grenade: deafen + daze 2 s | Molotov | Smokes (3 map smokes) | Artillery Strike |
 | Shifa | Anchor | Blight Field: map-placed, 12 m, 8 s, enemies slower + 2 dmg/s | Boost: allies in 12 m +15% for 6 s | Healing Orb | Resurrection |

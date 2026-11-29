@@ -23,6 +23,7 @@ var footstep_hints: bool = true        # on-screen footstep direction markers (p
 var controls_opacity: float = 0.55
 var button_scale: float = 1.0
 var crosshair_height: float = 3.0      # degrees the crosshair sits above screen centre (0 = centred)
+var crosshair_follows_spray := false   # crosshair, sights and scope climb with the bullets while spraying
 var button_layout: Dictionary = {}
 var infinite_ammo: bool = true         # training only: magazines and ability charges never go down     # touch button id -> [anchor x, anchor y, size scale] (custom layout)
 var force_touch_ui: bool = false
@@ -89,6 +90,7 @@ func load_settings() -> void:
 	controls_opacity = cfg.get_value("controls", "opacity", controls_opacity)
 	button_scale = cfg.get_value("controls", "button_scale", button_scale)
 	crosshair_height = cfg.get_value("controls", "crosshair_height", crosshair_height)
+	crosshair_follows_spray = bool(cfg.get_value("controls", "crosshair_follows_spray", crosshair_follows_spray))
 	button_layout = cfg.get_value("controls", "button_layout", button_layout)
 	infinite_ammo = cfg.get_value("training", "infinite_ammo2", infinite_ammo)
 	quality = cfg.get_value("video", "quality", quality)
@@ -115,6 +117,7 @@ func save_settings() -> void:
 	cfg.set_value("controls", "opacity", controls_opacity)
 	cfg.set_value("controls", "button_scale", button_scale)
 	cfg.set_value("controls", "crosshair_height", crosshair_height)
+	cfg.set_value("controls", "crosshair_follows_spray", crosshair_follows_spray)
 	cfg.set_value("controls", "button_layout", button_layout)
 	cfg.set_value("training", "infinite_ammo2", infinite_ammo)
 	cfg.set_value("video", "quality", quality)

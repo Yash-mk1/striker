@@ -216,8 +216,11 @@ func _draw() -> void:
 	var sz := get_viewport_rect().size
 	var u := sz.y / 720.0
 	var c := sz * 0.5
-	var aim_c := player.aim_screen_point() if player.drone == null else c   # crosshair sits on the real aim point
 	var w := player.weapons
+	# The crosshair sits on the real aim point. With "crosshair follows spray" on, it (and every sight
+	# and scope) moves with the spray to where the next bullet will go.
+	var climb := w.spray_climb() if Settings.crosshair_follows_spray else Vector2.ZERO
+	var aim_c := player.aim_screen_point(climb) if player.drone == null else c
 	var st := w.state()
 
 	# Damage flash on screen edges.
@@ -228,8 +231,11 @@ func _draw() -> void:
 		draw_rect(Rect2(0, sz.y - edge, sz.x, edge), Color(0.8, 0.05, 0.05, a))
 
 	# Inside a smoke: the view is mostly blocked.
-	if world and world.point_in_smoke(player.camera.global_position):
-		draw_rect(Rect2(Vector2.ZERO, sz), Color(0.5, 0.54, 0.6, 0.88))
+	var smoke: AbilityWorld.SmokeCloud = world.smoke_at(player.camera.global_position) if world else null
+	if smoke != null:
+		# The screen takes the colour of the smoke you're standing in.
+		var haze := Color(0.5, 0.54, 0.6) if smoke.color == AbilityWorld.SmokeCloud.GREY else smoke.color.darkened(0.2)
+		draw_rect(Rect2(Vector2.ZERO, sz), Color(haze, 0.88))
 
 	if not player.health.alive:
 		_draw_death(sz, u)

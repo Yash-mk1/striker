@@ -61,7 +61,7 @@ func _ready() -> void:
 	for f in foes.slice(0, 3):
 		f.controller = "ai"
 		f.set_order({"type": "hold", "pos": f.global_position})
-	m.world.spawn({"kind": "gust", "pos": Vector3(0.0, 0.05, 18.0), "radius": 12.0, "float": 4.0, "team": m.human_stats.team, "caster": m.human_stats.id})
+	m.world.spawn({"kind": "gust", "pos": Vector3(0.0, 0.05, 18.0), "dir": Vector3(0, 0, -1), "length": 22.0, "width": 5.0, "float": 4.0, "team": m.human_stats.team, "caster": m.human_stats.id})
 	await get_tree().create_timer(1.1).timeout
 	await _shot("05_enraged_gust")
 	await get_tree().create_timer(4.0).timeout

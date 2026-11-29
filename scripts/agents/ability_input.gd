@@ -25,6 +25,7 @@ func _process(_dt: float) -> void:
 	if player == null or not player.health.alive or player.kit == null:
 		release_held()
 		_note_rift()
+		_note_trap()
 		return
 	if holding != "" and _must_put_away():
 		release_held()
@@ -46,6 +47,7 @@ func _process(_dt: float) -> void:
 		release_held()
 		Sfx.play("equip", -10.0, 1.7)
 	_note_rift()
+	_note_trap()
 
 
 ## Anything that takes your hands away drops the held item back (no charge is used).
@@ -107,7 +109,16 @@ func _pressed(slot: String, drone_active: bool) -> void:
 		_pressed_rift(slot, ab)
 		return
 	# A placed trap can be picked back up even with no charges left.
-	var trap_pickup := type == "trap" and int(kit.charges.get(slot, 0)) <= 0
+	var placed: Node3D = world.trap_of(player) if type == "trap" and world else null
+	if placed != null:
+		if placed.armed:
+			_deny("%s has spotted someone: it can't be picked up now" % title)
+			return
+		var away := placed.global_position.distance_to(player.global_position)
+		if away > AbilityWorld.TRAP_PICKUP_RANGE:
+			_deny("Walk within %d m of your %s to pick it up (%d m away)" % [int(AbilityWorld.TRAP_PICKUP_RANGE), title, ceili(away)])
+			return
+	var trap_pickup := placed != null
 	if not (slot == "C" and drone_active) and not trap_pickup and not kit.can_use(slot):
 		if slot == "X":
 			_deny("%s: %d / %d points" % [title, kit.ult_points, kit.ult_needed()])
@@ -154,6 +165,19 @@ func _pressed_rift(slot: String, ab: Dictionary) -> void:
 			_deny("%s: ready in %d s" % [str(ab.get("name", "")), ceili(float(player.kit.recharge_left.get(slot, 0.0)))])
 			return
 	_activate(slot, {})
+
+
+## What the Watcher button will do while one is placed (written on the button).
+func _note_trap() -> void:
+	var note := ""
+	if player and player.health.alive and player.kit and world:
+		for slot in ["C", "Q", "E"]:
+			if str(player.kit.ability(slot).get("type", "")) != "trap":
+				continue
+			var placed: Node3D = world.trap_of(player)
+			if placed != null and not placed.armed:
+				note = "PICK UP" if placed.global_position.distance_to(player.global_position) <= AbilityWorld.TRAP_PICKUP_RANGE else "PLACED"
+	PlayerInput.trap_note = note
 
 
 ## What the rift button will do right now (written on the button).

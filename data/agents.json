@@ -90,10 +90,11 @@
           "type": "gust",
           "targeting": "self",
           "params": {
-            "radius": 12.0,
+            "length": 22.0,
+            "width": 5.0,
             "float_time": 4.0
           },
-          "description": "A violent gust bursts out around you. Every enemy within 12 m floats helpless in the air for 4 seconds: no shooting, no abilities."
+          "description": "A violent gust tears forward in a straight line (22 m long, 5 m wide, through walls) in the direction you face. Every enemy caught in it floats helpless in the air for 4 seconds: no shooting, no abilities."
         }
       }
     },
@@ -426,13 +427,14 @@
           "max": 1,
           "start": 0,
           "params": {
+            "travel_speed": 24.0,
             "length": 12.0,
             "height": 3.0,
             "duration": 8.0,
             "dps": 30.0,
             "heal_caster": 12.5
           },
-          "description": "Raise a line of fire that blocks vision and burns enemies. Touching it starts healing you."
+          "description": "Send a line of fire racing forward, straight through walls and buildings. It blocks vision and burns enemies. Touching it starts healing you."
         },
         "Q": {
           "name": "Flashorb",
@@ -553,12 +555,13 @@
           "max": 2,
           "start": 2,
           "params": {
+            "color": [0.17, 0.07, 0.29],
             "radius": 4.0,
             "duration": 15.0,
             "range": 50.0,
             "recharge": 30.0
           },
-          "description": "Place a veil of smoke anywhere within range. Two charges that recharge over time.",
+          "description": "Place a dark purple veil of smoke anywhere within range. Two charges that recharge over time.",
           "signature": true
         },
         "X": {
@@ -723,7 +726,7 @@
             "health": 20,
             "reveal": 2.0
           },
-          "description": "Place a watcher that spots enemies who come close, then slows and reveals them. Press again near it to pick it up.",
+          "description": "Place a watcher that spots enemies who come close, then slows and reveals them. Press again within 5 m to pick it up, as long as it has not spotted anyone or been destroyed.",
           "pre_round": true
         },
         "Q": {

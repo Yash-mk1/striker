@@ -501,7 +501,9 @@ func _draw_ability(b: TButton, a: float, unit: float) -> void:
 	if kit == null:
 		return
 	var slot := b.id.substr(3)
-	var ready := kit.can_use(slot)
+	var kind := str(kit.ability(slot).get("type", ""))
+	# A placed Watcher you're standing near lights its button up again, even with no charges left.
+	var ready := kit.can_use(slot) or (kind == "trap" and PlayerInput.trap_note == "PICK UP")
 	var col := Color(0.45, 0.85, 1.0) if slot != "X" else Color(1.0, 0.8, 0.3)
 	draw_circle(b.center, b.r, Color(col, (0.4 if b.touch != -1 else 0.22) * a / 0.55) if ready else Color(0.2, 0.2, 0.22, 0.4 * a / 0.55))
 	draw_arc(b.center, b.r, 0, TAU, 40, Color(col, (0.95 if ready else 0.35) * a / 0.55), 2.2 * unit, true)
@@ -528,9 +530,10 @@ func _draw_ability(b: TButton, a: float, unit: float) -> void:
 			draw_string(_font, at, "%d" % ceili(recharging), HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, big, Color.WHITE)
 		elif recharging > 0.0 and n < cap:
 			draw_string(_font, b.center + Vector2(-b.r, -b.r - 4 * unit), "%ds" % ceili(recharging), HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, int(12 * unit), Color(1, 1, 1, 0.8))
-		# Zap Rift says what a tap will do right now.
-		if str(kit.ability(slot).get("type", "")) == "rendezvous" and PlayerInput.rift_note != "":
+		# Zap Rift and a placed Watcher say what a tap will do right now.
+		var note := PlayerInput.rift_note if kind == "rendezvous" else (PlayerInput.trap_note if kind == "trap" else "")
+		if note != "":
 			var note_at := b.center + Vector2(-b.r * 2, b.r + 27 * unit)
-			var note_col := Color(1.0, 0.5, 0.45) if PlayerInput.rift_note == "TOO FAR" else Color(1.0, 0.86, 0.45)
-			draw_string_outline(_font, note_at, PlayerInput.rift_note, HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(14 * unit), int(maxf(4 * unit, 2)), Color(0, 0, 0, 0.85))
-			draw_string(_font, note_at, PlayerInput.rift_note, HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(14 * unit), note_col)
+			var note_col := Color(1.0, 0.5, 0.45) if note == "TOO FAR" else (Color(1, 1, 1, 0.75) if note == "PLACED" else Color(1.0, 0.86, 0.45))
+			draw_string_outline(_font, note_at, note, HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(14 * unit), int(maxf(4 * unit, 2)), Color(0, 0, 0, 0.85))
+			draw_string(_font, note_at, note, HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(14 * unit), note_col)

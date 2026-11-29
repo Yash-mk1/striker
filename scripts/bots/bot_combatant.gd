@@ -71,6 +71,7 @@ var _gun: Node3D
 var _death_t := 0.0
 # Network-driven movement (remote / puppet)
 var crouching := false
+var net_running := false       # puppets: the host says this body is running
 var _net_crouch := false      # crouch reported over the network (remote players and puppets)
 var intangible := false        # teleport transit: no hitboxes, invisible
 var _tp_guard := 0.0           # after a teleport, ignore stale network positions
@@ -206,6 +207,14 @@ func horizontal_speed() -> float:
 	return Vector2(velocity.x, velocity.z).length()
 
 
+## Running footsteps (what the direction arrows show). On a friend's phone the host says so,
+## because a puppet only receives positions.
+func is_running() -> bool:
+	if controller == "puppet":
+		return net_running and health.alive
+	return health.alive and Player.running_pace(horizontal_speed(), on_floor(), crouching)
+
+
 func on_floor() -> bool:
 	return is_on_floor() if controller == "ai" else net_on_floor
 
@@ -234,6 +243,7 @@ func match_spawn(xform: Transform3D, primary: String, sidearm: String, armor: in
 	_net_pos = Vector3.INF
 	_net_yaw = global_rotation.y
 	_net_crouch = false
+	net_running = false
 	set_crouch(false)
 	collision_layer = 8
 	for hb in _hitboxes:
