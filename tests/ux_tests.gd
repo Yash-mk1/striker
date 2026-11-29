@@ -25,6 +25,7 @@ func _ready() -> void:
 	_slot_tests()
 	await _match_tests()
 	await _crouch_interact_tests()
+	await _outline_tests()
 	await _training_tests()
 	await _aim_tests()
 	await _mobile_tests()
@@ -617,6 +618,92 @@ func _intro_tests() -> void:
 	await _wait(30)
 	check(get_tree().current_scene.has_method("open_agent_select"), "left alone, it moves to the menu by itself")
 	Sfx.fade_theme(0.05)
+
+
+func _body_overlays(b: BotCombatant) -> Array:
+	var out := []
+	for mi in b._model.find_children("*", "MeshInstance3D", true, false):
+		if mi.skin != null:
+			out.append(mi.material_overlay)
+	return out
+
+
+func _outlined(b: BotCombatant) -> bool:
+	var o := _body_overlays(b)
+	return not o.is_empty() and o.all(func(m): return m != null)
+
+
+func _outline_tests() -> void:
+	section("Enemy outline")
+	var was := Settings.enemy_outline
+	Settings.enemy_outline = 1
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "blaze",
+		"overrides": {"buy_time": 60.0}}
+	get_tree().change_scene_to_file("res://scenes/match.tscn")
+	await _wait(30)
+	var m: MatchManager = get_tree().current_scene.manager
+	var p: Player = m.human
+	m.phase = MatchManager.Phase.COMBAT
+	m.time_left = 9999.0
+	m.map.set_barriers(false)
+	var foe: BotCombatant = null
+	var mate: BotCombatant = null
+	var parked := 0
+	for s in m.stats:
+		var o: Node3D = m.bodies[s.id]
+		o.set_physics_process(false)
+		if o == p:
+			continue
+		if s.team != p.team and foe == null:
+			foe = o
+		elif s.team == p.team and mate == null:
+			mate = o
+		else:
+			o.global_position = Vector3(36.0, 0.05, 30.0 + parked)
+			parked += 1
+	p.global_position = Vector3(-31.0, 0.05, 32.0)
+	foe.global_position = Vector3(-31.0, 0.05, 12.0)
+	mate.global_position = Vector3(-33.0, 0.05, 12.0)
+	for b in [foe, mate]:
+		b.controller = "puppet"
+		b.set_physics_process(true)
+	await _wait(10)
+	check(_outlined(foe), "enemies get the outline")
+	check(_body_overlays(mate).all(func(x): return x == null), "teammates don't")
+	check(foe._gun != null and foe._gun.find_children("*", "MeshInstance3D", true, false).all(
+		func(g): return g.material_overlay == null), "only the body is outlined, not the gun")
+	var cam := get_viewport().get_camera_3d()
+	var mid := (cam.global_position + foe.global_position + Vector3(0, 1.3, 0)) * 0.5
+	var smoke: Node3D = m.world.spawn({"kind": "smoke", "pos": Vector3(mid.x, 0.0, mid.z), "radius": 2.5, "duration": 30.0})
+	await _wait(10)
+	check(not _outlined(foe), "no outline through a smoke between you")
+	smoke.queue_free()
+	await _wait(10)
+	check(_outlined(foe), "it returns when the smoke is gone")
+	smoke = m.world.spawn({"kind": "smoke", "pos": Vector3(foe.global_position.x, 0.0, foe.global_position.z), "radius": 2.5, "duration": 30.0})
+	await _wait(10)
+	check(not _outlined(foe), "no outline on an enemy standing inside a smoke")
+	smoke.queue_free()
+	await _wait(10)
+	Settings.enemy_outline = 2
+	await _wait(5)
+	check(_outlined(foe) and (_body_overlays(foe)[0] as ShaderMaterial).get_shader_parameter("colour") == AgentVisuals.OUTLINE_COLORS[2],
+		"changing the colour applies straight away")
+	Settings.enemy_outline = 0
+	await _wait(5)
+	check(not _outlined(foe), "it can be turned off")
+	Settings.enemy_outline = 3
+	Settings.save_settings()
+	Settings.enemy_outline = 0
+	Settings.load_settings()
+	check(Settings.enemy_outline == 3, "the choice is remembered")
+	await _wait(5)
+	foe.health.take_hit({"amount": 999, "zone": "body"})
+	await _wait(10)
+	check(not foe.health.alive and not _outlined(foe), "no outline on a dead body")
+	Settings.enemy_outline = was
+	Settings.save_settings()
+	m.phase = MatchManager.Phase.BUY
 
 
 func _training_tests() -> void:

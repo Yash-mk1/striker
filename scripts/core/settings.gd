@@ -13,6 +13,7 @@ var show_fps: bool = false
 var fps_cap: int = 60                  # 30 / 60 / 90 / 120 (0 = no cap)
 var render_scale: float = 0.0          # 0 = from quality; else 0.5..1.0 of the screen resolution
 var auto_quality: bool = true
+var enemy_outline: int = 1             # 0 off, 1 red, 2 yellow, 3 purple (see AgentVisuals.OUTLINE_COLORS)
 var tutorial_done: bool = false          # drop resolution/shadows when the FPS dips (heat, busy fights)
 var buy_presets: Dictionary = {}       # tier -> preset, see BuyPresets (empty until the player defines them)
 var aim_assist: int = 1                # 0 off, 1 low (slows your swipe over an enemy), 2 high
@@ -94,6 +95,7 @@ func load_settings() -> void:
 	fps_cap = cfg.get_value("video", "fps_cap", fps_cap)
 	render_scale = cfg.get_value("video", "render_scale", render_scale)
 	auto_quality = cfg.get_value("video", "auto_quality", auto_quality)
+	enemy_outline = clampi(int(cfg.get_value("video", "enemy_outline", enemy_outline)), 0, 3)
 	tutorial_done = cfg.get_value("profile", "tutorial_done", tutorial_done)
 	show_fps = cfg.get_value("video", "show_fps", show_fps)
 	show_fps = cfg.get_value("video", "show_fps", show_fps)
@@ -119,6 +121,7 @@ func save_settings() -> void:
 	cfg.set_value("video", "fps_cap", fps_cap)
 	cfg.set_value("video", "render_scale", render_scale)
 	cfg.set_value("video", "auto_quality", auto_quality)
+	cfg.set_value("video", "enemy_outline", enemy_outline)
 	cfg.set_value("profile", "tutorial_done", tutorial_done)
 	cfg.set_value("video", "show_fps", show_fps)
 	cfg.set_value("video", "show_fps", show_fps)

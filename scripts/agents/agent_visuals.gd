@@ -80,6 +80,33 @@ static func add_blind_mask(parent: Node3D, fixed_height := -1.0) -> MeshInstance
 
 ## Shows/hides the mask and keeps it on the face (follows the head bone through
 ## crouch and death animations when the model has a skeleton).
+## Enemy outline colours, in the order of Settings.enemy_outline (0 = off).
+const OUTLINE_COLORS: Array[Color] = [Color(0, 0, 0, 0), Color(1.0, 0.12, 0.1), Color(1.0, 0.9, 0.1), Color(0.95, 0.2, 1.0)]
+const OUTLINE_NAMES: Array[String] = ["Off", "Red", "Yellow", "Purple"]
+const OUTLINE_SHADER := preload("res://shaders/enemy_outline.gdshader")
+static var _outlines: Dictionary = {}
+
+
+## One shared material per colour (null = no outline).
+static func outline_material(choice: int) -> ShaderMaterial:
+	if choice <= 0 or choice >= OUTLINE_COLORS.size():
+		return null
+	if not _outlines.has(choice):
+		var m := ShaderMaterial.new()
+		m.shader = OUTLINE_SHADER
+		m.set_shader_parameter("colour", OUTLINE_COLORS[choice])
+		_outlines[choice] = m
+	return _outlines[choice]
+
+
+## Puts the outline on the skinned body (not the gun or face mask), or takes it off with null.
+static func set_outline(model: Node3D, mat: Material) -> void:
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.skin != null:
+			mi.material_overlay = mat
+
+
 static func update_blind_mask(model: Node3D, mask: MeshInstance3D, blinded: bool) -> void:
 	if mask == null:
 		return

@@ -52,6 +52,8 @@ var used_this_round: Dictionary = {}   # bot ability usage memory (reset each ro
 var _anim: AnimationPlayer
 var _anim_state := ""
 var _reveal: MeshInstance3D
+var is_enemy := false          # an enemy of the person holding this phone (gets the outline)
+var _outline_on: Material      # the outline currently on the model, so it is only set when it changes
 var _dash_t := 0.0
 var _dash_vel := Vector3.ZERO
 var _last_move := Vector3.ZERO
@@ -148,6 +150,7 @@ func _ready() -> void:
 func assign_stats(s: CombatantStats, ally_of_viewer: bool) -> void:
 	stats = s
 	team = s.team
+	is_enemy = not ally_of_viewer
 	display_name = s.display_name
 	kit = s.kit
 	status.authority = controller == "ai" or controller == "remote"
@@ -164,6 +167,7 @@ func assign_stats(s: CombatantStats, ally_of_viewer: bool) -> void:
 		if old:
 			old.queue_free()
 		_blind_mask = AgentVisuals.add_blind_mask(_model)
+		_outline_on = null
 		_gun = null
 		_anim = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		_anim_state = ""
@@ -988,12 +992,42 @@ func _update_gait(dt: float) -> void:
 		_hold_ik.torso_twist = -_twist
 
 
+## The enemy outline: only on living enemies, and never through smoke or fire walls.
+## (Walls and cover hide it on their own: it is drawn with the same depth test as the body.)
+func _update_outline() -> void:
+	var want: Material = null
+	if is_enemy and health.alive and not intangible and _model != null:
+		want = AgentVisuals.outline_material(Settings.enemy_outline)
+		if want != null and _vision_blocked():
+			want = null
+	if want != _outline_on:
+		_outline_on = want
+		AgentVisuals.set_outline(_model, want)
+
+
+## True if smoke or another vision blocker is between the camera and this body. The outline is
+## much brighter than the body, so it would otherwise glint through a 96% opaque smoke.
+func _vision_blocked() -> bool:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return false
+	var drop := CROUCH_DROP if crouching else 0.0
+	var space := get_world_3d().direct_space_state
+	for h in [1.62 - drop * 0.95, 1.1 - drop * 0.75]:
+		var q := PhysicsRayQueryParameters3D.create(cam.global_position, global_position + Vector3(0, h, 0), AbilityWorld.MASK_SMOKE)
+		q.hit_from_inside = true      # either end standing inside a smoke counts too
+		if not space.intersect_ray(q).is_empty():
+			return true
+	return false
+
+
 func _update_anim(dt: float) -> void:
 	if _hold_ik and is_instance_valid(_hold_ik):
 		# Hands on the gun while alive; when dead the arms follow the death animation.
 		_hold_ik.influence = 1.0 if health.alive else 0.0
 	# Flashed: the face shows yellow for as long as the blind lasts.
 	AgentVisuals.update_blind_mask(_model, _blind_mask, status.has("blind") and health.alive and not intangible)
+	_update_outline()
 	# Estimate speed from movement (works for AI, remote and puppet bodies).
 	var moved := Vector2(global_position.x - _prev_pos.x, global_position.z - _prev_pos.z).length()
 	_prev_pos = global_position

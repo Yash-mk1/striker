@@ -97,6 +97,9 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
   outfit colours, hair and headgear, and glowing team armbands (blue = yours, red = enemy). All are the same height
   with the same hitboxes, 8.6k to 10k triangles and 4 draw calls each. See `tools/characters/README.md`.
 - **First-person arms** match your agent's body and colours, with gloves.
+- **Enemy outline** (Settings > Graphics: Off / Red / Yellow / Purple, Red by default): a thin rim, about the same
+  width at any distance, on living enemies only. Walls and cover hide it like the body; smoke and fire walls between
+  you and the enemy switch it off. It costs 4 extra draw calls per visible enemy (`shaders/enemy_outline.gdshader`).
 - **Reflex sight** on the Raptor, Kestrel and Wasp: aiming shows the view through the sight (dark hood frame,
   green circle-dot reticle). Pistols keep their iron sights; Longbow / Innate Hunter keep the scope.
 - **Crosshair** sits about 9 degrees above the middle of the screen, clear of the gun (bullets still land on it).

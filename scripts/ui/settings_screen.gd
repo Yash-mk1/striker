@@ -200,6 +200,29 @@ func _video_tab() -> Control:
 			vp.scaling_3d_scale = val)
 	rs_row.add_child(rsl)
 	v.add_child(rs_row)
+	# Enemy outline: a thin bright rim so far-off enemies don't blend into the walls.
+	var ol_row := HBoxContainer.new()
+	ol_row.add_theme_constant_override("separation", 10)
+	var ol := Label.new()
+	ol.text = "Enemy outline"
+	ol.custom_minimum_size = Vector2(330, 0)
+	ol.add_theme_font_size_override("font_size", 22)
+	ol_row.add_child(ol)
+	var og := ButtonGroup.new()
+	for i in AgentVisuals.OUTLINE_NAMES.size():
+		var ob := Button.new()
+		ob.text = AgentVisuals.OUTLINE_NAMES[i]
+		ob.toggle_mode = true
+		ob.button_group = og
+		ob.button_pressed = Settings.enemy_outline == i
+		ob.custom_minimum_size = Vector2(110, 56)
+		ob.add_theme_font_size_override("font_size", 20)
+		if i > 0:
+			ob.add_theme_color_override("font_color", AgentVisuals.OUTLINE_COLORS[i].lightened(0.25))
+		var ov: int = i
+		ob.pressed.connect(func(): Settings.enemy_outline = ov)
+		ol_row.add_child(ob)
+	v.add_child(ol_row)
 	var aq := CheckButton.new()
 	aq.text = "Auto quality: lower resolution/shadows if the game slows down (heat, big fights)"
 	aq.button_pressed = Settings.auto_quality
