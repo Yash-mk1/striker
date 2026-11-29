@@ -8,9 +8,11 @@ config_version=5
 config/name="IRONX"
 config/description="Private 5v5 tactical FPS for Android, played with friends over Wi-Fi"
 config/version="0.2.4"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/intro.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
-boot_splash/bg_color=Color(0.07, 0.08, 0.1, 1)
+boot_splash/bg_color=Color(0.023529, 0.011765, 0.047059, 1)
+boot_splash/image="res://assets/brand/intro_art.png"
+config/icon="res://assets/brand/icon_192.png"
 
 [autoload]
 

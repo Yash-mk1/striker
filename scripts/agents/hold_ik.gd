@@ -1,6 +1,6 @@
 class_name HoldIK
 extends SkeletonModifier3D
-## Third-person gun holding for the soldier body. Runs after the animation each frame:
+## Third-person gun holding for the agent bodies. Runs after the animation each frame:
 ##  1. places the gun in front of the chest (follows the torso, so crouching/running move it),
 ##  2. bends each arm with two-bone IK so the hands sit on the gun's GripR / GripL markers.
 ## Rifles: right hand on the grip, left hand on the handguard. Pistols: both hands together,
@@ -10,7 +10,7 @@ var gun: Node3D
 var model_root: Node3D       # the character root (feet at origin, faces +Z)
 var kind := "rifle"          # rifle | pistol | knife
 
-const CHEST := "CC_Base_Spine02"
+const CHEST := "spine_03"
 # Where the gun's origin (trigger hand) sits, in skeleton space at the rest pose (model faces +Z,
 # the character's right is -X).
 const HOLD := {
@@ -19,8 +19,8 @@ const HOLD := {
 	"knife": Vector3(-0.17, 1.12, 0.28),
 }
 const ARMS := {
-	"R": ["CC_Base_R_Upperarm", "CC_Base_R_Forearm", "CC_Base_R_Hand", Vector3(-0.45, -0.85, -0.15)],
-	"L": ["CC_Base_L_Upperarm", "CC_Base_L_Forearm", "CC_Base_L_Hand", Vector3(0.45, -0.85, -0.15)],
+	"R": ["upperarm_r", "lowerarm_r", "hand_r", Vector3(-0.45, -0.85, -0.15)],
+	"L": ["upperarm_l", "lowerarm_l", "hand_l", Vector3(0.45, -0.85, -0.15)],
 }
 var _offset := Transform3D.IDENTITY
 # Bone indices and grip markers are looked up once (per-frame string lookups were the slowest part).
@@ -43,20 +43,21 @@ func _ensure_cache(sk: Skeleton3D) -> void:
 		return
 	_cache_sk = sk
 	_chest = sk.find_bone(CHEST)
-	_spine1 = sk.find_bone("CC_Base_Spine01")
+	_spine1 = sk.find_bone("spine_02")
 	for side in ["R", "L"]:
 		var a: Array = ARMS[side]
 		_arm[side] = [sk.find_bone(a[0]), sk.find_bone(a[1]), sk.find_bone(a[2])]
-		_hand[side] = [sk.find_bone("CC_Base_%s_Hand" % side), sk.find_bone("CC_Base_%s_Mid1" % side),
-			sk.find_bone("CC_Base_%s_Index1" % side), sk.find_bone("CC_Base_%s_Pinky1" % side)]
+		var sfx := String(side).to_lower()
+		_hand[side] = [sk.find_bone("hand_" + sfx), sk.find_bone("middle_01_" + sfx),
+			sk.find_bone("index_01_" + sfx), sk.find_bone("pinky_01_" + sfx)]
 		var fs := {}
 		for fname in FINGERS:
 			var js := []
 			for j in [1, 2, 3]:
-				js.append(sk.find_bone("CC_Base_%s_%s%d" % [side, fname, j]))
+				js.append(sk.find_bone("%s_0%d_%s" % [fname, j, sfx]))
 			fs[fname] = js
 		_fingers[side] = fs
-		_thumb[side] = [sk.find_bone("CC_Base_%s_Thumb2" % side), sk.find_bone("CC_Base_%s_Thumb3" % side)]
+		_thumb[side] = [sk.find_bone("thumb_02_" + sfx), sk.find_bone("thumb_03_" + sfx)]
 
 
 func set_gun(g: Node3D, k: String, root: Node3D = null) -> void:
@@ -125,7 +126,7 @@ func _process_modification() -> void:
 			_grip(sk, "L", (f - u * 0.5).normalized(), r, 0.8)
 
 
-const FINGERS := ["Index", "Mid", "Ring", "Pinky"]
+const FINGERS := ["index", "middle", "ring", "pinky"]
 const CURL := [55.0, 70.0, 45.0]      # degrees per joint: knuckle, middle, tip
 
 

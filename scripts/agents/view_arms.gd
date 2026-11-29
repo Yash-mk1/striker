@@ -11,50 +11,59 @@ const SHOULDER_L := Vector3(-0.24, -0.5, -0.22)
 const POLE_R := Vector3(0.6, -1.1, 0.25)
 const POLE_L := Vector3(-0.75, -1.1, 0.1)
 
+## Where the wrist sits behind each grip point, in the gun's own space (barrel -Z, right +X).
+const WRIST_TRIGGER := Vector3(0.027, 0.022, 0.064)
+const WRIST_HANDGUARD := Vector3(-0.058, -0.048, 0.04)
+const WRIST_CUP := Vector3(-0.032, 0.012, 0.068)
+
 var _right: Array[MeshInstance3D] = []   # upper, fore, hand
 var _left: Array[MeshInstance3D] = []
 var _agent: Dictionary = {}
-var _soldier := false
-var support_roll := 0.0   # degrees the support hand rolls (palm up under the handguard)
-var grip_roll := -90.0       # degrees the trigger hand rolls around the forearm
+var _parts := {}      # mesh name -> Mesh
+var _body := ""       # which arms are loaded: male / female
 
 
 func _ready() -> void:
-	# Arms cut from the shared soldier body (sleeves + hands); the old arms are the fallback.
-	var path := "res://models/characters/fp_arms_soldier.glb"
-	_soldier = ResourceLoader.exists(path)
-	if not _soldier:
-		path = "res://models/characters/fp_arms.glb"
-	if not ResourceLoader.exists(path):
-		return
-	var src := (load(path) as PackedScene).instantiate()
-	var parts := {}
-	for n in ["UpperArm", "Forearm", "Hand"]:
-		var mi := src.find_child(n, true, false) as MeshInstance3D
-		parts[n] = mi.mesh if mi else null
-	src.free()
 	for side in [_right, _left]:
-		for n in ["UpperArm", "Forearm", "Hand"]:
+		for n in 3:
 			var m := MeshInstance3D.new()
-			m.mesh = parts[n]
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(m)
 			side.append(m)
-	if not _agent.is_empty():
-		set_agent(_agent)
+	set_agent(_agent)
 
 
+## Arms cut from the same base body as the agent (gloves and sleeves), in the agent's colours.
 func set_agent(agent_def: Dictionary) -> void:
 	_agent = agent_def
 	if _right.is_empty():
 		return
-	AgentVisuals.recolor(self, agent_def, Color(0.3, 0.7, 1.0))
+	var sex := AgentVisuals.body_type(agent_def)
+	if sex != _body:
+		var path := AgentVisuals.MODEL_DIR + "fp_arms_%s.glb" % sex
+		if not ResourceLoader.exists(path):
+			return
+		_body = sex
+		var src := (load(path) as PackedScene).instantiate()
+		for n in ["UpperArm", "Forearm", "HandR", "HandL", "HandP"]:
+			var mi := src.find_child(n, true, false) as MeshInstance3D
+			_parts[n] = mi.mesh if mi else null
+		src.free()
+		for side in [_right, _left]:
+			side[0].mesh = _parts["UpperArm"]
+			side[1].mesh = _parts["Forearm"]
+		_right[2].mesh = _parts["HandR"]
+		_left[2].mesh = _parts["HandL"]
+	var mat := AgentVisuals.material("Kit", agent_def, Color(0.3, 0.7, 1.0))
+	for side in [_right, _left]:
+		for m in side:
+			(m as MeshInstance3D).material_override = mat
 
 
 ## gun: the current weapon model (child of the same viewmodel root).
 ## reload_t: 0..1 reload progress, or -1. one_handed: knife.
 func pose(gun: Node3D, reload_t: float, one_handed: bool) -> void:
-	if _right.is_empty() or gun == null:
+	if _right.is_empty() or _parts.is_empty() or gun == null:
 		visible = false
 		return
 	visible = gun.visible
@@ -62,22 +71,27 @@ func pose(gun: Node3D, reload_t: float, one_handed: bool) -> void:
 	var gr := gun.find_child("GripR", true, false) as Node3D
 	var gl := gun.find_child("GripL", true, false) as Node3D
 	var mag := gun.find_child("Mag", true, false) as Node3D
-	var gun_basis := root.global_transform.basis.inverse() * gun.global_transform.basis
+	var gun_basis := (root.global_transform.basis.inverse() * gun.global_transform.basis).orthonormalized()
 	if gr:
-		_solve(_right, SHOULDER_R, root.to_local(gr.global_position), POLE_R, gun_basis, false)
+		var wrist := root.to_local(gr.global_position) + gun_basis * WRIST_TRIGGER
+		_solve(_right, SHOULDER_R, wrist, POLE_R, gun_basis)
 	var left_on := gl != null and not one_handed
 	for m in _left:
 		m.visible = left_on and visible
 	if left_on:
-		var target := root.to_local(gl.global_position)
+		# Pistols: the support point is right under the trigger hand, so cup it from the side.
+		var pistol := gr != null and absf(gl.position.z - gr.position.z) < 0.04
+		_left[2].mesh = _parts["HandP" if pistol else "HandL"]
+		var target := root.to_local(gl.global_position) + gun_basis * (WRIST_CUP if pistol else WRIST_HANDGUARD)
 		if reload_t >= 0.0 and mag:
 			var k := sin(clampf(reload_t, 0.0, 1.0) * PI)
 			target = target.lerp(root.to_local(mag.global_position) + Vector3(0, -0.12 * k, 0), clampf(k * 1.4, 0.0, 1.0))
-		_solve(_left, SHOULDER_L, target, POLE_L, gun_basis, true)
+		_solve(_left, SHOULDER_L, target, POLE_L, gun_basis)
 
 
-func _solve(arm: Array[MeshInstance3D], shoulder: Vector3, hand: Vector3, pole: Vector3, gun_basis: Basis, mirror: bool) -> void:
-	var d := hand - shoulder
+## Two-bone IK to the wrist; the hand itself turns with the gun, so it stays wrapped round it.
+func _solve(arm: Array[MeshInstance3D], shoulder: Vector3, wrist: Vector3, pole: Vector3, gun_basis: Basis) -> void:
+	var d := wrist - shoulder
 	var reach := UPPER + FORE - 0.002
 	var dist := clampf(d.length(), 0.05, reach)
 	var dirn := d.normalized()
@@ -90,13 +104,4 @@ func _solve(arm: Array[MeshInstance3D], shoulder: Vector3, hand: Vector3, pole: 
 	var up := Vector3.UP
 	arm[0].transform = Transform3D(Basis.looking_at(elbow - shoulder, up), shoulder)
 	arm[1].transform = Transform3D(Basis.looking_at(target - elbow, up), elbow)
-	# Hand: follows the forearm but rolls with the gun so the grip reads correctly.
-	var hb := Basis.looking_at(target - elbow, gun_basis.y.normalized())
-	if mirror:
-		hb = hb.scaled(Vector3(-1, 1, 1))
-		if _soldier:
-			# Support hand: roll the palm up so the curled fingers wrap the handguard.
-			hb = hb * Basis(Vector3(0, 0, 1), deg_to_rad(support_roll))
-	elif _soldier:
-		hb = hb * Basis(Vector3(0, 0, 1), deg_to_rad(grip_roll))
-	arm[2].transform = Transform3D(hb, target - (target - elbow).normalized() * 0.04)
+	arm[2].transform = Transform3D(gun_basis, target)

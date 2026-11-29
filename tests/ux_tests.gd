@@ -24,10 +24,12 @@ func _ready() -> void:
 	_banner_tests()
 	_slot_tests()
 	await _match_tests()
+	await _crouch_interact_tests()
 	await _training_tests()
 	await _aim_tests()
 	await _mobile_tests()
 	await _select_tests()
+	await _intro_tests()
 	Settings.button_layout = {}
 	Settings.crosshair_height = 3.0
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
@@ -397,8 +399,8 @@ func _match_tests() -> void:
 		await _wait(6)
 		var sk := bot._model.find_child("Skeleton3D", true, false) as Skeleton3D
 		await sk.skeleton_updated   # read the pose after the IK step
-		var hand := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("CC_Base_R_Hand"))).origin
-		var lhand := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("CC_Base_L_Hand"))).origin
+		var hand := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_r"))).origin
+		var lhand := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_l"))).origin
 		var gr := bot._gun.find_child("GripR", true, false) as Node3D
 		var gl := bot._gun.find_child("GripL", true, false) as Node3D
 		check(gr != null and hand.distance_to(gr.global_position) < 0.16, "right hand is on the rifle grip (%.2f m)" % (hand.distance_to(gr.global_position) if gr else 9.0))
@@ -410,8 +412,8 @@ func _match_tests() -> void:
 		bot._build_gun_model(GameData.weapon("sidekick"))
 		await _wait(6)
 		await sk.skeleton_updated
-		hand = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("CC_Base_R_Hand"))).origin
-		lhand = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("CC_Base_L_Hand"))).origin
+		hand = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_r"))).origin
+		lhand = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_l"))).origin
 		check(hand.distance_to(lhand) < 0.2, "pistol: both hands together on the gun (%.2f m apart)" % hand.distance_to(lhand))
 		gr = bot._gun.find_child("GripR", true, false) as Node3D
 		check(gr != null and hand.distance_to(gr.global_position) < 0.16, "pistol: hand on the grip, not floating")
@@ -486,12 +488,159 @@ func _match_tests() -> void:
 	m.phase = MatchManager.Phase.BUY
 
 
+func _head_height(body: Node) -> float:
+	for hb in body._hitboxes:
+		if hb.zone == "head":
+			return (hb.get_child(0) as CollisionShape3D).position.y
+	return -1.0
+
+
+func _crouch_interact_tests() -> void:
+	section("Crouching to plant and defuse the Core")
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "blaze",
+		"overrides": {"buy_time": 60.0}}
+	get_tree().change_scene_to_file("res://scenes/match.tscn")
+	await _wait(30)
+	var m: MatchManager = get_tree().current_scene.manager
+	var p: Player = m.human
+	check(p.height_limit == INF, "matches have no height barrier")
+	m.phase = MatchManager.Phase.COMBAT
+	m.time_left = 9999.0
+	var parked := 0
+	for s in m.stats:
+		s.has_spike = false
+		var other: Node3D = m.bodies[s.id]
+		if other != p:
+			other.set_physics_process(false)
+			other.global_position = Vector3(36.0, 0.05, 30.0 + parked)
+			parked += 1
+	p.stats.has_spike = true
+	var spot := Vector3(-33.0, 0.05, -17.0)
+	p.global_position = spot
+	PlayerInput.crouch_held = false
+	PlayerInput.interact_held = false
+	await _wait(30)
+	check(not p.crouched and p.head.position.y > 1.55, "standing before planting")
+	PlayerInput.interact_held = true
+	await _wait(45)
+	check(p.interacting and p.crouched, "planting makes you crouch")
+	check(p.head.position.y < 1.2, "the camera drops with it (%.2f m)" % p.head.position.y)
+	check(absf(_head_height(p) - 1.11) < 0.03, "and so does your head hitbox (%.2f m)" % _head_height(p))
+	check(float(m.plant_progress.get(p.stats.id, 0.0)) > 0.4, "the plant progresses while crouched")
+	check(absf(BotCombatant.crouch_drop_of(p) - 0.55) < 0.001, "bots know to aim lower at a crouched player")
+	var net_row: Array = m.net_bodies().filter(func(r): return r[0] == p.stats.id)[0]
+	check(net_row[3] == true, "friends see you crouched (network crouch flag)")
+	PlayerInput.interact_held = false
+	await _wait(30)
+	check(not p.crouched and p.head.position.y > 1.55, "letting go stands you back up")
+	PlayerInput.crouch_held = true
+	PlayerInput.interact_held = true
+	await _wait(20)
+	PlayerInput.interact_held = false
+	await _wait(20)
+	check(p.crouched, "if you were holding crouch yourself, you stay crouched")
+	PlayerInput.crouch_held = false
+	await _wait(20)
+	# A bot (stands in for AI bots and friends' bodies on the host) defusing
+	var bot: BotCombatant = null
+	for s in m.stats:
+		if s.team != m.attacking_team() and m.bodies[s.id] is BotCombatant:
+			bot = m.bodies[s.id]
+			break
+	p.stats.has_spike = false
+	m.spike.plant_at(spot, "A", 45.0)
+	p.global_position = Vector3(-26.0, 0.05, -10.0)
+	bot.controller = "remote"
+	bot.net_on_floor = true
+	bot.global_position = spot + Vector3(1.0, 0.0, 0.0)
+	bot.set_physics_process(true)
+	bot.wants_interact = false
+	await _wait(10)
+	var eye_up := bot.eye_position().y - bot.global_position.y
+	check(not bot.crouching and absf(_head_height(bot) - 1.66) < 0.01, "bot stands before defusing")
+	bot.wants_interact = true
+	await _wait(40)
+	check(bot.interacting and bot.crouching, "defusing makes a bot or friend crouch")
+	check(bot._anim_state == "crouch" and is_equal_approx(bot._model.scale.y, 1.0),
+		"with the crouch animation, not squashed")
+	check(absf(_head_height(bot) - 1.11) < 0.02, "head hitbox drops (%.2f m)" % _head_height(bot))
+	check(eye_up - (bot.eye_position().y - bot.global_position.y) > 0.45, "and its eyes drop too")
+	await bot._model.find_child("Skeleton3D", true, false).skeleton_updated
+	var sk := bot._model.find_child("Skeleton3D", true, false) as Skeleton3D
+	var head_y := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head"))).origin.y - bot.global_position.y
+	check(head_y < 1.25, "the model's head is down with the hitbox (head bone %.2f m)" % head_y)
+	bot.net_target(bot.global_position, bot.rotation.y, false, "")
+	await _wait(5)
+	check(bot.crouching, "a late network update doesn't stand a defuser up")
+	check(m.defuse_progress > 0.4, "the defuse progresses while crouched (%.1f s)" % m.defuse_progress)
+	bot.wants_interact = false
+	await _wait(20)
+	check(not bot.crouching and absf(_head_height(bot) - 1.66) < 0.01, "it stands again after letting go")
+	m.phase = MatchManager.Phase.BUY
+
+
+func _intro_tests() -> void:
+	section("Opening screen, theme music and app icon")
+	check(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/intro.tscn", "the game opens on the opening screen")
+	check(ResourceLoader.exists(str(ProjectSettings.get_setting("application/boot_splash/image"))), "the loading splash uses the artwork")
+	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
+	for pair in [["main_192x192", 192], ["adaptive_foreground_432x432", 432], ["adaptive_background_432x432", 432]]:
+		var path := ""
+		for line in presets.split("\n"):
+			if line.begins_with("launcher_icons/%s=" % pair[0]):
+				path = line.get_slice("=", 1).strip_edges().trim_prefix("\"").trim_suffix("\"")
+		var tex: Texture2D = load(path) if path != "" and ResourceLoader.exists(path) else null
+		check(tex != null and tex.get_width() == pair[1] and tex.get_height() == pair[1], "Android icon %s is set" % pair[0])
+	get_tree().change_scene_to_file("res://scenes/intro.tscn")
+	await _wait(20)
+	var intro := get_tree().current_scene as Intro
+	check(intro != null and Sfx.theme_playing(), "the theme plays on the opening screen")
+	var release := InputEventScreenTouch.new()
+	release.pressed = false
+	intro._input(release)
+	await _wait(5)
+	check(get_tree().current_scene == intro, "a stray finger lift doesn't skip it")
+	var press := InputEventScreenTouch.new()
+	press.pressed = true
+	intro._input(press)
+	intro._input(release)
+	await _wait(20)
+	check(get_tree().current_scene != intro and get_tree().current_scene.has_method("open_agent_select"), "a tap skips to the main menu")
+	check(Sfx.theme_playing(), "the theme carries on in the menu")
+	get_tree().change_scene_to_file("res://scenes/range.tscn")
+	await _wait(60)
+	check(not Sfx.theme_playing(), "and stops when you leave the menu")
+	get_tree().change_scene_to_file("res://scenes/intro.tscn")
+	await _wait(20)
+	intro = get_tree().current_scene as Intro
+	intro._t = Intro.SHOW_SECONDS - 0.05
+	await _wait(30)
+	check(get_tree().current_scene.has_method("open_agent_select"), "left alone, it moves to the menu by itself")
+	Sfx.fade_theme(0.05)
+
+
 func _training_tests() -> void:
 	section("Training: infinite ammo, agent list")
 	get_tree().change_scene_to_file("res://scenes/range.tscn")
 	await _wait(20)
 	var rs = get_tree().current_scene
 	var p: Player = rs.player
+	# Height barrier: chain Highglide as fast as you like, you never get above it.
+	var start := p.global_position
+	var highest := 0.0
+	var glide := float(GameData.agent("aria").abilities.Q.params.velocity)
+	for i in 150:
+		if i % 12 == 0 and i < 96:
+			p.apply_impulse("up", Vector3.UP * glide, 0.0)
+		await get_tree().physics_frame
+		highest = maxf(highest, p.global_position.y)
+	check(highest > 3.6 and highest <= RangeMap.HEIGHT_LIMIT + 0.02,
+		"chained Highglides stop at the height barrier (reached %.2f m)" % highest)
+	check(RangeMap.HEIGHT_LIMIT + GameData.p("eye_height", 1.62) < 6.0, "your eyes stay below the 6 m outer walls")
+	check(RangeMap.HEIGHT_LIMIT > 3.1 + 0.72, "and you can still jump on top of the 3.1 m platform")
+	await _wait(60)
+	check(p.global_position.y < 0.2, "you fall back down normally")
+	p.global_position = start
 	Settings.infinite_ammo = true
 	check(p.weapons.infinite_ammo(), "infinite ammo works in training")
 	p.weapons.refill_mags()

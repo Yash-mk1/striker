@@ -5,6 +5,9 @@ extends Node3D
 ## and an elevated platform. Original layout.
 
 const SURFACE_SHADER := preload("res://shaders/proto_surface.gdshader")
+## Height barrier: your feet can't rise above this (chained Highglides used to leave the map).
+## Eyes stay under the 6 m outer walls, and there is still room to jump on the 3.1 m platform.
+const HEIGHT_LIMIT := 4.0
 
 var player_spawn := Transform3D(Basis(), Vector3(0, 0.05, 4))
 var lane_bots: Array[TrainingBot] = []

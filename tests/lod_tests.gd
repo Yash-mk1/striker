@@ -59,9 +59,9 @@ func _ready() -> void:
 
 	# Count how often the far body's pose really changes over 60 physics frames.
 	var sk: Skeleton3D = far._lod_skel
-	var bone := sk.find_bone("CC_Base_Head")
+	var bone := sk.find_bone("Head")
 	var nsk: Skeleton3D = near._lod_skel
-	var nbone := nsk.find_bone("CC_Base_Head")
+	var nbone := nsk.find_bone("Head")
 	var last := sk.get_bone_global_pose(bone).origin
 	var nlast := nsk.get_bone_global_pose(nbone).origin
 	var changes := 0
@@ -83,7 +83,7 @@ func _ready() -> void:
 
 	# Hands stay on the gun even when stepped.
 	var gun: Node3D = far._gun
-	var hand := sk.get_bone_global_pose(sk.find_bone("CC_Base_R_Hand")).origin
+	var hand := sk.get_bone_global_pose(sk.find_bone("hand_r")).origin
 	var grip := gun.find_child("GripR", true, false) as Node3D
 	if grip:
 		var gp := (sk.global_transform.affine_inverse() * grip.global_transform).origin

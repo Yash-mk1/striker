@@ -10,6 +10,8 @@ extends CharacterBody3D
 const RUN_SPEED := 6.75
 const WALK_SPEED := 3.8
 const EYE := 1.6
+## How far the head hitbox drops in a crouch (the eyes and aim points follow it).
+const CROUCH_DROP := 0.55
 const FOV_COS := 0.42      # ~130 deg view cone
 
 var stats: CombatantStats
@@ -67,6 +69,7 @@ var _gun: Node3D
 var _death_t := 0.0
 # Network-driven movement (remote / puppet)
 var crouching := false
+var _net_crouch := false      # crouch reported over the network (remote players and puppets)
 var intangible := false        # teleport transit: no hitboxes, invisible
 var _tp_guard := 0.0           # after a teleport, ignore stale network positions
 var net_on_floor := true
@@ -187,7 +190,12 @@ func hitbox_rids() -> Array[RID]:
 
 
 func eye_position() -> Vector3:
-	return global_position + Vector3(0, EYE, 0)
+	return global_position + Vector3(0, EYE - (CROUCH_DROP * 0.95 if crouching else 0.0), 0)
+
+
+## How much lower a target (player or bot) is because it is crouched, in metres.
+static func crouch_drop_of(e: Object) -> float:
+	return CROUCH_DROP if e.get("crouched") == true or e.get("crouching") == true else 0.0
 
 
 func horizontal_speed() -> float:
@@ -221,6 +229,7 @@ func match_spawn(xform: Transform3D, primary: String, sidearm: String, armor: in
 	_path = PackedVector3Array()
 	_net_pos = Vector3.INF
 	_net_yaw = global_rotation.y
+	_net_crouch = false
 	set_crouch(false)
 	collision_layer = 8
 	for hb in _hitboxes:
@@ -420,6 +429,7 @@ func at_goal(radius := 1.2) -> bool:
 # --- Main loop -----------------------------------------------------------------
 
 func _physics_process(dt: float) -> void:
+	_sync_crouch()
 	_update_anim(dt)
 	if not health.alive:
 		if _anim == null:
@@ -658,7 +668,8 @@ func _perceive() -> void:
 
 func _can_see(eye: Vector3, e: Node3D) -> bool:
 	var space := get_world_3d().direct_space_state
-	for h in [1.62, 1.15]:
+	var drop := crouch_drop_of(e)
+	for h in [1.62 - drop * 0.95, 1.15 - drop * 0.75]:
 		var q := PhysicsRayQueryParameters3D.create(eye, e.global_position + Vector3(0, h, 0), Ballistics.MASK_WORLD)
 		if space.intersect_ray(q).is_empty():
 			return true
@@ -689,7 +700,7 @@ func _on_died(_info: Dictionary) -> void:
 # --- Combat ----------------------------------------------------------------------
 
 func _fight(dt: float, w: WeaponState) -> void:
-	var aim_at: Vector3 = target.global_position + Vector3(0, 1.15, 0)
+	var aim_at: Vector3 = target.global_position + Vector3(0, 1.15 - crouch_drop_of(target) * 0.75, 0)
 	_face_point(aim_at, dt)
 	_seen_t += dt
 	if w == null:
@@ -725,7 +736,9 @@ func _shoot(w: WeaponState) -> void:
 	var shot_idx := w.consume_shot()
 	w.cooldown /= status.fire_rate_mult()
 	var eye := eye_position()
-	var aim_h := 1.62 if rng.randf() < float(difficulty.get("headshot", 0.18)) else 1.15
+	var head_shot := rng.randf() < float(difficulty.get("headshot", 0.18))
+	var drop := crouch_drop_of(target)
+	var aim_h := 1.62 - drop * 0.95 if head_shot else 1.15 - drop * 0.75
 	var aim_point: Vector3 = target.global_position + Vector3(0, aim_h, 0)
 	# Leading a moving target a little.
 	if "velocity" in target:
@@ -777,8 +790,8 @@ func net_target(pos: Vector3, yaw: float, crouch: bool, weapon_id: String) -> vo
 		global_position = pos   # first update or teleport (spawn)
 	_net_pos = pos
 	_net_yaw = yaw
-	if crouch != crouching:
-		set_crouch(crouch)
+	_net_crouch = crouch
+	_sync_crouch()
 	if weapon_id != "" and weapon_id != _net_weapon:
 		_net_weapon = weapon_id
 		_build_gun_model(GameData.weapon(weapon_id))
@@ -791,17 +804,25 @@ func _follow_network(dt: float) -> void:
 	rotation.y = lerp_angle(rotation.y, _net_yaw, clampf(dt * 15.0, 0.0, 1.0))
 
 
+## Crouched while planting / defusing, or while the network says so.
+func _sync_crouch() -> void:
+	var want := health.alive and (interacting or _net_crouch)
+	if want != crouching:
+		set_crouch(want)
+
+
 ## Lowers hitboxes and the model while crouched, matching the human player's crouch.
 func set_crouch(on: bool) -> void:
 	crouching = on
-	var drop := 0.55 if on else 0.0
+	var drop := CROUCH_DROP if on else 0.0
 	for hb in _hitboxes:
 		var cs := hb.get_child(0) as CollisionShape3D
 		match hb.zone:
 			"head": cs.position.y = 1.66 - drop
 			"body": cs.position.y = 1.2 - drop * 0.8
 	if _model:
-		_model.scale.y = 0.72 if on else 1.0
+		# Agents have a real crouch animation; only bodies without one are squashed.
+		_model.scale.y = 0.72 if on and _anim == null else 1.0
 
 
 ## Client: the host says this body died.
@@ -929,6 +950,8 @@ static func _hold_kind(def: Dictionary) -> String:
 	return "rifle"
 
 
+const BLEND_SECONDS := 0.25    # cross-fade between body animations
+var _anim_age := 0.0           # seconds since the current animation started
 const WALK_ANIM_SPEED := 3.2     # m/s the walk cycle is matched to (feet don't skate)
 const RUN_ANIM_SPEED := 6.0
 var _vel_est := Vector3.ZERO
@@ -953,7 +976,10 @@ func _update_gait(dt: float) -> void:
 			scale = -scale                     # backpedal
 		target_twist = clampf(atan2(side, absf(fwd) + 0.001) * (1.0 if fwd >= -0.35 * spd else -1.0), -0.75, 0.75)
 	elif _anim_state == "crouch":
-		scale = 0.0 if spd < 0.2 else 1.0
+		# Hold still when not moving, but only after the blend into the crouch has finished:
+		# a paused player never finishes a cross-fade, which would leave the body standing.
+		scale = 0.0 if spd < 0.2 and _anim_age > BLEND_SECONDS + 0.15 else 1.0
+	_anim_age += dt
 	_anim.speed_scale = lerpf(_anim.speed_scale, scale, clampf(dt * 8.0, 0.0, 1.0)) if signf(_anim.speed_scale) == signf(scale) else scale
 	_twist = lerpf(_twist, target_twist if health.alive else 0.0, clampf(dt * 7.0, 0.0, 1.0))
 	if _model and health.alive:
@@ -999,6 +1025,7 @@ func _update_anim(dt: float) -> void:
 			_: want = "run" if sp > 5.0 else ("walk" if sp > 0.7 else "idle")
 	if want != _anim_state:
 		_anim_state = want
-		_anim.play(want, 0.25)
+		_anim_age = 0.0
+		_anim.play(want, BLEND_SECONDS)
 	_update_gait(dt)
 	_update_skeleton_lod(dt)

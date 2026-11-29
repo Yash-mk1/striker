@@ -74,16 +74,37 @@ func _data_tests() -> void:
 		gm.free()
 	check(Settings.crosshair_height >= 0.0 and Settings.crosshair_height <= Player.AIM_RAISE_MAX,
 		"crosshair height is a setting (now %.1f deg, 0-%.0f)" % [Settings.crosshair_height, Player.AIM_RAISE_MAX])
-	check(ResourceLoader.exists("res://models/characters/fp_arms_soldier.glb"), "first-person arms come from the soldier body")
+	check(ResourceLoader.exists("res://models/characters/agents/fp_arms_male.glb")
+		and ResourceLoader.exists("res://models/characters/agents/fp_arms_female.glb"), "first-person arms exist for both base bodies")
+	var women := []
+	var missing := []
+	for id in GameData.agent_order:
+		var def: Dictionary = GameData.agent(id)
+		if AgentVisuals.body_type(def) == "female":
+			women.append(id)
+		if not ResourceLoader.exists(AgentVisuals.model_path(def)):
+			missing.append(id)
+	check(missing.is_empty(), "every agent has its own model %s" % [missing])
+	women.sort()
+	check(women == ["aria", "shifa"], "female models for the female agents, male for the male agents %s" % [women])
 	var body := AgentVisuals.body(GameData.agent("vatic"), Color(0.25, 0.65, 1.0))
-	check(body.find_child("CC_Base_Body", true, false) != null, "agents use the shared soldier body")
-	var bands := body.find_children("*", "BoneAttachment3D", true, false).size()
-	check(bands >= 3, "with team armbands and role headgear attached to bones (%d)" % bands)
+	var mesh_node := body.find_child("AgentBody", true, false) as MeshInstance3D
+	var slots := []
+	if mesh_node:
+		for i in mesh_node.mesh.get_surface_count():
+			var mat := mesh_node.get_surface_override_material(i)
+			slots.append(String(mat.resource_name) if mat else "?")
+	check(slots == ["Kit", "Skin", "Eyes", "Hair"], "one skinned mesh with four dressed surfaces (draw calls) %s" % [slots])
+	var tris := 0
+	if mesh_node:
+		for i in mesh_node.mesh.get_surface_count():
+			tris += (mesh_node.mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	check(tris > 4000 and tris <= 10500, "phone-friendly: no heavier than the old 10.1k-triangle body (%d)" % tris)
 	var ap := body.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	var anims_ok := ap != null
 	for an in ["idle", "walk", "run", "crouch", "death"]:
 		anims_ok = anims_ok and ap.has_animation(an)
-	check(anims_ok, "the soldier has idle, walk, run, crouch and death animations")
+	check(anims_ok, "agents have idle, walk, run, crouch and death animations")
 	body.free()
 	for wid in ["sidekick", "hush", "hammer", "wasp", "raptor", "kestrel", "longbow", "knife", "leech", "innate_hunter"]:
 		var model := ModelFactory.weapon_model(str(GameData.weapon(wid).model))

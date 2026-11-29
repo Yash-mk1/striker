@@ -13,6 +13,10 @@ var _agent_card: Button
 var _agent_card_style: StyleBoxFlat
 
 
+func _exit_tree() -> void:
+	Sfx.fade_theme()
+
+
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	PlayerInput.release_mouse()

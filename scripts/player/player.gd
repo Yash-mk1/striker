@@ -15,6 +15,7 @@ var team := -1
 var stats: CombatantStats = null
 var match_mode := false
 var interacting := false         # set by MatchManager while planting/defusing
+var height_limit := INF          # Training's height barrier: feet can't rise above this
 var wants_interact := false
 # Agents (Milestone 4)
 var agent_id := ""
@@ -148,7 +149,8 @@ func _physics_process(dt: float) -> void:
 	head.rotation_degrees.x = _pitch
 
 	# --- Crouch -------------------------------------------------------------
-	var want_crouch := PlayerInput.crouch_held
+	# Planting or defusing the Core is done crouched; you stand back up when it ends.
+	var want_crouch := PlayerInput.crouch_held or interacting
 	if not want_crouch and crouched and not _can_stand():
 		want_crouch = true
 	crouched = want_crouch
@@ -201,6 +203,8 @@ func _physics_process(dt: float) -> void:
 		velocity.z = _dash_vel.z
 	if status.has("float"):
 		velocity.y = status.float_velocity(global_position.y)   # Enraged Gust: held in the air
+	if velocity.y > 0.0 and global_position.y + velocity.y * dt > height_limit:
+		velocity.y = maxf(height_limit - global_position.y, 0.0) / dt   # stop exactly at the barrier
 	move_and_slide()
 
 	# Landing + footsteps (running is audible, walking/crouching is silent).

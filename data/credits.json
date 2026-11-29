@@ -2,7 +2,28 @@
   "note": "3D models supplied for this private game. CC-BY 4.0 models require crediting the author.",
   "models": [
     {
-      "used_for": "All agents and bots (body)",
+      "used_for": "Agents and first-person arms (bodies and hair; outfits made for IRONX)",
+      "title": "Universal Base Characters [Standard]",
+      "author": "Quaternius",
+      "license": "CC0",
+      "source": "https://quaternius.com"
+    },
+    {
+      "used_for": "App icon and opening screen",
+      "title": "IRONX artwork",
+      "author": "Piyush",
+      "license": "supplied for this game",
+      "source": ""
+    },
+    {
+      "used_for": "Opening theme",
+      "title": "IRONX Original 20s HeavyMetal",
+      "author": "supplied by Piyush",
+      "license": "supplied for this game",
+      "source": ""
+    },
+    {
+      "used_for": "Body animations (idle, walk, run, crouch, death)",
       "title": "Tactical Soldier 02",
       "author": "not given (made in Character Creator)",
       "license": "listed as free",

@@ -23,6 +23,7 @@ func _ready() -> void:
 	add_child(player)
 	player.global_transform = map.player_spawn
 	player.spawn_transform = map.player_spawn
+	player.height_limit = RangeMap.HEIGHT_LIMIT
 	map.duel_bot.target = player
 
 	world = AbilityWorld.new()

@@ -3,6 +3,8 @@ extends Node
 ## Sounds live in res://audio/sfx/<name>.wav. Swap the files to change the sound.
 
 const DIR := "res://audio/sfx/"
+const THEME := "res://audio/music/intro_theme.ogg"
+const THEME_DB := -5.0
 const POOL_2D := 12
 const POOL_3D := 16
 
@@ -44,6 +46,40 @@ func _stream(sound: String) -> AudioStream:
 	var s: AudioStream = load(path) if ResourceLoader.exists(path) else null
 	_streams[sound] = s
 	return s
+
+
+var _theme: AudioStreamPlayer
+
+
+## The opening theme: started by the opening screen, plays through once.
+func play_theme() -> void:
+	if _theme != null:
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = load(THEME)
+	p.volume_db = THEME_DB
+	add_child(p)
+	p.finished.connect(func():
+		if _theme == p:
+			_theme = null
+		p.queue_free())
+	_theme = p
+	p.play()
+
+
+func theme_playing() -> bool:
+	return _theme != null and _theme.playing
+
+
+## Quietly ends the theme (you left the menu).
+func fade_theme(seconds: float = 0.6) -> void:
+	if _theme == null:
+		return
+	var p := _theme
+	_theme = null
+	var tw := p.create_tween()
+	tw.tween_property(p, "volume_db", -50.0, seconds)
+	tw.tween_callback(p.queue_free)
 
 
 func play(sound: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:

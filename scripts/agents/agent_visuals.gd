@@ -1,55 +1,48 @@
 class_name AgentVisuals
 extends RefCounted
-## Builds agent bodies from the shared role models and recolours them per agent
-## with material overrides (cheap: no extra meshes or textures per agent).
+## Agent bodies. Every agent has its own model, built by tools/art/build_agents.py on a male or
+## female base body (agents.json "look"). All share one size, so hitboxes stay fair. Models carry
+## no textures: materials are made here and shared (cheap: four draw calls per agent).
 
 const LOOPING := ["idle", "walk", "run", "crouch"]
+const MODEL_DIR := "res://models/characters/agents/"
+## Median colour of each skin texture, so each agent's skin tone can be tinted on top.
+const SKIN_REF := {"male": Color(0.62, 0.443, 0.318), "female": Color(0.659, 0.471, 0.325)}
+## Kit colours: each vertex of the "Kit" surface points at one cell of a 16x1 palette.
+## The order must match build_agents.py.
+enum Cell { JACKET, PANTS, VEST, DARK, BOOTS, TRIM, TEAM, VISOR, HELMET, METAL, SOLE }
+const PALETTE_CELLS := 16
+## Where the eyes sit at the rest pose (model space): the centre of the head hitbox.
+const EYE_REST := Vector3(0.0, 1.66, 0.065)
 static var _scenes: Dictionary = {}
 static var _mat_cache: Dictionary = {}
 
 
-## Shared realistic body used by every agent and bot (same height and hitboxes for all).
-## Falls back to the old role models if it's missing.
-const SOLDIER := "res://models/characters/agent_soldier.glb"
-## Average colour of the soldier's skin texture, so each agent's skin tone can be tinted on top.
-const SOLDIER_SKIN_REF := Color(0.7295, 0.5584, 0.4817)
+static func body_type(agent_def: Dictionary) -> String:
+	var look: Dictionary = agent_def.get("look", {})
+	return "female" if str(look.get("body", "male")) == "female" else "male"
+
+
+static func model_path(agent_def: Dictionary) -> String:
+	return MODEL_DIR + "agent_%s.glb" % str(agent_def.get("id", ""))
 
 
 static func body(agent_def: Dictionary, team_color: Color) -> Node3D:
-	var style: String = agent_def.get("style", "duelist")
-	var path := "res://models/characters/agent_%s.glb" % style
-	if ResourceLoader.exists(SOLDIER):
-		path = SOLDIER
+	var path := model_path(agent_def)
 	if not _scenes.has(path):
 		_scenes[path] = load(path) if ResourceLoader.exists(path) else null
 	var scene: PackedScene = _scenes[path]
 	if scene == null:
+		push_warning("No model for agent '%s'" % str(agent_def.get("id", "")))
 		return Node3D.new()
 	var inst := scene.instantiate() as Node3D
 	recolor(inst, agent_def, team_color)
-	if path == SOLDIER:
-		_add_gear(inst, agent_def, team_color)
-	_trim_shadows(inst)
 	var ap := inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if ap:
 		for n in LOOPING:
 			if ap.has_animation(n):
 				ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 	return inst
-
-
-## Performance: only the big body parts cast shadows. Small gear (pouches, armbands,
-## headgear, glasses) skips the shadow pass, which roughly halves each agent's shadow cost
-## with no visible difference at play distance.
-static func _trim_shadows(inst: Node3D) -> void:
-	for mi in inst.find_children("*", "MeshInstance3D", true, false):
-		var m := (mi as MeshInstance3D).mesh
-		var big := false
-		if m:
-			var aabb := m.get_aabb()
-			big = aabb.size.length() > 0.9
-		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if big \
-			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Flash feedback: a yellow face mask shown on a body while it is blinded (for as long
@@ -97,192 +90,112 @@ static func update_blind_mask(model: Node3D, mask: MeshInstance3D, blinded: bool
 	if skel == null:
 		mask.position = Vector3(0, 1.67, 0.035)
 		return
-	var le := skel.find_bone("CC_Base_L_Eye")
-	var re := skel.find_bone("CC_Base_R_Eye")
-	if le >= 0 and re >= 0:
-		# Soldier body: centre the yellow face on the eyes, following the head as it animates.
-		var pl := (skel.global_transform * skel.get_bone_global_pose(le)).origin
-		var pr := (skel.global_transform * skel.get_bone_global_pose(re)).origin
-		var fwd := model.global_transform.basis.z.normalized()
-		mask.global_position = (pl + pr) * 0.5 - Vector3(0, 0.02, 0) - fwd * 0.05
-		return
-	var bi := skel.find_bone("head")
+	var bi := skel.find_bone("Head")
 	if bi < 0:
 		mask.position = Vector3(0, 1.67, 0.035)
 		return
-	var pose := skel.global_transform * skel.get_bone_global_pose(bi)
-	var up := pose.basis.y.normalized()
-	var world_pos := pose.origin + up * 0.12
-	mask.global_position = world_pos + (model.global_transform.basis.z.normalized() * 0.035)
+	# Centre the yellow face on the eyes, following the head as it animates.
+	var on_head := skel.get_bone_global_rest(bi).affine_inverse() * EYE_REST
+	var eyes := skel.global_transform * (skel.get_bone_global_pose(bi) * on_head)
+	var fwd := model.global_transform.basis.z.normalized()
+	mask.global_position = eyes - Vector3(0, 0.02, 0) - fwd * 0.05
 
 
-## Puts a node on a bone, placed at `model_xf` (model space, at the bone's rest pose).
-static func _on_bone(skel: Skeleton3D, bone: String, node: Node3D, model_xf: Transform3D) -> void:
-	var bi := skel.find_bone(bone)
-	if bi < 0:
-		node.queue_free()
-		return
-	var att := BoneAttachment3D.new()
-	att.bone_name = bone
-	skel.add_child(att)
-	var skel_model := _model_xf(skel)
-	var bone_model := skel_model * skel.get_bone_global_rest(bi)
-	node.transform = bone_model.affine_inverse() * model_xf
-	att.add_child(node)
-
-
-static func _model_xf(n: Node) -> Transform3D:
-	var xf := Transform3D.IDENTITY
-	var cur := n
-	while cur != null and not (cur.get_parent() == null or cur.name == "AgentSoldier"):
-		if cur is Node3D:
-			xf = (cur as Node3D).transform * xf
-		cur = cur.get_parent()
-	return xf
-
-
-static func _bone_model_pos(skel: Skeleton3D, bone: String) -> Vector3:
-	var bi := skel.find_bone(bone)
-	return (_model_xf(skel) * skel.get_bone_global_rest(bi)).origin if bi >= 0 else Vector3.ZERO
-
-
-static func _part(mesh: Mesh, color: Color, glow := false) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	m.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.6
-	if glow:
-		mat.emission_enabled = true
-		mat.emission = color
-		mat.emission_energy_multiplier = 1.6
-	m.material_override = mat
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return m
-
-
-## Team armbands on both upper arms (blue = your team, red = enemy) and role headgear
-## modelled on the original agents: duelist visor band, controller hood + mask,
-## initiator goggles, sentinel helmet.
-static func _add_gear(root: Node3D, agent_def: Dictionary, team_color: Color) -> void:
-	var skel := root.find_child("Skeleton3D", true, false) as Skeleton3D
-	if skel == null:
-		return
+## The 16 kit colours for one agent. Second value: the parts that glow (team bands, visor).
+static func kit_colors(agent_def: Dictionary, team_color: Color) -> Array:
 	var pal: Dictionary = agent_def.get("palette", {})
 	var primary := GameData.color_of(pal.get("primary"), Color(0.3, 0.32, 0.36))
 	var secondary := GameData.color_of(pal.get("secondary"), Color(0.55, 0.5, 0.42))
 	var visor := GameData.color_of(pal.get("visor"), Color(1, 0.7, 0.25))
-	var dark := Color(0.12, 0.12, 0.14)
-	# Armbands
-	for side in ["L", "R"]:
-		var a := _bone_model_pos(skel, "CC_Base_%s_Upperarm" % side)
-		var b := _bone_model_pos(skel, "CC_Base_%s_Forearm" % side)
-		var mid := a.lerp(b, 0.4)
-		var dir := (b - a).normalized()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.058
-		cm.bottom_radius = 0.058
-		cm.height = 0.05
-		cm.radial_segments = 12
-		var band := _part(cm, team_color, true)
-		var up := dir
-		var x := up.cross(Vector3.FORWARD).normalized() if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT
-		var z := x.cross(up).normalized()
-		_on_bone(skel, "CC_Base_%s_Upperarm" % side, band, Transform3D(Basis(x, up, z), mid))
-	# Headgear
-	var le := _bone_model_pos(skel, "CC_Base_L_Eye")
-	var re := _bone_model_pos(skel, "CC_Base_R_Eye")
-	var eyes := (le + re) * 0.5
-	var head := _bone_model_pos(skel, "CC_Base_Head")
-	var center := Vector3(0, eyes.y + 0.02, head.z + 0.01)
-	var style := str(agent_def.get("style", "duelist"))
-	var hide := []
-	match style:
-		"duelist":
-			var bm := BoxMesh.new()
-			bm.size = Vector3(0.17, 0.035, 0.03)
-			_on_bone(skel, "CC_Base_Head", _part(bm, visor, true), Transform3D(Basis.IDENTITY, eyes + Vector3(0, 0.005, 0.035)))
-			hide = ["Glass_LP1"]
-		"controller":
-			var sm := SphereMesh.new()
-			sm.radius = 0.135
-			sm.height = 0.29
-			sm.radial_segments = 16
-			sm.rings = 8
-			var hood := _part(sm, primary)
-			_on_bone(skel, "CC_Base_Head", hood, Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, 1.0, 1.05)), center + Vector3(0, 0.02, -0.025)))
-			var mm := BoxMesh.new()
-			mm.size = Vector3(0.13, 0.06, 0.04)
-			_on_bone(skel, "CC_Base_Head", _part(mm, dark), Transform3D(Basis.IDENTITY, eyes + Vector3(0, -0.065, 0.06)))
-			var vb := BoxMesh.new()
-			vb.size = Vector3(0.15, 0.02, 0.02)
-			_on_bone(skel, "CC_Base_Head", _part(vb, visor, true), Transform3D(Basis.IDENTITY, eyes + Vector3(0, 0.0, 0.07)))
-			hide = ["Hat_LP2", "Glass_LP1"]
-		"initiator":
-			for sx in [-1.0, 1.0]:
-				var cm2 := CylinderMesh.new()
-				cm2.top_radius = 0.026
-				cm2.bottom_radius = 0.03
-				cm2.height = 0.03
-				cm2.radial_segments = 12
-				_on_bone(skel, "CC_Base_Head", _part(cm2, visor, true),
-					Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(sx * 0.032, eyes.y, eyes.z + 0.045)))
-			var st := BoxMesh.new()
-			st.size = Vector3(0.2, 0.025, 0.2)
-			_on_bone(skel, "CC_Base_Head", _part(st, dark), Transform3D(Basis.IDENTITY, Vector3(0, eyes.y + 0.005, head.z + 0.005)))
-			hide = ["Glass_LP1"]
-		"sentinel":
-			var hm := SphereMesh.new()
-			hm.radius = 0.14
-			hm.height = 0.2
-			hm.is_hemisphere = true
-			hm.radial_segments = 16
-			hm.rings = 6
-			_on_bone(skel, "CC_Base_Head", _part(hm, secondary), Transform3D(Basis.IDENTITY, Vector3(0, eyes.y + 0.015, head.z + 0.01)))
-			var vz := BoxMesh.new()
-			vz.size = Vector3(0.16, 0.035, 0.03)
-			_on_bone(skel, "CC_Base_Head", _part(vz, visor, true), Transform3D(Basis.IDENTITY, eyes + Vector3(0, 0.0, 0.06)))
-			hide = ["Hat_LP2", "Glass_LP1"]
-	for n in hide:
-		var node := root.find_child(n, true, false)
-		if node:
-			(node as Node3D).visible = false
+	var colors := []
+	colors.resize(PALETTE_CELLS)
+	colors.fill(Color.BLACK)
+	colors[Cell.JACKET] = primary.lightened(0.06)
+	colors[Cell.PANTS] = primary.lerp(secondary, 0.22).darkened(0.18)
+	colors[Cell.VEST] = secondary.darkened(0.22)
+	colors[Cell.DARK] = Color(0.115, 0.12, 0.135)
+	colors[Cell.BOOTS] = Color(0.17, 0.14, 0.12)
+	colors[Cell.TRIM] = primary.darkened(0.32)
+	colors[Cell.TEAM] = team_color.darkened(0.3)
+	colors[Cell.VISOR] = visor.darkened(0.45)
+	colors[Cell.HELMET] = Color(0.24, 0.25, 0.28)
+	colors[Cell.METAL] = Color(0.56, 0.58, 0.62)
+	colors[Cell.SOLE] = Color(0.06, 0.06, 0.065)
+	var glow := []
+	glow.resize(PALETTE_CELLS)
+	glow.fill(Color.BLACK)
+	glow[Cell.TEAM] = team_color.darkened(0.3)
+	glow[Cell.VISOR] = visor.darkened(0.55)
+	return [colors, glow]
 
 
+static func _palette_texture(colors: Array) -> ImageTexture:
+	var img := Image.create_empty(PALETTE_CELLS, 1, false, Image.FORMAT_RGB8)
+	for i in PALETTE_CELLS:
+		img.set_pixel(i, 0, colors[i])
+	return ImageTexture.create_from_image(img)
+
+
+## The shared material for one surface of an agent model: "Kit", "Skin", "Eyes" or "Hair".
+static func material(slot: String, agent_def: Dictionary, team_color: Color) -> StandardMaterial3D:
+	var sex := body_type(agent_def)
+	var look: Dictionary = agent_def.get("look", {})
+	var key := ""
+	match slot:
+		"Kit":
+			key = "Kit|%s|%s" % [agent_def.get("id", ""), team_color.to_html()]
+		"Skin", "Hair":
+			key = "%s|%s" % [slot, agent_def.get("id", "")]
+		"Eyes":
+			key = "Eyes"
+		_:
+			return null
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := StandardMaterial3D.new()
+	m.resource_name = slot
+	m.metallic = 0.0
+	match slot:
+		"Kit":
+			var both := kit_colors(agent_def, team_color)
+			m.albedo_texture = _palette_texture(both[0])
+			m.emission_enabled = true
+			m.emission = Color.BLACK
+			m.emission_texture = _palette_texture(both[1])
+			m.emission_energy_multiplier = 1.1
+			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+			m.vertex_color_use_as_albedo = true      # baked soft shading
+			m.roughness = 0.78
+		"Skin":
+			var pal: Dictionary = agent_def.get("palette", {})
+			var want := GameData.color_of(pal.get("skin"), Color(0.62, 0.45, 0.35))
+			var ref: Color = SKIN_REF[sex]
+			m.albedo_texture = load(MODEL_DIR + "skin_%s.jpg" % sex)
+			m.albedo_color = Color(clampf(want.r / ref.r, 0.35, 1.45), clampf(want.g / ref.g, 0.35, 1.45),
+				clampf(want.b / ref.b, 0.35, 1.45))
+			m.roughness = 0.75
+		"Eyes":
+			m.albedo_texture = load(MODEL_DIR + "eyes.png")
+			m.roughness = 0.3
+		"Hair":
+			m.albedo_texture = load(MODEL_DIR + "hair.jpg")
+			m.albedo_color = GameData.color_of(look.get("hair_color"), Color(0.15, 0.1, 0.07))
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.roughness = 0.7
+	_mat_cache[key] = m
+	return m
+
+
+## Gives every surface under `root` (an agent body or first-person arms) its agent's materials.
 static func recolor(root: Node, agent_def: Dictionary, team_color: Color) -> void:
-	var pal: Dictionary = agent_def.get("palette", {})
-	var colors := {
-		"Primary": GameData.color_of(pal.get("primary"), Color(0.3, 0.32, 0.36)),
-		"Secondary": GameData.color_of(pal.get("secondary"), Color(0.55, 0.5, 0.42)),
-		"Skin": GameData.color_of(pal.get("skin"), Color(0.62, 0.45, 0.35)),
-		"Visor": GameData.color_of(pal.get("visor"), Color(1, 0.7, 0.25)),
-		"Hat": GameData.color_of(pal.get("secondary"), Color(0.55, 0.5, 0.42)).darkened(0.35),
-		"AccentTeam": team_color,
-		"Sleeve": GameData.color_of(pal.get("primary"), Color(0.3, 0.32, 0.36)),
-		"Cuff": GameData.color_of(pal.get("secondary"), Color(0.55, 0.5, 0.42)),
-	}
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		if m.mesh == null:
 			continue
 		for i in m.mesh.get_surface_count():
 			var src := m.mesh.surface_get_material(i)
-			if src == null or not colors.has(src.resource_name):
+			if src == null:
 				continue
-			var key := "%s|%s|%s" % [agent_def.get("id", ""), src.resource_name, team_color.to_html()]
-			if not _mat_cache.has(key):
-				var dup := src.duplicate() as StandardMaterial3D
-				dup.albedo_color = colors[src.resource_name]
-				if src.resource_name == "Skin" and src.albedo_texture:
-					# Tint the photo skin texture toward this agent's skin tone.
-					var want: Color = colors["Skin"]
-					dup.albedo_color = Color(clampf(want.r / SOLDIER_SKIN_REF.r, 0.3, 1.6),
-						clampf(want.g / SOLDIER_SKIN_REF.g, 0.3, 1.6), clampf(want.b / SOLDIER_SKIN_REF.b, 0.3, 1.6))
-				elif src.albedo_texture and src.resource_name in ["Primary", "Secondary", "Hat"]:
-					dup.albedo_color = colors[src.resource_name].lightened(0.1)
-				if src.resource_name in ["Visor", "AccentTeam"]:
-					dup.emission_enabled = true
-					dup.emission = colors[src.resource_name]
-					dup.emission_energy_multiplier = 1.6
-				_mat_cache[key] = dup
-			m.set_surface_override_material(i, _mat_cache[key])
+			var mat := material(src.resource_name, agent_def, team_color)
+			if mat:
+				m.set_surface_override_material(i, mat)
