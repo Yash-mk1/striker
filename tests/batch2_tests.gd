@@ -35,6 +35,7 @@ func _ready() -> void:
 	await _breach_omen_tests()
 	await _weapon_tests()
 	await _sight_tests()
+	await _lobby_scenery_tests()
 	await _ability_order_tests()
 	await _match_tests()
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
@@ -511,6 +512,23 @@ func _sight_tests() -> void:
 		await _wait(2)
 		check(int(cv.get("drawn")) > 0, "sight %s draws" % sid)
 		cv.queue_free()
+
+
+func _lobby_scenery_tests() -> void:
+	section("Lobby scenery")
+	var st := LobbyStage.new()
+	rs.add_child(st)
+	await _wait(3)
+	check(st._emblem != null, "the emblem ring exists")
+	check(st._lamps.size() == 2, "two lantern lights flicker")
+	var nodes := 0
+	for n in st._vp.get_children():
+		nodes += 1
+	check(nodes > 20 and nodes < 160, "set is a modest number of nodes (%d)" % nodes)
+	var rot0: float = st._emblem.rotation.z
+	await _wait(10)
+	check(not is_equal_approx(st._emblem.rotation.z, rot0), "the emblem turns")
+	st.queue_free()
 
 
 func _weapon_tests() -> void:

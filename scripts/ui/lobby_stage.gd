@@ -26,6 +26,8 @@ var _cam: Camera3D
 var _slots: Node3D
 var _sig := ""
 var _t := 0.0
+var _emblem: Node3D
+var _lamps: Array = []
 
 
 func _ready() -> void:
@@ -42,74 +44,16 @@ func _ready() -> void:
 
 
 func _build_set() -> void:
-	var env := WorldEnvironment.new()
-	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.05, 0.06, 0.08)
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.55, 0.6, 0.7)
-	e.ambient_light_energy = 0.55
-	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	e.glow_enabled = true
-	e.glow_intensity = 0.7
-	e.fog_enabled = true
-	e.fog_light_color = Color(0.12, 0.13, 0.17)
-	e.fog_density = 0.035
-	env.environment = e
-	_vp.add_child(env)
-	var key := DirectionalLight3D.new()
-	key.rotation_degrees = Vector3(-38, 28, 0)
-	key.light_energy = 1.1
-	key.light_color = Color(1.0, 0.94, 0.86)
-	key.shadow_enabled = true
-	_vp.add_child(key)
+	var set_nodes := LobbyScenery.build(_vp)
+	_emblem = set_nodes.get("ring")
+	_lamps = set_nodes.get("lights", [])
+	# Warm back light so the agents get a bright edge against the dusk.
 	var rim := OmniLight3D.new()
-	rim.position = Vector3(0, 3.2, -3.2)
-	rim.light_color = Color(1.0, 0.45, 0.35)
-	rim.light_energy = 2.2
+	rim.position = Vector3(0, 3.2, -3.4)
+	rim.light_color = Color(1.0, 0.62, 0.42)
+	rim.light_energy = 1.8
 	rim.omni_range = 7.0
 	_vp.add_child(rim)
-	# Floor
-	var floor_mi := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(30, 30)
-	floor_mi.mesh = pm
-	floor_mi.material_override = _mat(Color(0.13, 0.14, 0.17), 0.0, 0.55)
-	_vp.add_child(floor_mi)
-	# Back wall with angled light strips (original hangar look)
-	var wall := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(20, 7, 0.4)
-	wall.mesh = bm
-	wall.position = Vector3(0, 3.5, -4.6)
-	wall.material_override = _mat(Color(0.1, 0.11, 0.14), 0.0, 0.8)
-	_vp.add_child(wall)
-	for i in 7:
-		var strip := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.12, 4.2, 0.05)
-		strip.mesh = sm
-		strip.position = Vector3(-6.0 + i * 2.0, 2.6, -4.38)
-		strip.rotation_degrees.z = 18.0
-		strip.material_override = _emissive(Color(1.0, 0.38, 0.3) if i % 3 == 0 else Color(0.35, 0.75, 1.0), 2.2)
-		_vp.add_child(strip)
-	var band := MeshInstance3D.new()
-	var bb := BoxMesh.new()
-	bb.size = Vector3(20, 0.08, 0.05)
-	band.mesh = bb
-	band.position = Vector3(0, 0.7, -4.38)
-	band.material_override = _emissive(Color(1.0, 0.85, 0.5), 1.6)
-	_vp.add_child(band)
-	# Crates for depth
-	for spec in [[Vector3(-5.2, 0.6, -2.8), 1.2, 20.0], [Vector3(-4.3, 0.45, -3.6), 0.9, -10.0], [Vector3(5.0, 0.7, -3.0), 1.4, -15.0]]:
-		var c := MeshInstance3D.new()
-		var cm := BoxMesh.new()
-		cm.size = Vector3.ONE * float(spec[1])
-		c.mesh = cm
-		c.position = spec[0]
-		c.rotation_degrees.y = float(spec[2])
-		c.material_override = _mat(Color(0.32, 0.3, 0.24), 0.0, 0.9)
-		_vp.add_child(c)
 	_cam = Camera3D.new()
 	_cam.fov = 40.0
 	_vp.add_child(_cam)
@@ -307,6 +251,10 @@ func drag(dx: float) -> void:
 func _process(dt: float) -> void:
 	_t += dt
 	_idle_since += dt
+	if _emblem:
+		_emblem.rotation.z += dt * 0.28
+	for i in _lamps.size():
+		(_lamps[i] as OmniLight3D).light_energy = 1.3 + sin(_t * 3.1 + i * 2.0) * 0.08 + sin(_t * 7.3 + i) * 0.04
 	if solo and _slots and _slots.get_child_count() > 0:
 		if _idle_since > 2.5:
 			inspect_yaw += dt * 0.35     # slow showroom turn when nobody is dragging
