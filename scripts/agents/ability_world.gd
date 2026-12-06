@@ -122,7 +122,10 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 	# Watcher: pressing it again near your placed trap picks it back up (charge returned).
 	if str(ab.get("type", "")) == "trap" and _live_trap(caster) != null:
 		return _pick_up_trap(caster, slot)
-	if not kit.can_use(slot):
+	# Zap Rift: placing it and picking it back up are free, even while it recharges; only the
+	# teleport spends the charge (checked in its branch below).
+	var rift := str(ab.get("type", "")) == "rendezvous" and not kit.locked
+	if not kit.can_use(slot) and not rift:
 		return false
 	var p: Dictionary = ab.get("params", {})
 	var origin: Vector3 = aim.get("origin", caster.eye_position())

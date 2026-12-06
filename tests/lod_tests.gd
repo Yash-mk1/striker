@@ -81,13 +81,21 @@ func _ready() -> void:
 	check(changes <= 60 / far._lod_interval + 2, "far pose updates at the reduced rate")
 	check(changes >= 60 / far._lod_interval - 3, "far pose still keeps animating (not frozen)")
 
-	# Hands stay on the gun even when stepped.
+	# Hands stay on the gun even when stepped. Measured on the drawn pose (skeleton_updated fires after
+	# the hold IK runs); outside that signal the skeleton reports the animation pose without the IK.
 	var gun: Node3D = far._gun
-	var hand := sk.get_bone_global_pose(sk.find_bone("hand_r")).origin
 	var grip := gun.find_child("GripR", true, false) as Node3D
 	if grip:
-		var gp := (sk.global_transform.affine_inverse() * grip.global_transform).origin
-		check(hand.distance_to(gp) < 0.18, "far body: right hand is on the grip (%.3f m)" % hand.distance_to(gp))
+		var hand_bone := sk.find_bone("hand_r")
+		var hand_d := [-1.0]
+		var on_drawn := func() -> void:
+			var gp := (sk.global_transform.affine_inverse() * grip.global_transform).origin
+			hand_d[0] = sk.get_bone_global_pose(hand_bone).origin.distance_to(gp)
+		sk.skeleton_updated.connect(on_drawn)
+		for i in 12:
+			await get_tree().process_frame
+		sk.skeleton_updated.disconnect(on_drawn)
+		check(hand_d[0] >= 0.0 and hand_d[0] < 0.12, "far body: right hand is on the grip (%.3f m)" % hand_d[0])
 
 	# Walk the near body away: it should switch to a slower cadence by itself, and back again.
 	near.global_position = cam.global_position + fwd * 70.0
