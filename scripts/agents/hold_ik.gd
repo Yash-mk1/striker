@@ -14,7 +14,7 @@ const CHEST := "spine_03"
 # Where the gun's origin (trigger hand) sits, in skeleton space at the rest pose (model faces +Z,
 # the character's right is -X).
 const HOLD := {
-	"rifle": Vector3(-0.08, 1.37, 0.12),   # stock in the right shoulder pocket (closer in, so the support hand can reach the handguard)
+	"rifle": Vector3(-0.12, 1.37, 0.24),   # stock in the right shoulder pocket
 	"pistol": Vector3(-0.03, 1.38, 0.4),   # arms out in front at chest height
 	"knife": Vector3(-0.17, 1.12, 0.28),
 }
