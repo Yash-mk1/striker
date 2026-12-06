@@ -470,6 +470,55 @@ func _build_held(kind: String) -> Node3D:
 	if kind == "flash":
 		add.call(ball.call(0.045), AbilityWorld.mat_unshaded(Color(1.0, 0.93, 0.65)), Vector3.ZERO)
 		add.call(ball.call(0.075), AbilityWorld.mat_unshaded(Color(1.0, 0.55, 0.15), 0.32), Vector3.ZERO)
+	elif kind == "throw":
+		# Grenade / smoke canister / seeker: a metal body with a glowing band and a pin.
+		var body := StandardMaterial3D.new()
+		body.albedo_color = Color(0.22, 0.25, 0.22)
+		body.metallic = 0.6
+		body.roughness = 0.4
+		var can := CylinderMesh.new()
+		can.top_radius = 0.042
+		can.bottom_radius = 0.042
+		can.height = 0.12
+		add.call(can, body, Vector3.ZERO)
+		var band := CylinderMesh.new()
+		band.top_radius = 0.0445
+		band.bottom_radius = 0.0445
+		band.height = 0.02
+		add.call(band, AbilityWorld.mat_unshaded(Color(1.0, 0.7, 0.25), 0.95), Vector3(0, 0.01, 0))
+		add.call(ball.call(0.016), AbilityWorld.mat_unshaded(Color(0.9, 0.9, 0.95)), Vector3(0, 0.07, 0))
+	elif kind == "trap":
+		# Watcher: a squat sensor pod with a lit eye.
+		var shell := StandardMaterial3D.new()
+		shell.albedo_color = Color(0.14, 0.15, 0.17)
+		shell.metallic = 0.75
+		shell.roughness = 0.35
+		var pod := CylinderMesh.new()
+		pod.top_radius = 0.05
+		pod.bottom_radius = 0.075
+		pod.height = 0.06
+		add.call(pod, shell, Vector3.ZERO)
+		add.call(ball.call(0.026), AbilityWorld.mat_unshaded(Color(0.4, 1.0, 0.6)), Vector3(0, 0.04, 0))
+		var leg := CylinderMesh.new()
+		leg.top_radius = 0.006
+		leg.bottom_radius = 0.006
+		leg.height = 0.09
+		add.call(leg, shell, Vector3(0.05, -0.04, 0))
+		add.call(leg, shell, Vector3(-0.05, -0.04, 0))
+	elif kind == "drone":
+		var frame := StandardMaterial3D.new()
+		frame.albedo_color = Color(0.16, 0.17, 0.2)
+		frame.metallic = 0.7
+		frame.roughness = 0.35
+		var hub := CylinderMesh.new()
+		hub.top_radius = 0.05
+		hub.bottom_radius = 0.06
+		hub.height = 0.04
+		add.call(hub, frame, Vector3.ZERO)
+		for ox in [-0.07, 0.07]:
+			for oz in [-0.07, 0.07]:
+				add.call(ball.call(0.02), AbilityWorld.mat_unshaded(Color(0.45, 0.85, 1.0)), Vector3(ox, 0.0, oz))
+		add.call(ball.call(0.018), AbilityWorld.mat_unshaded(Color(1.0, 0.4, 0.3)), Vector3(0, 0.03, -0.045))
 	else:
 		var dark := StandardMaterial3D.new()
 		dark.albedo_color = Color(0.18, 0.18, 0.2)

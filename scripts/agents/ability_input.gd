@@ -16,19 +16,37 @@ var holding := ""             # slot whose item is in the hand ("" = nothing)
 var _hold_weapon := 0
 var _fire_was := false
 var _dart_lock := false
+var _wind_slot := ""          # placeable/throwable being taken out: it is used when the raise finishes
+var _wind_t := 0.0
+const WIND_UP := 0.42
+const HELD_KINDS := {"trap": "trap", "throw_smoke": "throw", "stun_grenade": "throw", "molly": "throw",
+	"seeker": "throw", "recon_gun": "throw", "drone": "drone"}
 
 
 func _process(_dt: float) -> void:
 	var slot := PlayerInput.consume_ability()
 	var swipe := PlayerInput.consume_swipe()
 	var put_away := PlayerInput.consume_put_away()
+	var recall := PlayerInput.consume_recall()
+	if recall != "" and player != null and player.health.alive and player.kit != null and world != null \
+			and world.anchor_of(player) != null and not _scoped():
+		_activate(recall, {"recall": true})
+		Sfx.play("equip", -8.0, 1.1)
 	if player == null or not player.health.alive or player.kit == null:
 		release_held()
 		_note_rift()
 		_note_trap()
 		return
 	if holding != "" and _must_put_away():
+		_wind_slot = ""
 		release_held()
+	if _wind_slot != "":
+		_wind_t -= _dt
+		if _wind_t <= 0.0:
+			var go := _wind_slot
+			_wind_slot = ""
+			release_held()
+			_activate(go, {})
 	_fire_was = PlayerInput.fire_held
 	var drone_active := player.drone != null and is_instance_valid(player.drone)
 	if drone_active:
@@ -80,6 +98,7 @@ func release_held() -> void:
 	if holding == "":
 		return
 	holding = ""
+	_wind_slot = ""
 	PlayerInput.held_slot = ""
 	PlayerInput.held_kind = ""
 	if player and player.weapons:
@@ -95,10 +114,18 @@ func _flat_distance(a: Node3D, b: Node3D) -> float:
 	return Vector2(a.global_position.x - b.global_position.x, a.global_position.z - b.global_position.z).length()
 
 
+## Valorant rule: no abilities while aiming down a scope or sight.
+func _scoped() -> bool:
+	return player != null and player.weapons != null and (player.weapons.ads or PlayerInput.ads_active)
+
+
 func _pressed(slot: String, drone_active: bool) -> void:
 	var kit := player.kit
 	var ab := kit.ability(slot)
 	var title := str(ab.get("name", "That ability"))
+	if _scoped() and not drone_active:
+		_deny("Can't use abilities while aiming down sights")
+		return
 	if holding != "" and holding != slot:
 		release_held()
 	if world and not world.pre_round_allowed(ab):
@@ -140,6 +167,14 @@ func _pressed(slot: String, drone_active: bool) -> void:
 		PlayerInput.reset()   # stop moving/firing while choosing spots
 		tactical.open(n, func(points): _activate(slot, {"targets": points}), title,
 			str(ab.get("map_hint", "")), type == "total_lock", ab)
+		return
+	var held_kind: String = HELD_KINDS.get(type, "")
+	if held_kind != "" and not trap_pickup and not (type == "drone" and drone_active):
+		# Take it out first (you see it in your hand), then it is placed / thrown.
+		if _wind_slot == "":
+			_wind_slot = slot
+			_wind_t = WIND_UP
+			_hold(slot, held_kind)
 		return
 	_activate(slot, {})
 

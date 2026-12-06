@@ -685,8 +685,14 @@ func _can_see(eye: Vector3, e: Node3D) -> bool:
 	var space := get_world_3d().direct_space_state
 	var drop := crouch_drop_of(e)
 	for h in [1.62 - drop * 0.95, 1.15 - drop * 0.75]:
-		var q := PhysicsRayQueryParameters3D.create(eye, e.global_position + Vector3(0, h, 0), Ballistics.MASK_WORLD)
-		if space.intersect_ray(q).is_empty():
+		var to := e.global_position + Vector3(0, h, 0)
+		var q := PhysicsRayQueryParameters3D.create(eye, to, Ballistics.MASK_WORLD)
+		if not space.intersect_ray(q).is_empty():
+			continue
+		# Smoke and fire walls block sight like a wall does (either end standing inside one counts).
+		var sq := PhysicsRayQueryParameters3D.create(eye, to, AbilityWorld.MASK_SMOKE)
+		sq.hit_from_inside = true
+		if space.intersect_ray(sq).is_empty():
 			return true
 	return false
 

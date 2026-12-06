@@ -139,7 +139,7 @@ static func blind_strength(left: float) -> float:
 ## While an ability is in your hand: how to use it.
 func _draw_held_hint(sz: Vector2, u: float) -> void:
 	var kind := PlayerInput.held_kind
-	if kind == "":
+	if kind == "" or kind in ["trap", "throw", "drone"]:
 		return
 	var c := Vector2(sz.x * 0.5, sz.y * 0.645)
 	var w := (580.0 if kind == "flash" else 450.0) * u

@@ -153,6 +153,8 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 				var smoke := {"kind": "smoke", "pos": smoke_pos, "radius": p.radius, "duration": p.duration, "team": team}
 				if p.has("color"):
 					smoke["color"] = p.color        # e.g. Vatic's dark purple veil
+				if p.get("hollow", false):
+					smoke["hollow"] = true          # a see-through shell: blocks nothing
 				spawn(smoke)
 		"orbital":
 			var targets2: Array = aim.get("targets", [])
@@ -265,7 +267,8 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 				return true
 			var dist := Vector2(anchor.global_position.x - caster.global_position.x,
 				anchor.global_position.z - caster.global_position.z).length()
-			if dist <= ANCHOR_PICKUP_RANGE:
+			if dist <= ANCHOR_PICKUP_RANGE or bool(aim.get("recall", false)):
+				# Close by, or recalled from any distance (hold the button): the rift comes back to the hand.
 				caster.remove_meta("anchor")
 				anchor.finish()
 				Sfx.play_at("equip", caster.global_position, 0.0, 1.1)
@@ -789,6 +792,28 @@ func clear_all() -> void:
 	effects.clear()
 
 
+static var _slab_mat: StandardMaterial3D
+
+## Opaque fire-coloured body of the Firewall: bright at the base, deep red at the top.
+static func fire_slab_material() -> StandardMaterial3D:
+	if _slab_mat == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1.0, 0.78, 0.25))
+		g.add_point(0.45, Color(1.0, 0.42, 0.08))
+		g.set_color(2 if g.get_point_count() > 2 else 1, Color(0.62, 0.12, 0.03))
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill_from = Vector2(0, 1)
+		gt.fill_to = Vector2(0, 0)
+		gt.width = 4
+		gt.height = 64
+		_slab_mat = StandardMaterial3D.new()
+		_slab_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_slab_mat.albedo_texture = gt
+		_slab_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _slab_mat
+
+
 ## True if `pos` is inside any smoke (used for the in-smoke screen overlay).
 func point_in_smoke(pos: Vector3) -> bool:
 	return smoke_at(pos) != null
@@ -797,7 +822,7 @@ func point_in_smoke(pos: Vector3) -> bool:
 ## The smoke a point is inside (null if none).
 func smoke_at(pos: Vector3) -> SmokeCloud:
 	for n in effects.values():
-		if n is SmokeCloud and is_instance_valid(n) and n.global_position.distance_to(pos) < n.radius * 0.95:
+		if n is SmokeCloud and is_instance_valid(n) and not n.hollow and n.global_position.distance_to(pos) < n.radius * 0.95:
 			return n
 	return null
 
@@ -904,11 +929,16 @@ class SmokeCloud extends Effect:
 	const GREY := Color(0.52, 0.56, 0.62)
 	var color := GREY
 	var radius := 4.0
+	var hollow := false        # Vatic's Veil: a see-through shell. No blocker, no screen haze.
 	var _mesh: MeshInstance3D
 	var _body: StaticBody3D
 
 	func build() -> void:
 		radius = float(spec.radius)
+		hollow = bool(spec.get("hollow", false))
+		if hollow:
+			_build_hollow()
+			return
 		_mesh = MeshInstance3D.new()
 		var sm := SphereMesh.new()
 		sm.radius = radius
@@ -952,7 +982,48 @@ class SmokeCloud extends Effect:
 
 	var _billow: Node3D
 
+	## A thin dark shell with a faint glow and slow wisps: you can see all the way into it.
+	func _build_hollow() -> void:
+		var tint: Array = spec.get("color", [])
+		if tint.size() == 3:
+			color = Color(float(tint[0]), float(tint[1]), float(tint[2]))
+		_mesh = MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = radius
+		sm.height = radius * 2.0
+		sm.radial_segments = 24
+		sm.rings = 12
+		_mesh.mesh = sm
+		var mat := StandardMaterial3D.new()
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color(color.lightened(0.25), 0.16)
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.rim_enabled = true
+		mat.rim = 1.0
+		mat.rim_tint = 0.0
+		mat.emission_enabled = true
+		mat.emission = color.lightened(0.4)
+		mat.emission_energy_multiplier = 0.5
+		_mesh.material_override = mat
+		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_mesh.position.y = radius * 0.55
+		_mesh.scale = Vector3(1, 0.85, 1) * 0.1
+		add_child(_mesh)
+		_mesh.create_tween().tween_property(_mesh, "scale", Vector3(1, 0.85, 1), 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		Vfx.emitter(self, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 14, "life": 2.6, "size": Vector2(1.6, 1.6),
+			"shape": "sphere", "radius": radius * 0.85, "dir": Vector3.UP, "spread": 30.0, "vel": Vector2(0.05, 0.25), "spin": 25.0,
+			"scale": Vector2(0.8, 1.3),
+			"colors": Vfx.ramp([[0.0, Color(color, 0.0)], [0.3, Color(color.lightened(0.1), 0.35)], [1.0, Color(color, 0.0)]]),
+			"pos": Vector3(0, radius * 0.55, 0)})
+		Sfx.play_at("land", global_position, 2.0, 0.6)
+
 	func step(_dt: float) -> void:
+		if hollow:
+			if duration - t < FADE_SECONDS:
+				var mk := clampf((duration - t) / FADE_SECONDS, 0.0, 1.0)
+				(_mesh.material_override as StandardMaterial3D).albedo_color.a = 0.16 * mk
+			return
 		if _billow != null and duration - t < FADE_SECONDS:
 			_billow.queue_free()
 			_billow = null
@@ -1456,6 +1527,7 @@ class Drone extends Effect:
 class FireWall extends Effect:
 	var _blockers: Array = []
 	var _segments: Array = []     # per piece: [distance along the line, [its nodes], its vision blocker]
+	var _slabs: Array = []        # the opaque body of each piece (shown as the fire reaches it)
 	var reach := 0.0              # how far the fire has raced out so far
 
 	func build() -> void:
@@ -1478,6 +1550,17 @@ class FireWall extends Effect:
 			add_child(b)
 			_blockers.append(b)
 			var seg_len := length / n
+			# The wall is solid to the eye as well: an opaque glowing slab under the flames, so
+			# nothing at all shows through from either side (like Phoenix's Blaze).
+			var slab := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.45, float(spec.height), seg_len + 0.04)
+			slab.mesh = bm
+			slab.material_override = AbilityWorld.fire_slab_material()
+			slab.position = Vector3(0, float(spec.height) * 0.5, z)
+			slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(slab)
+			_slabs.append(slab)
 			var parts := Node3D.new()
 			parts.position = Vector3(0, 0, z)
 			add_child(parts)
@@ -1516,6 +1599,9 @@ class FireWall extends Effect:
 			var lit: bool = reach >= float(seg[0])
 			for node in seg[1]:
 				node.visible = lit
+			var si := _segments.find(seg)
+			if si >= 0 and si < _slabs.size():
+				(_slabs[si] as Node3D).visible = lit
 			(seg[2] as StaticBody3D).collision_layer = MASK_SMOKE if lit and duration - t >= 0.6 else 0
 
 	var _tick := 0.0

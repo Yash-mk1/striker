@@ -30,6 +30,8 @@ class TButton:
 	var r := 0.0
 	var aims := false        # dragging this button also rotates the camera
 	var shown := true
+	var pending := false     # Zap Rift button: tap = teleport on lift, hold = recall (decided in _process)
+	var press_ms := 0
 	var again := false       # this press landed on the already-held flash (lifting puts it away)
 	var wide := 0.0          # > 0: rounded rectangle this many radii wide (weapon slots)
 	func _init(i: String, l: String, a: Vector2, rad: float) -> void:
@@ -62,7 +64,7 @@ func _ready() -> void:
 	var reload := TButton.new("reload", "R", Vector2(0.69, 0.92), 28)
 	# Weapon slots (primary / secondary / knife): tap to switch, the equipped one is lit.
 	var slot_btns := []
-	for spec in [["slot_0", "1", 0.40, 0.90, 27], ["slot_1", "2", 0.50, 0.90, 27], ["slot_2", "3", 0.91, 0.20, 31]]:
+	for spec in [["slot_0", "1", 0.40, 0.90, 27], ["slot_1", "2", 0.50, 0.90, 27], ["slot_2", "3", 0.91, 0.20, 31], ["slot_3", "4", 0.30, 0.90, 27]]:
 		var sbtn := TButton.new(spec[0], spec[1], Vector2(spec[2], spec[3]), spec[4])
 		sbtn.wide = 2.7
 		slot_btns.append(sbtn)
@@ -320,6 +322,7 @@ func _press(b: TButton) -> void:
 		"slot_0": PlayerInput.switch_slot = 0
 		"slot_1": PlayerInput.switch_slot = 1
 		"slot_2": PlayerInput.switch_slot = 2
+		"slot_3": PlayerInput.switch_slot = 3
 		"menu": menu_pressed.emit()
 		"use": PlayerInput.interact_held = true
 		"buy": PlayerInput.buy_requested = true
@@ -328,10 +331,22 @@ func _press(b: TButton) -> void:
 			if b.id.begins_with("ab_"):
 				b.again = PlayerInput.held_kind == "flash" and PlayerInput.held_slot == b.id.substr(3)
 				if not b.again:
-					PlayerInput.ability_slot = b.id.substr(3)
+					if PlayerInput.rift_note in ["TELEPORT", "TOO FAR", "PICK UP"] and _is_rift(b):
+						b.pending = true
+						b.press_ms = Time.get_ticks_msec()
+					else:
+						PlayerInput.ability_slot = b.id.substr(3)
+
+
+func _is_rift(b: TButton) -> bool:
+	var kit: AbilityKit = kit_provider.call() if kit_provider.is_valid() else null
+	return kit != null and str(kit.ability(b.id.substr(3)).get("type", "")) == "rendezvous"
 
 
 func _release(b: TButton) -> void:
+	if b.pending:
+		b.pending = false   # lifted before the recall hold finished: a normal tap (teleport / pick up)
+		PlayerInput.ability_slot = b.id.substr(3)
 	if b.again:
 		b.again = false
 		PlayerInput.put_away = true   # tapped the held flare's button again without swiping
@@ -379,6 +394,14 @@ func _process(_dt: float) -> void:
 			b.shown = kit != null
 		elif b.id == KillBanner.ID:
 			b.shown = false
+		elif b.id == "slot_3":
+			# The ultimate weapon (Deon's Innate Hunter...) gets its own button while you carry one.
+			var wc = weapon_provider.call() if weapon_provider.is_valid() else null
+			b.shown = wc != null and wc.slots.size() > 3 and wc.slots[3] != null
+	for b in buttons:
+		if b.pending and Time.get_ticks_msec() - b.press_ms >= 450:
+			b.pending = false   # held long enough: recall the rift from wherever it is
+			PlayerInput.rift_recall = b.id.substr(3)
 	_redraw_acc += _dt
 	if _redraw_acc >= REDRAW_EVERY:
 		_redraw_acc = 0.0
@@ -396,7 +419,7 @@ func _draw_slot(b: TButton, a: float, unit: float) -> void:
 			def = wc.slots[idx].def
 		equipped = wc.current == idx
 	if edit_mode and def.is_empty():
-		def = GameData.weapon(["raptor", "sidekick", "knife"][idx])
+		def = GameData.weapon(["raptor", "sidekick", "knife", "innate_hunter"][idx])
 	var w := b.r * b.wide
 	var h := b.r * 1.55
 	var rect := Rect2(b.center - Vector2(w, h) * 0.5, Vector2(w, h))
@@ -537,3 +560,5 @@ func _draw_ability(b: TButton, a: float, unit: float) -> void:
 			var note_col := Color(1.0, 0.5, 0.45) if note == "TOO FAR" else (Color(1, 1, 1, 0.75) if note == "PLACED" else Color(1.0, 0.86, 0.45))
 			draw_string_outline(_font, note_at, note, HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(14 * unit), int(maxf(4 * unit, 2)), Color(0, 0, 0, 0.85))
 			draw_string(_font, note_at, note, HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(14 * unit), note_col)
+			if kind == "rendezvous" and note in ["TELEPORT", "TOO FAR"]:
+				draw_string(_font, note_at + Vector2(0, 15 * unit), "HOLD: RECALL", HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(11 * unit), Color(1, 1, 1, 0.7))

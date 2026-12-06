@@ -428,7 +428,7 @@ func _round_two_tests() -> void:
 	p.rotation = Vector3(0, PI, 0)
 	await _wait(5)
 	PlayerInput.ability_slot = "C"
-	await _wait(8)
+	await _wait(32)
 	check(w.trap_of(p) != null and p.kit.charges.C == 0, "the button places it")
 	check(PlayerInput.trap_note == "PICK UP", "standing by it, the button says PICK UP (%s)" % PlayerInput.trap_note)
 	var spot := p.global_position
@@ -444,7 +444,7 @@ func _round_two_tests() -> void:
 	await _wait(8)
 	check(w.trap_of(p) == null and p.kit.charges.C == 1, "back beside it, a tap picks it up and returns the charge")
 	PlayerInput.ability_slot = "C"
-	await _wait(8)
+	await _wait(32)
 	var trap: AbilityWorld.Trap = w.trap_of(p)
 	check(trap != null, "placed again")
 	trap.armed = true      # it has just spotted someone

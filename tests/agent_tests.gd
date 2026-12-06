@@ -120,6 +120,52 @@ func _effect_tests() -> void:
 	check(w.point_in_smoke(mid + Vector3(0, 1.5, 0)), "inside-smoke check works (screen overlay)")
 	w.clear_all()
 
+	# --- Firewall is a tall opaque wall; Veil (hollow smoke) can be seen through; no abilities while scoped
+	range_scene.set_agent("blaze")
+	check(float(GameData.agent("blaze").abilities.C.params.get("height", 0.0)) >= 4.5, "Firewall is at least 4.5 m tall")
+	check(w.activate(p, "C", {"origin": p.eye_position(), "dir": (bot.global_position - p.eye_position()).normalized()}), "Firewall cast toward the bot")
+	await _wait(70)
+	var fq := PhysicsRayQueryParameters3D.create(eye, bot_head, AbilityWorld.MASK_SMOKE)
+	fq.hit_from_inside = true
+	check(not p.get_world_3d().direct_space_state.intersect_ray(fq).is_empty(), "the Firewall blocks sight like a wall")
+	w.clear_all()
+	range_scene.set_agent("vatic")
+	check(bool(GameData.agent("vatic").abilities.E.params.get("hollow", false)), "Veil is flagged hollow")
+	check(w.activate(p, "E", {"targets": [mid]}), "Veil placed from the map")
+	await _wait(45)
+	check(not w.point_in_smoke(mid + Vector3(0, 1.5, 0)), "hollow Veil does not blind you inside it")
+	var vq := PhysicsRayQueryParameters3D.create(eye, bot_head, AbilityWorld.MASK_SMOKE)
+	check(p.get_world_3d().direct_space_state.intersect_ray(vq).is_empty(), "you can see through the Veil")
+	w.clear_all()
+	range_scene.set_agent("major")
+	var ab_in: AbilityInput = range_scene.ability_input
+	check(ab_in != null, "player has an AbilityInput")
+	if ab_in != null:
+		var charges_before := int(p.kit.charges.get("C", 0))
+		p.weapons.ads = true
+		PlayerInput.ads_active = true
+		ab_in._pressed("C", false)
+		await _wait(40)
+		check(int(p.kit.charges.get("C", 0)) == charges_before and ab_in.holding == "", "abilities are refused while scoped")
+		p.weapons.ads = false
+		PlayerInput.ads_active = false
+		ab_in._pressed("C", false)
+		check(ab_in.holding == "C" and PlayerInput.held_kind == "throw", "a throwable is taken out in the hand first")
+		await _wait(45)
+		check(ab_in.holding == "", "it is thrown once the raise is done")
+		w.clear_all()
+
+	# --- Deon's Innate Hunter stays in the pack (slot 4) while you hold another gun, until its 5 bullets are gone
+	p.equip_ult_weapon("innate_hunter")
+	check(p.ult_weapon_id() == "innate_hunter" and p.weapons.current == 3, "Innate Hunter is out after the ultimate")
+	p.weapons.equip(0, true)
+	await _wait(5)
+	check(p.ult_weapon_id() == "innate_hunter" and p.weapons.slots[3].ammo == 5, "switching to the rifle keeps the ultimate and its 5 bullets")
+	PlayerInput.switch_slot = 3
+	await _wait(5)
+	check(p.weapons.current == 3, "the slot-4 button/key brings the ultimate back out")
+	p.unequip_ult_weapon()
+
 	# --- Molotov burns
 	var hp_before := bot.health.health
 	w.spawn({"kind": "area", "style": "fire", "pos": bot.global_position, "radius": 4.0, "duration": 2.0, "dps": 60.0, "team": -1, "caster": -1, "label": "Molotov"})

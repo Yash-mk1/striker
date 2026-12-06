@@ -16,6 +16,7 @@ var interact_held := false       # hold to plant / defuse
 var buy_requested := false
 var scoreboard_held := false
 var ability_slot := ""            # "C" / "Q" / "E" / "X" pressed this frame
+var rift_recall := ""             # ability slot whose placed rift to recall from any distance
 var held_slot := ""               # ability held in the hand ("" = none), set by AbilityInput
 var held_kind := ""               # "flash" or "rift"
 var swipe_throw := 0              # Flashorb swipe: 1 = to the right, -1 = to the left
@@ -112,12 +113,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_1: switch_slot = 0
 			KEY_2: switch_slot = 1
 			KEY_3: switch_slot = 2
+			KEY_4: switch_slot = 3
 			KEY_Q: cycle_requested = true
 			KEY_B: buy_requested = true
 			KEY_Z: ability_slot = "C"
 			KEY_X: ability_slot = "Q"
 			KEY_E: ability_slot = "E"
 			KEY_V: ability_slot = "X"
+			KEY_G: rift_recall = "E"
 			KEY_LEFT: swipe_throw = -1
 			KEY_RIGHT: swipe_throw = 1
 			KEY_ESCAPE:
@@ -128,6 +131,12 @@ func _unhandled_input(event: InputEvent) -> void:
 func release_mouse() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_mouse_captured = false
+
+
+func consume_recall() -> String:
+	var r := rift_recall
+	rift_recall = ""
+	return r
 
 
 func consume_ability() -> String:
