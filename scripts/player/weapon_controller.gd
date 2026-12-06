@@ -33,6 +33,11 @@ var _recoil_punch := Vector2.ZERO          # visual camera punch in degrees (yaw
 var _climb := Vector2.ZERO                 # where the next bullet will go, off the aim (yaw, pitch degrees)
 var _kick := 0.0                           # viewmodel kickback 0..1
 var _bob_t := 0.0
+var _sway := Vector2.ZERO                  # gun lags behind the view while you turn (x = yaw, y = pitch)
+var _last_yaw := 0.0
+var _last_pitch := 0.0
+var _strafe_roll := 0.0
+var _sprint_t := 0.0
 var _land_dip := 0.0
 var _equip_anim := 0.0
 var _last_spread := 0.0
@@ -546,6 +551,26 @@ func _animate(dt: float, s: WeaponState) -> void:
 	pos.z += _kick * 0.045
 	pos.y += _kick * 0.008 - _land_dip * 0.03
 	var rot := (Vector3.ZERO if ads else HIP_ROT) + Vector3(_kick * 4.0, 0.0, 0.0)
+	# Hip-fire life: the gun lags behind a turn, rolls into a strafe and tilts up when running flat out.
+	# All of it fades to nothing while aiming so the sight stays exactly on the crosshair.
+	var free := 1.0 - _ads_blend
+	var yaw := player.rotation.y
+	var pitch := player.head.rotation.x
+	var dyaw := wrapf(yaw - _last_yaw, -PI, PI)
+	var dpitch := pitch - _last_pitch
+	_last_yaw = yaw
+	_last_pitch = pitch
+	var turn := Vector2(clampf(dyaw / maxf(dt, 0.001) * 0.25, -1.0, 1.0), clampf(dpitch / maxf(dt, 0.001) * 0.25, -1.0, 1.0))
+	_sway = _sway.lerp(turn, clampf(dt * 6.0, 0.0, 1.0))
+	var side := player.global_transform.basis.x.dot(player.velocity) / 6.75
+	_strafe_roll = lerpf(_strafe_roll, clampf(side, -1.0, 1.0), clampf(dt * 8.0, 0.0, 1.0))
+	var running := player.is_on_floor() and speed > 5.4 and not s.reloading and _equip_anim <= 0.0
+	_sprint_t = move_toward(_sprint_t, 1.0 if running else 0.0, dt * 5.0)
+	pos.x += _sway.x * 0.035 * free
+	pos.y -= _sway.y * 0.03 * free
+	rot += Vector3(-_sway.y * 5.0, _sway.x * 6.0, _sway.x * 5.0 - _strafe_roll * 4.5) * free
+	pos.y -= _sprint_t * 0.025 * free
+	rot += Vector3(_sprint_t * 6.0, _sprint_t * 9.0, -_sprint_t * 7.0) * free
 
 	if s.reloading:
 		var rt := float(s.def.get("reload_time", 1.0))

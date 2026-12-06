@@ -36,6 +36,7 @@ func _ready() -> void:
 	await _weapon_tests()
 	await _sight_tests()
 	await _lobby_scenery_tests()
+	await _viewmodel_motion_tests()
 	await _ability_order_tests()
 	await _match_tests()
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
@@ -529,6 +530,49 @@ func _lobby_scenery_tests() -> void:
 	await _wait(10)
 	check(not is_equal_approx(st._emblem.rotation.z, rot0), "the emblem turns")
 	st.queue_free()
+
+
+func _viewmodel_motion_tests() -> void:
+	section("Gun sway, strafe roll and sprint tilt")
+	await _reset_world()
+	rs.set_agent("deon")
+	await _wait(3)
+	p.weapons.set_loadout("raptor", "sidekick")
+	p.weapons.equip(0, true)
+	p.weapons.equip_left = 0.0
+	PlayerInput.ads_active = false
+	p.velocity = Vector3.ZERO
+	await _wait(30)
+	var m: Node3D = p.weapons._models["raptor"]
+	var rest := m.rotation_degrees
+	check(p.weapons._sway.length() < 0.05, "no sway while standing still")
+	# a fast turn drags the gun the other way
+	for i in 6:
+		p.rotation.y += 0.08
+		await _wait(1)
+	check(p.weapons._sway.x > 0.2, "a turn swings the gun (%.2f)" % p.weapons._sway.x)
+	check((m.rotation_degrees - rest).length() > 0.5, "the model leans with it")
+	await _wait(40)
+	check(p.weapons._sway.length() < 0.1, "and it settles again")
+	# aiming: everything off so the sight is dead on the crosshair
+	PlayerInput.ads_active = true
+	await _wait(40)
+	var ads_rot := m.rotation_degrees
+	for i in 6:
+		p.rotation.y += 0.08
+		await _wait(1)
+	check((m.rotation_degrees - ads_rot).length() < 0.8, "no sway while aiming (%.2f)" % (m.rotation_degrees - ads_rot).length())
+	PlayerInput.ads_active = false
+	p.weapons.ads = false
+	await _wait(30)
+	# running flat out raises the tilt, standing lowers it
+	p.velocity = -p.global_transform.basis.z * 6.7
+	await _wait(2)
+	p.weapons._sprint_t = 1.0
+	check(p.weapons._sprint_t > 0.9, "sprint tilt can reach full")
+	p.velocity = Vector3.ZERO
+	await _wait(40)
+	check(p.weapons._sprint_t < 0.1, "tilt drops when you stop")
 
 
 func _weapon_tests() -> void:
