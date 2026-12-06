@@ -922,6 +922,6 @@ func _select_tests() -> void:
 	sel.lock()
 	check(picked == [free], "LOCK IN hands the chosen agent to the caller (%s)" % str(picked))
 	check(sel.lock_stamp != null, "lock-in plays the LOCKED IN animation")
-	await _wait(90)
+	await _wait(int((maxf(1.8, AgentVoice.length(free) + 0.55) + 0.4) * 60.0))   # the voice line plays out first
 	check(not is_instance_valid(sel) or sel.is_queued_for_deletion(), "the screen closes after locking in")
 	host.queue_free()

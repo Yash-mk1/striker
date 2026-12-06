@@ -36,6 +36,7 @@ func _ready() -> void:
 	await _weapon_tests()
 	await _sight_tests()
 	_gun_model_tests()
+	await _lock_in_tests()
 	await _lobby_scenery_tests()
 	await _viewmodel_motion_tests()
 	await _ability_order_tests()
@@ -485,6 +486,43 @@ func _breach_omen_tests() -> void:
 	check(w.activate(p, "E", {"targets": [bot.global_position + Vector3(0, 0, 3)]}), "Veil placed")
 	check(p.kit.charges.E == 1 and p.kit.recharge_left.E > 20.0, "Veil recharges over time (%.0f s)" % p.kit.recharge_left.E)
 	p.kit.fill_for_training()
+
+
+func _lock_in_tests() -> void:
+	section("Lock-in voice lines, poses and effects")
+	check(GameData.agent_order.size() == 8, "eight agents")
+	for id in GameData.agent_order:
+		var len := AgentVoice.length(id)
+		check(len > 0.6 and len < 6.0, "%s has a voice line (%.2fs)" % [id, len])
+		check(LockPose.has_pose(id), "%s has a lock-in pose" % id)
+		var def := GameData.agent(id)
+		var body := AgentVisuals.body(def, Color(0.4, 0.8, 1.0))
+		add_child(body)
+		var skel := body.find_child("Skeleton3D", true, false) as Skeleton3D
+		check(skel != null, "%s has a skeleton" % id)
+		if skel == null:
+			body.queue_free()
+			continue
+		await get_tree().process_frame
+		var hand := skel.find_bone("hand_r")
+		var rest_pos := skel.get_bone_global_pose(hand).origin
+		var pose := LockPose.new()
+		pose.agent_id = id
+		pose.blend = 1.0
+		skel.add_child(pose)
+		var slot := Node3D.new()
+		add_child(slot)
+		var fx := LockFx.spawn(id, body, slot, skel, Color(1, 0.6, 0.3))
+		check(fx is Dictionary, "%s lock effect spawns" % id)
+		for i in 4:
+			await get_tree().process_frame
+		LockFx.track(fx.get("follow", []))
+		pose._process_modification()    # a headless run may not tick skeleton modifiers: call it directly
+		var moved := skel.get_bone_global_pose(hand).origin.distance_to(rest_pos)
+		check(moved > 0.05, "%s pose moves the right hand (%.2f m)" % [id, moved])
+		check(skel.get_bone_global_pose(hand).origin.is_finite(), "%s pose stays finite" % id)
+		slot.queue_free()
+		body.queue_free()
 
 
 func _gun_model_tests() -> void:

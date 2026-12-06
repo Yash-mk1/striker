@@ -28,6 +28,15 @@ var _sig := ""
 var _t := 0.0
 var _emblem: Node3D
 var _lamps: Array = []
+var _pose: LockPose
+var _pose_body: Node3D
+var _pose_fx := {}
+var _pose_float := 0.0       # 0..1 how far Aria has lifted off the pad
+var _pose_cam_tw: Tween
+var _pose_gun: Node3D
+var _pose_ik: Node
+var _shake := 0.0
+var _locked_agent := ""
 
 
 func _ready() -> void:
@@ -77,6 +86,7 @@ func set_lineup(entries: Array) -> void:
 	if sig == _sig:
 		return
 	_sig = sig
+	_reset_pose()
 	for c in _slots.get_children():
 		c.queue_free()
 	for i in mini(entries.size(), PAD_X.size()):
@@ -173,14 +183,33 @@ func _pad_pulse(accent: Color, strength := 1.0) -> void:
 	tw.chain().tween_callback(ring.queue_free)
 
 
-## Lock-in: the agent drops into a ready crouch and stands, a burst of light, camera pushes in.
-func play_lock(accent: Color) -> void:
+## Lock-in camera per agent: where it sits and what it looks at.
+const LOCK_CAM := {
+	"default": [Vector3(0.0, 1.3, 3.1), Vector3(0.0, 1.0, 0.0)],
+	"aria": [Vector3(0.0, 1.55, 3.6), Vector3(0.0, 1.25, 0.0)],
+	"vatic": [Vector3(-0.2, 1.3, 2.3), Vector3(-0.25, 1.2, 0.8)],
+	"shifa": [Vector3(0.0, 1.25, 3.3), Vector3(0.0, 1.0, 0.0)],
+	"scout": [Vector3(0.0, 1.35, 3.4), Vector3(0.0, 1.15, 0.0)],
+	"tremor": [Vector3(0.0, 1.2, 3.2), Vector3(0.0, 0.95, 0.0)],
+}
+var _look_at := Vector3(0, 1.0, 0)
+
+
+## Lock-in: the agent strikes a signature pose with its own effect, camera pushes in, burst of light.
+func play_lock(accent: Color, agent_id := "") -> void:
 	if _slots.get_child_count() == 0:
 		return
-	var anim := _slots.get_child(0).find_child("AnimationPlayer", true, false) as AnimationPlayer
+	var slot := _slots.get_child(0)
+	var anim := slot.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	inspect_yaw = 0.0
 	_idle_since = -3.0
-	if anim and anim.has_animation("crouch"):
+	_locked_agent = agent_id
+	var body := _pose_body_of(slot)
+	var skel := slot.find_child("Skeleton3D", true, false) as Skeleton3D
+	var posed := body != null and skel != null and LockPose.has_pose(agent_id)
+	if posed:
+		_start_pose(agent_id, body, slot, skel, accent)
+	elif anim and anim.has_animation("crouch"):
 		anim.play("crouch", 0.12)
 		get_tree().create_timer(0.35).timeout.connect(func():
 			if is_instance_valid(anim) and anim.has_animation("idle"):
@@ -192,8 +221,78 @@ func play_lock(accent: Color) -> void:
 		tw.tween_property(_flare, "light_energy", 6.0, 0.12)
 		tw.tween_property(_flare, "light_energy", 1.2, 0.6)
 	if _cam:
-		var tw2 := create_tween()
-		tw2.tween_property(_cam, "position", Vector3(0.0, 1.3, 3.1), 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		var cfg: Array = LOCK_CAM.get(agent_id, LOCK_CAM["default"])
+		if _pose_cam_tw and _pose_cam_tw.is_valid():
+			_pose_cam_tw.kill()
+		_cam_pos = _cam.position
+		_look_at = Vector3(0.0, 1.0, 0.0)
+		_pose_cam_tw = create_tween().set_parallel(true)
+		_pose_cam_tw.tween_property(self, "_cam_pos", cfg[0], 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_pose_cam_tw.tween_property(self, "_look_at", cfg[1], 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _pose_body_of(slot: Node) -> Node3D:
+	for c in slot.get_children():
+		if c is Node3D and c.find_child("Skeleton3D", true, false):
+			return c
+	return null
+
+
+func _start_pose(agent_id: String, body: Node3D, slot: Node3D, skel: Skeleton3D, accent: Color) -> void:
+	_pose_body = body
+	if _pose_ik:
+		_pose_ik.set("active", false)
+	if _pose_gun and is_instance_valid(_pose_gun):
+		_pose_gun.visible = false
+	_pose = LockPose.new()
+	_pose.agent_id = agent_id
+	skel.add_child(_pose)
+	create_tween().tween_property(_pose, "blend", 1.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_pose_fx = LockFx.spawn(agent_id, body, slot, skel, accent)
+	if bool(_pose_fx.get("float", false)):
+		create_tween().tween_property(self, "_pose_float", 1.0, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+func _tick_pose(dt: float) -> void:
+	if _cam and _locked_agent != "":
+		var shake_off := Vector3.ZERO
+		if _shake > 0.0:
+			_shake = maxf(_shake - dt * 2.6, 0.0)
+			shake_off = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.05
+		_cam.position = _cam_pos + shake_off
+		_cam.look_at(_look_at + shake_off * 0.3, Vector3.UP)
+	if _pose == null or not is_instance_valid(_pose):
+		return
+	_pose.t += dt
+	if _pose_body and is_instance_valid(_pose_body):
+		_pose_body.position.y = _pose_float * (0.5 + sin(_pose.t * 1.8) * 0.05)
+	if _pose.consume_impact():
+		_shake = 1.0
+		var slot := _slots.get_child(0) as Node3D
+		LockFx.tremor_impact(slot, Color.WHITE)
+		Sfx.play("round_win", -14.0, 0.6)
+	LockFx.track(_pose_fx.get("follow", []))
+	var drones: Array = _pose_fx.get("drones", [])
+	for i in drones.size():
+		var d := drones[i] as Node3D
+		if is_instance_valid(d):
+			d.position.y += sin(_pose.t * 2.4 + i * 2.1) * dt * 0.06
+			d.rotation.y = sin(_pose.t * 1.1 + i) * 0.4 + (0.5 if i == 0 else -0.5) * 0.0
+
+
+var _cam_pos := Vector3.ZERO
+
+
+func _reset_pose() -> void:
+	_pose = null
+	_pose_body = null
+	_pose_fx = {}
+	_pose_float = 0.0
+	_pose_gun = null
+	_pose_ik = null
+	_locked_agent = ""
+	_shake = 0.0
+	_cam_pos = Vector3.ZERO
 
 
 ## Same hold as in matches: gun in front of the chest, both hands on it.
@@ -207,6 +306,9 @@ func _give_gun(body: Node3D, weapon_id: String) -> void:
 	var ik := HoldIK.new()
 	skel.add_child(ik)
 	ik.set_gun(gun, BotCombatant._hold_kind(def), body)
+	if solo:
+		_pose_gun = gun
+		_pose_ik = ik
 
 
 func _add_pad(slot: Node3D, accent: Color, main: bool) -> void:
@@ -255,8 +357,9 @@ func _process(dt: float) -> void:
 		_emblem.rotation.z += dt * 0.28
 	for i in _lamps.size():
 		(_lamps[i] as OmniLight3D).light_energy = 1.3 + sin(_t * 3.1 + i * 2.0) * 0.08 + sin(_t * 7.3 + i) * 0.04
+	_tick_pose(dt)
 	if solo and _slots and _slots.get_child_count() > 0:
-		if _idle_since > 2.5:
+		if _idle_since > 2.5 and _locked_agent == "":
 			inspect_yaw += dt * 0.35     # slow showroom turn when nobody is dragging
 		for c in _slots.get_child(0).get_children():
 			if c is Node3D and c.find_child("Skeleton3D", true, false):

@@ -519,7 +519,8 @@ func lock() -> void:
 		cb.call(_sel)
 	locked.emit(_sel)
 	_animate_lock()
-	await get_tree().create_timer(1.15).timeout
+	var voice_len := AgentVoice.length(_sel)
+	await get_tree().create_timer(maxf(1.8, voice_len + 0.55)).timeout
 	if is_inside_tree():
 		_close()
 
@@ -532,8 +533,9 @@ func _animate_lock() -> void:
 	var a := GameData.agent(_sel)
 	var pal: Array = a.get("palette", {}).get("secondary", [1, 1, 1])
 	var accent := Color(float(pal[0]), float(pal[1]), float(pal[2]))
-	_stage.play_lock(accent)
+	_stage.play_lock(accent, _sel)
 	Sfx.play("round_win", -6.0)
+	AgentVoice.play(self, _sel, 0.2)
 	var flash := ColorRect.new()
 	flash.color = Color(1, 1, 1, 0.55)
 	flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -12,3 +12,7 @@ Weapon models (Creative Commons Attribution 4.0, https://creativecommons.org/lic
 | Raptor | Sci Fi Weapon. Gameready Gun / Rifle. | gbarzu | https://sketchfab.com/3d-models/sci-fi-weapon-gameready-gun-rifle-eca46c628f49410081eb73391c62b4ca |
 | Longbow | Sci-FI Sniper Rifle | Matija Švaco | https://sketchfab.com/3d-models/sci-fi-sniper-rifle-2d1bef3aa9ae47c5aee26cc3f032ab31 |
 | Leech | Lazer Gun AEP 9 | Milin Andrei | https://sketchfab.com/3d-models/lazer-gun-aep-9-4603956c1f824e49a1ffe8c6263317cd |
+
+## Agent voice lines
+
+The lock-in lines were synthesized with Kokoro-82M (Apache-2.0) and then pitch-shifted and effect-processed in-house for each agent. No recorded voice actors or third-party samples are used.
