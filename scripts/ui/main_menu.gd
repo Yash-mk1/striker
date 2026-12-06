@@ -219,7 +219,7 @@ func _set_choice(key: String, v: String) -> void:
 func _start_match() -> void:
 	Net.leave()
 	GameData.match_setup = {"mode": _mode, "side": _side, "difficulty": _diff, "human": true, "human_name": Settings.player_name, "agent": _agent}
-	get_tree().change_scene_to_file("res://scenes/match.tscn")
+	LoadingScreen.go(get_tree(), "res://scenes/match.tscn")
 
 
 ## Credits for the supplied 3D models (CC-BY 4.0 requires naming the authors).

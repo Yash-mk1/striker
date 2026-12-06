@@ -187,7 +187,7 @@ func _begin_match(cfg: Dictionary) -> void:
 	setup["net"] = "host" if hosting else "client"
 	setup["my_peer"] = my_peer()
 	GameData.match_setup = setup
-	get_tree().change_scene_to_file("res://scenes/match.tscn")
+	LoadingScreen.go(get_tree(), "res://scenes/match.tscn")
 
 
 ## Host: end the match and bring everyone back to the room (same players, same code).

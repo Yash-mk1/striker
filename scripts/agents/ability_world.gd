@@ -922,7 +922,10 @@ class SmokeCloud extends Effect:
 		var tint: Array = spec.get("color", [])
 		if tint.size() == 3:
 			color = Color(float(tint[0]), float(tint[1]), float(tint[2]))
-		mat.albedo_color = Color(color, 1.0)
+		mat.albedo_color = Color(color.darkened(0.3), 1.0)
+		mat.albedo_texture = Vfx.tex("smoke")
+		mat.uv1_triplanar = true
+		mat.uv1_scale = Vector3.ONE * (0.5 / maxf(radius * 0.25, 0.5))
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mat.roughness = 1.0
 		mat.rim_enabled = true
@@ -945,9 +948,15 @@ class SmokeCloud extends Effect:
 		cs.position.y = radius * 0.55
 		_body.add_child(cs)
 		add_child(_body)
+		_billow = Vfx.smoke_billow(self, radius, color)
 		Sfx.play_at("land", global_position, 2.0, 0.6)
 
+	var _billow: Node3D
+
 	func step(_dt: float) -> void:
+		if _billow != null and duration - t < FADE_SECONDS:
+			_billow.queue_free()
+			_billow = null
 		if duration - t < FADE_SECONDS:
 			var k := clampf((duration - t) / FADE_SECONDS, 0.0, 1.0)
 			var mat := _mesh.material_override as StandardMaterial3D
@@ -961,61 +970,61 @@ class AreaZone extends Effect:
 	var radius := 4.0
 	var delay := 0.0
 	var _tick := 0.0
-	var _disc: MeshInstance3D
-	var _parts: CPUParticles3D
+	var _started := false
+	var _warn: Node3D
+	var _beam: MeshInstance3D
 
 	func build() -> void:
 		radius = float(spec.radius)
 		delay = float(spec.get("delay", 0.0))
 		duration = delay + float(spec.duration)
 		var orbital: bool = spec.get("style", "fire") == "orbital"
-		var col := Color(1.0, 0.25, 0.2) if orbital else Color(1.0, 0.45, 0.12)
-		_disc = MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = radius
-		cm.bottom_radius = radius
-		cm.height = 0.05
-		cm.radial_segments = 28
-		_disc.mesh = cm
-		_disc.material_override = AbilityWorld.mat_unshaded(col, 0.35 if delay > 0.0 else 0.55, true)
-		_disc.position.y = 0.04
-		add_child(_disc)
-		_parts = CPUParticles3D.new()
-		_parts.amount = 40 if orbital else 28
-		_parts.lifetime = 0.8
-		_parts.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-		_parts.emission_sphere_radius = radius * 0.8
-		_parts.direction = Vector3.UP
-		_parts.spread = 15.0
-		_parts.gravity = Vector3(0, 2.5, 0)
-		_parts.initial_velocity_min = 0.5
-		_parts.initial_velocity_max = 2.0
-		var q := QuadMesh.new()
-		q.size = Vector2(0.35, 0.35)
-		_parts.mesh = q
-		var pm := AbilityWorld.mat_unshaded(col.lightened(0.2), 0.8, true)
-		pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		_parts.material_override = pm
-		_parts.emitting = delay <= 0.0
-		_parts.scale = Vector3(1, 0.4, 1)
-		add_child(_parts)
-		if orbital:
-			var ring := MeshInstance3D.new()
-			var tm := TorusMesh.new()
-			tm.inner_radius = radius - 0.15
-			tm.outer_radius = radius
-			ring.mesh = tm
-			ring.material_override = AbilityWorld.mat_unshaded(Color(1, 0.3, 0.2), 0.9, true)
-			ring.position.y = 0.08
-			add_child(ring)
+		if delay > 0.0:
+			# The strike is on its way: a pulsing red ring on the ground and a beam coming down.
+			_warn = Node3D.new()
+			add_child(_warn)
+			var ring := Vfx.ground_quad(_warn, Vfx.tex("ring"), radius, Color(1.0, 0.3, 0.25, 0.9), true, 0.06)
+			ring.add_child(Vfx.Pulse.new(ring.material_override, 0.85, 0.15, 9.0))
+			var disc := Vfx.ground_quad(_warn, Vfx.tex("soft"), radius, Color(1.0, 0.25, 0.2, 0.28), true, 0.05)
+			disc.add_child(Vfx.Pulse.new(disc.material_override, 0.28, 0.1, 9.0))
+			_beam = MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.25
+			cm.bottom_radius = 0.6
+			cm.height = 60.0
+			cm.radial_segments = 10
+			_beam.mesh = cm
+			_beam.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.35, 0.25), 0.0, true)
+			_beam.position.y = 30.0
+			_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_beam)
+		else:
+			_begin_burning()
 		Sfx.play_at("spike_explode" if orbital else "land", global_position, -6.0 if orbital else 0.0, 1.4)
+
+	func _begin_burning() -> void:
+		_started = true
+		var orbital: bool = spec.get("style", "fire") == "orbital"
+		if _warn != null:
+			_warn.queue_free()
+			_warn = null
+		if _beam != null:
+			_beam.queue_free()
+			_beam = null
+		if orbital:
+			Vfx.explosion(self, radius * 1.1)
+		else:
+			Vfx.shock_ring(self, radius * 0.9, Color(1.0, 0.6, 0.25, 0.8), 0.4, 0.1)
+		Vfx.fire_patch(self, radius, float(spec.duration))
 
 	func step(dt: float) -> void:
 		if t < delay:
+			if _beam != null:
+				var m := _beam.material_override as StandardMaterial3D
+				m.albedo_color.a = clampf(t / maxf(delay, 0.01), 0.0, 1.0) * 0.55
 			return
-		if not _parts.emitting:
-			_parts.emitting = true
-			(_disc.material_override as StandardMaterial3D).albedo_color.a = 0.55
+		if not _started:
+			_begin_burning()
 		if not authority:
 			return
 		_tick -= dt
@@ -1039,32 +1048,7 @@ class AreaZone extends Effect:
 
 class SlowField extends Effect:
 	func build() -> void:
-		var r := float(spec.radius)
-		var m := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = r
-		cm.bottom_radius = r
-		cm.height = 0.06
-		cm.radial_segments = 28
-		m.mesh = cm
-		m.material_override = AbilityWorld.mat_unshaded(Color(0.55, 0.75, 1.0), 0.4, true)
-		m.position.y = 0.04
-		add_child(m)
-		var spikes := CPUParticles3D.new()
-		spikes.amount = 24
-		spikes.lifetime = 1.2
-		spikes.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-		spikes.emission_sphere_radius = r * 0.85
-		spikes.gravity = Vector3.ZERO
-		spikes.initial_velocity_max = 0.2
-		var q := QuadMesh.new()
-		q.size = Vector2(0.12, 0.3)
-		spikes.mesh = q
-		var pm := AbilityWorld.mat_unshaded(Color(0.75, 0.9, 1.0), 0.8, true)
-		pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		spikes.material_override = pm
-		spikes.scale = Vector3(1, 0.15, 1)
-		add_child(spikes)
+		Vfx.frost_patch(self, float(spec.radius), duration)
 
 	func step(_dt: float) -> void:
 		if not authority:
@@ -1494,31 +1478,33 @@ class FireWall extends Effect:
 			b.position = Vector3(0, float(spec.height) * 0.5, z)
 			add_child(b)
 			_blockers.append(b)
-			var parts := CPUParticles3D.new()
-			parts.amount = 14
-			parts.lifetime = 0.9
-			parts.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-			parts.emission_box_extents = Vector3(0.3, 0.2, length / n * 0.5)
-			parts.direction = Vector3.UP
-			parts.spread = 10.0
-			parts.gravity = Vector3(0, 3.0, 0)
-			parts.initial_velocity_min = 1.0
-			parts.initial_velocity_max = 2.4
-			var qm := QuadMesh.new()
-			qm.size = Vector2(0.6, 0.9)
-			parts.mesh = qm
-			var pm := AbilityWorld.mat_unshaded(col.lerp(Color(1.0, 0.75, 0.2), 0.3), 0.8)
-			pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-			parts.material_override = pm
-			parts.position = Vector3(0, 0.2, z)
+			var seg_len := length / n
+			var parts := Node3D.new()
+			parts.position = Vector3(0, 0, z)
 			add_child(parts)
-			var glow := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = Vector3(0.5, float(spec.height) * 0.8, length / n)
-			glow.mesh = bm
-			glow.material_override = AbilityWorld.mat_unshaded(col, 0.45)
-			glow.position = Vector3(0, float(spec.height) * 0.4, z)
-			add_child(glow)
+			var h := float(spec.height)
+			Vfx.emitter(parts, {"tex": Vfx.tex("flame"), "amount": 20, "life": 0.85, "size": Vector2(1.1, h * 0.8),
+				"shape": "box", "extents": Vector3(0.28, 0.05, seg_len * 0.55), "dir": Vector3.UP, "spread": 6.0,
+				"vel": Vector2(0.8, 1.8), "gravity": Vector3(0, 1.5, 0), "scale": Vector2(0.8, 1.3),
+				"scale_curve": Vfx.curve([[0, 0.6], [0.3, 1.0], [1, 0.25]]),
+				"colors": Vfx.ramp([[0.0, Color(1, 1, 1, 0.0)], [0.12, Color(1.0, 0.95, 0.8, 0.95)], [0.45, Color(1.0, 0.55, 0.2, 0.85)],
+					[0.8, Color(0.55, 0.1, 0.02, 0.4)], [1.0, Color(0.2, 0.02, 0.0, 0.0)]]), "pos": Vector3(0, 0.05, 0)})
+			Vfx.emitter(parts, {"tex": Vfx.tex("spark"), "amount": 5, "life": 1.3, "size": Vector2(0.16, 0.16),
+				"shape": "box", "extents": Vector3(0.25, 0.1, seg_len * 0.5), "dir": Vector3.UP, "spread": 30.0, "vel": Vector2(1.5, 3.5),
+				"gravity": Vector3(0, -1.0, 0), "scale": Vector2(0.5, 1.2), "damping": 0.4,
+				"colors": Vfx.ramp([[0.0, Color(1.0, 0.9, 0.5, 1.0)], [0.6, Color(1.0, 0.5, 0.15, 0.9)], [1.0, Color(1.0, 0.2, 0.05, 0.0)]]),
+				"pos": Vector3(0, 0.3, 0)})
+			Vfx.emitter(parts, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 3, "life": 2.0, "size": Vector2(1.2, 1.2),
+				"shape": "box", "extents": Vector3(0.2, 0.05, seg_len * 0.4), "dir": Vector3.UP, "spread": 8.0, "vel": Vector2(0.5, 1.0),
+				"gravity": Vector3(0, 0.5, 0), "scale": Vector2(0.8, 1.4), "spin": 20.0, "scale_curve": Vfx.curve([[0, 0.5], [1, 1.4]]),
+				"colors": Vfx.ramp([[0.0, Color(0.1, 0.09, 0.09, 0.0)], [0.25, Color(0.12, 0.11, 0.1, 0.3)], [1.0, Color(0.2, 0.19, 0.19, 0.0)]]),
+				"pos": Vector3(0, h * 0.7, 0)})
+			if i % 3 == 0:
+				Vfx.glow(parts, Color(1.0, 0.55, 0.2), 2.0, 5.0, h * 0.5, 0.3, duration)
+			var glow := Vfx.ground_quad(self, Vfx.tex("fire_floor"), 1.0, Color(1.0, 0.6, 0.3, 0.7), true, 0.04)
+			(glow.mesh as QuadMesh).size = Vector2(1.6, seg_len + 0.3)
+			glow.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
+			glow.position = Vector3(0, 0.04, z)
 			_segments.append([i * length / n, [parts, glow], b])
 		_grow()
 		Sfx.play_at("land", global_position, 2.0, 1.5)
@@ -2021,21 +2007,7 @@ class TeleportMarker extends Effect:
 
 ## Expanding ring + particles used by the burst-style abilities.
 static func ring_fx(parent: Node3D, radius: float, col: Color, time := 0.6, y := 0.1) -> void:
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.92
-	tm.outer_radius = 1.0
-	tm.rings = 32
-	ring.mesh = tm
-	var mat := AbilityWorld.mat_unshaded(col, 0.9, true)
-	ring.material_override = mat
-	ring.position.y = y
-	parent.add_child(ring)
-	var tw := ring.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(ring, "scale", Vector3(radius, 1.0, radius), time)
-	tw.tween_property(mat, "albedo_color:a", 0.0, time)
-	tw.chain().tween_callback(ring.queue_free)
+	Vfx.shock_ring(parent, radius, Color(col, 0.9), time, y)
 
 
 static func particles(parent: Node3D, col: Color, amount: int, radius: float, up: float, life := 0.9, size := 0.25) -> CPUParticles3D:
@@ -2143,8 +2115,15 @@ class HolyfireAura extends Effect:
 	var _pt: CPUParticles3D
 
 	func build() -> void:
-		_pt = AbilityWorld.particles(self, Color(1.0, 0.75, 0.3), 26, 0.45, 2.5, 0.7, 0.18)
-		_pt.position.y = 1.0
+		_pt = Vfx.emitter(self, {"tex": Vfx.tex("flame"), "amount": 22, "life": 0.8, "size": Vector2(0.7, 1.1),
+			"shape": "sphere", "radius": 0.45, "dir": Vector3.UP, "spread": 20.0, "vel": Vector2(0.5, 1.4),
+			"gravity": Vector3(0, 1.6, 0), "scale": Vector2(0.7, 1.2), "scale_curve": Vfx.curve([[0, 0.6], [0.3, 1.0], [1, 0.2]]),
+			"colors": Vfx.ramp([[0.0, Color(1, 1, 1, 0.0)], [0.12, Color(1.0, 0.97, 0.8, 0.9)], [0.45, Color(1.0, 0.7, 0.25, 0.8)],
+				[1.0, Color(0.9, 0.3, 0.05, 0.0)]]), "pos": Vector3(0, 0.9, 0), "local": true})
+		Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 14, "life": 1.2, "size": Vector2(0.14, 0.14), "shape": "sphere", "radius": 0.5,
+			"dir": Vector3.UP, "spread": 40.0, "vel": Vector2(0.5, 1.6), "gravity": Vector3(0, 0.4, 0), "scale": Vector2(0.5, 1.2),
+			"colors": Vfx.ramp([[0.0, Color(1.0, 0.95, 0.6, 1.0)], [1.0, Color(1.0, 0.6, 0.2, 0.0)]]), "pos": Vector3(0, 1.0, 0), "local": true})
+		Vfx.glow(self, Color(1.0, 0.7, 0.3), 1.6, 4.0, 1.0, 0.25, duration)
 		Sfx.play_at("round_start", global_position, -4.0, 1.4)
 
 	func step(_dt: float) -> void:
@@ -2161,21 +2140,7 @@ class StunBurst extends Effect:
 	func build() -> void:
 		duration = 0.8
 		var r := float(spec.radius)
-		AbilityWorld.ring_fx(self, r, Color(0.9, 0.95, 1.0), 0.4, 0.5)
-		var pop := MeshInstance3D.new()
-		var ps := SphereMesh.new()
-		ps.radius = 1.0
-		ps.height = 2.0
-		pop.mesh = ps
-		var pmat := AbilityWorld.mat_unshaded(Color(0.95, 0.97, 1.0), 0.85, false)
-		pop.material_override = pmat
-		pop.position.y = 0.6
-		pop.scale = Vector3.ONE * 0.3
-		add_child(pop)
-		var ptw := pop.create_tween()
-		ptw.set_parallel(true)
-		ptw.tween_property(pop, "scale", Vector3.ONE * 2.2, 0.25)
-		ptw.tween_property(pmat, "albedo_color:a", 0.0, 0.35)
+		Vfx.flash_pop(self, r)
 		var flash := OmniLight3D.new()
 		flash.light_color = Color(0.9, 0.95, 1.0)
 		flash.light_energy = 6.0
@@ -2204,6 +2169,7 @@ class BoostPulse extends Effect:
 		duration = 0.9
 		var r := float(spec.radius)
 		AbilityWorld.ring_fx(self, r, Color(0.35, 1.0, 0.6), 0.6)
+		Vfx.rise(self, r, Color(0.45, 1.0, 0.65))
 		Sfx.play_at("buy", global_position, 2.0, 0.8)
 		if not authority:
 			return
@@ -2225,28 +2191,8 @@ class BlightField extends Effect:
 
 	func build() -> void:
 		var r := float(spec.radius)
-		var disc := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = r
-		cm.bottom_radius = r
-		cm.height = 0.05
-		cm.radial_segments = 40
-		disc.mesh = cm
-		disc.material_override = AbilityWorld.mat_unshaded(Color(0.55, 0.9, 0.25), 0.28, true)
-		disc.position.y = 0.04
-		add_child(disc)
-		var edge := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = r - 0.2
-		tm.outer_radius = r
-		tm.rings = 48
-		edge.mesh = tm
-		edge.material_override = AbilityWorld.mat_unshaded(Color(0.6, 1.0, 0.3), 0.85, true)
-		edge.position.y = 0.06
-		add_child(edge)
-		var pt := AbilityWorld.particles(self, Color(0.6, 1.0, 0.35), 50, r * 0.8, 0.8, 1.6, 0.2)
-		pt.scale = Vector3(1, 0.15, 1)
-		AbilityWorld.ring_fx(self, r, Color(0.7, 1.0, 0.4), 0.5)
+		Vfx.toxic_patch(self, r, duration)
+		Vfx.shock_ring(self, r, Color(0.7, 1.0, 0.4, 0.8), 0.5, 0.1)
 		Sfx.play_at("spike_plant", global_position, -2.0, 0.7)
 
 	func step(dt: float) -> void:
@@ -2283,16 +2229,16 @@ class Cataclysm extends Effect:
 		var r := float(spec.radius)
 		duration = float(spec.delay) + 1.0
 		_warn = MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = r
-		cm.bottom_radius = r
-		cm.height = 0.05
-		cm.radial_segments = 36
-		_warn.mesh = cm
-		var mat := AbilityWorld.mat_unshaded(Color(0.95, 0.5, 0.15), 0.3, true)
+		var qm := QuadMesh.new()
+		qm.size = Vector2(r * 2.0, r * 2.0)
+		_warn.mesh = qm
+		_warn.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
+		var mat := Vfx.mat(Vfx.tex("fire_floor"), true, false, Color(1.0, 0.7, 0.4, 0.3))
 		_warn.material_override = mat
 		_warn.position.y = 0.04
 		add_child(_warn)
+		var rg := Vfx.ground_quad(self, Vfx.tex("ring"), r, Color(1.0, 0.6, 0.25, 0.8), true, 0.06)
+		rg.add_child(Vfx.Pulse.new(rg.material_override, 0.75, 0.2, 12.0))
 		var tw := _warn.create_tween().set_loops(int(ceil(float(spec.delay) / 0.3)))
 		tw.tween_property(mat, "albedo_color:a", 0.6, 0.15)
 		tw.tween_property(mat, "albedo_color:a", 0.25, 0.15)
@@ -2303,11 +2249,12 @@ class Cataclysm extends Effect:
 			return
 		_fired = true
 		var r := float(spec.radius)
-		AbilityWorld.ring_fx(self, r, Color(1.0, 0.55, 0.2), 0.5, 0.2)
-		var pt := AbilityWorld.particles(self, Color(0.55, 0.45, 0.35), 80, r * 0.7, -6.0, 1.0, 0.35)
-		pt.one_shot = true
-		pt.explosiveness = 0.9
-		pt.initial_velocity_max = 7.0
+		Vfx.explosion(self, r, Color(1.0, 0.55, 0.25))
+		Vfx.emitter(self, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 36, "life": 2.2, "size": Vector2(2.4, 2.4),
+			"one_shot": true, "burst": 0.9, "shape": "disc", "radius": r * 0.6, "dir": Vector3.UP, "spread": 70.0,
+			"vel": Vector2(r * 0.4, r * 1.1), "gravity": Vector3(0, -1.0, 0), "scale": Vector2(1.0, 2.0), "spin": 30.0,
+			"colors": Vfx.ramp([[0.0, Color(0.45, 0.38, 0.3, 0.0)], [0.15, Color(0.4, 0.34, 0.28, 0.75)], [1.0, Color(0.5, 0.45, 0.4, 0.0)]]),
+			"pos": Vector3(0, 0.3, 0)})
 		Sfx.play_at("spike_explode", global_position, -2.0, 0.7)
 		if not authority:
 			return

@@ -25,6 +25,9 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Blind / nearsight overlays drawn above the whole HUD (flashes hide everything).
+	var status_fx := StatusFx.new()
+	status_fx.player = player
+	add_child(status_fx)
 	_vision = Control.new()
 	_vision.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_vision.mouse_filter = Control.MOUSE_FILTER_IGNORE
