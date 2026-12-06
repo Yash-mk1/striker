@@ -222,6 +222,24 @@ static func material(slot: String, agent_def: Dictionary, team_color: Color) -> 
 	return m
 
 
+## The painted body material of a custom-art model, polished for the match: a soft rim light that separates
+## dark outfits from shadowed walls, a little sheen on cloth and armour, sharper textures at a distance.
+static func refined(src: BaseMaterial3D) -> BaseMaterial3D:
+	var key := "Refined|%d" % src.get_instance_id()
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := src.duplicate() as BaseMaterial3D
+	m.rim_enabled = true
+	m.rim = 0.4
+	m.rim_tint = 0.7
+	m.roughness = clampf(src.roughness * 0.82, 0.45, 0.8)
+	m.metallic_specular = 0.55
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.albedo_color = Color(1.08, 1.06, 1.04)
+	_mat_cache[key] = m
+	return m
+
+
 ## Gives every surface under `root` (an agent body or first-person arms) its agent's materials.
 static func recolor(root: Node, agent_def: Dictionary, team_color: Color) -> void:
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
@@ -235,3 +253,5 @@ static func recolor(root: Node, agent_def: Dictionary, team_color: Color) -> voi
 			var mat := material(src.resource_name, agent_def, team_color)
 			if mat:
 				m.set_surface_override_material(i, mat)
+			elif src is BaseMaterial3D and m.skin != null:
+				m.set_surface_override_material(i, refined(src as BaseMaterial3D))

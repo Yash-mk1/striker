@@ -88,6 +88,13 @@ static func material(id: String) -> BaseMaterial3D:
 		fm.roughness = 0.9
 		_mat_cache[key] = fm
 		return fm
+	if id == "_paint":
+		var pm := StandardMaterial3D.new()
+		pm.vertex_color_use_as_albedo = true
+		pm.roughness = 0.78
+		pm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mat_cache[key] = pm
+		return pm
 	if id == "_window":
 		var wm := StandardMaterial3D.new()
 		wm.albedo_texture = load(WINDOW_ATLAS)
@@ -252,6 +259,14 @@ static func _window_quad(batches: Dictionary, mid: Vector3, left: Vector3, n: Ve
 	var wb := _batch(batches, "windows|_window")
 	var p := mid + n * 0.025
 	var hw := w * 0.5
+	# stone sill under every window, painted shutters on about half of them
+	uv_box(_batch(batches, "sills|stone_blocks"), p + Vector3(0, y0 - 0.05, 0), _sz(n, w + 0.34, 0.1, 0.22), 1.2)
+	if _hash01(mid, n, 60 + cell) < 0.5:
+		var pb := _batch(batches, "shutters|_paint")
+		var pal: Array = FoundryDetail.PAINT
+		pb.st.set_color(pal[int(_hash01(mid, n, 61 + cell) * pal.size()) % pal.size()])
+		for sgn in [-1.0, 1.0]:
+			uv_box(pb, p + left * ((hw + 0.2) * sgn) + Vector3(0, y0 + h * 0.5, 0), _sz(n, 0.36, h, 0.05), 1.0)
 	var u0 := cell * 0.25 + 0.004
 	var u1 := (cell + 1) * 0.25 - 0.004
 	quad(wb, [p - left * hw + Vector3(0, y0, 0), p + left * hw + Vector3(0, y0, 0),
@@ -455,5 +470,7 @@ static func apply(map: FoundryMap) -> Dictionary:
 		stats.meshes += 1
 		stats.quads += b.count
 	FoundryProps.build(map, root)
+	var det := FoundryDetail.build(map, root)
+	stats["detail_quads"] = det.quads
 	FoundryProps.lighting(map)
 	return stats
