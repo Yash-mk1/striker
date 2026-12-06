@@ -97,12 +97,15 @@ func _data_tests() -> void:
 		for i in mesh_node.mesh.get_surface_count():
 			var mat := mesh_node.get_surface_override_material(i)
 			slots.append(String(mat.resource_name) if mat else "?")
-	check(slots == ["Kit", "Skin", "Eyes", "Hair"], "one skinned mesh with four dressed surfaces (draw calls) %s" % [slots])
+	# Custom-art agents (textured by the painted artwork) have two surfaces: the painted body (keeps its own
+	# texture, so no override) and the team-coloured band. The older palette bodies have four.
+	var custom_art := slots.size() == 2 and slots[1] == "TeamBand"
+	check(slots == ["Kit", "Skin", "Eyes", "Hair"] or custom_art, "one skinned mesh with few dressed surfaces (draw calls) %s" % [slots])
 	var tris := 0
 	if mesh_node:
 		for i in mesh_node.mesh.get_surface_count():
 			tris += (mesh_node.mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
-	check(tris > 4000 and tris <= 10500, "phone-friendly: no heavier than the old 10.1k-triangle body (%d)" % tris)
+	check(tris > 4000 and tris <= 15000, "phone-friendly: custom-art bodies are about 14.4k triangles (%d)" % tris)
 	var ap := body.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	var anims_ok := ap != null
 	for an in ["idle", "walk", "run", "crouch", "death"]:

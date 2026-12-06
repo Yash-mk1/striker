@@ -163,7 +163,7 @@ static func _palette_texture(colors: Array) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## The shared material for one surface of an agent model: "Kit", "Skin", "Eyes" or "Hair".
+## The shared material for one surface of an agent model: "Kit", "Skin", "Eyes", "Hair" or "TeamBand".
 static func material(slot: String, agent_def: Dictionary, team_color: Color) -> StandardMaterial3D:
 	var sex := body_type(agent_def)
 	var look: Dictionary = agent_def.get("look", {})
@@ -175,6 +175,8 @@ static func material(slot: String, agent_def: Dictionary, team_color: Color) -> 
 			key = "%s|%s" % [slot, agent_def.get("id", "")]
 		"Eyes":
 			key = "Eyes"
+		"TeamBand":
+			key = "TeamBand|%s" % team_color.to_html()
 		_:
 			return null
 	if _mat_cache.has(key):
@@ -204,6 +206,13 @@ static func material(slot: String, agent_def: Dictionary, team_color: Color) -> 
 		"Eyes":
 			m.albedo_texture = load(MODEL_DIR + "eyes.png")
 			m.roughness = 0.3
+		"TeamBand":
+			# Custom-art models: the arm band takes the team colour and glows like the kit's team cell.
+			m.albedo_color = team_color.darkened(0.3)
+			m.emission_enabled = true
+			m.emission = team_color.darkened(0.3)
+			m.emission_energy_multiplier = 1.1
+			m.roughness = 0.6
 		"Hair":
 			m.albedo_texture = load(MODEL_DIR + "hair.jpg")
 			m.albedo_color = GameData.color_of(look.get("hair_color"), Color(0.15, 0.1, 0.07))
