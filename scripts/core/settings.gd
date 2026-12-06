@@ -160,6 +160,9 @@ func apply_quality(vp: Viewport, sun: DirectionalLight3D) -> void:
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	# 16-bit shadow map: half the memory traffic; 1024 is plenty for the one-cascade Medium shadow.
 	RenderingServer.directional_shadow_atlas_set_size(2048 if quality >= 2 else 1024, true)
+	# Softer shadow edges: PCF taps are cheap next to the extra full-screen passes we already skip.
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if quality >= 2 else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	apply_sun(sun)
 	apply_environment(vp.find_world_3d().environment if vp.find_world_3d() else null)
 
@@ -172,6 +175,7 @@ func apply_sun(sun: DirectionalLight3D) -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if quality < 2 \
 		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = [25.0, 32.0, 55.0][clampi(quality, 0, 2)]
+	sun.shadow_blur = [1.0, 1.4, 1.8][clampi(quality, 0, 2)]
 
 
 ## Glow is a chain of full-screen passes: only on High.

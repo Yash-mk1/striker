@@ -63,6 +63,23 @@ const TINT := {
 
 static var _mat_cache: Dictionary = {}
 
+## Baked contact shadow for the floor (tools/art/bake_floor_mask.gd + bake_floor_ao.py): floors darken into every
+## wall base and crate. Sampled through UV2, so it costs one extra texture read and no extra draw call.
+const FLOOR_AO := "res://assets/textures/ao/foundry_floor_ao.png"
+const AO_SHADE := Color(0.42, 0.35, 0.55)   # wall / crate base tint (multiplies the albedo): cool and dark, not grey
+
+
+static func _ao_uv(x: float, z: float) -> Vector2:
+	var b := FoundryMap.BOUNDS
+	return Vector2((x - b.position.x) / b.size.x, (z - b.position.y) / b.size.y)
+
+
+## Vertex colours for a quad whose corners 0,1 sit at the bottom: darker at the base, clear by `reach` metres up.
+static func _base_shade(h0: float, h1: float, reach: float) -> Array:
+	var c0 := AO_SHADE.lerp(Color.WHITE, clampf(h0 / reach, 0.0, 1.0))
+	var c1 := AO_SHADE.lerp(Color.WHITE, clampf(h1 / reach, 0.0, 1.0))
+	return [c0, c0, c1, c1]
+
 
 static func area_of(x: float, z: float) -> String:
 	for k in AREA_ORDER:
@@ -76,6 +93,15 @@ static func material(id: String) -> BaseMaterial3D:
 	var key := "%s@%d" % [id, Settings.quality]
 	if _mat_cache.has(key):
 		return _mat_cache[key]
+	if id.begins_with("ao:"):   # floor material + the baked contact-shadow layer (UV2 = position on the map)
+		var fm2: BaseMaterial3D = material(id.substr(3)).duplicate()
+		if Settings.quality >= 1 and ResourceLoader.exists(FLOOR_AO):
+			fm2.detail_enabled = true
+			fm2.detail_albedo = load(FLOOR_AO)
+			fm2.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+			fm2.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+		_mat_cache[key] = fm2
+		return fm2
 	if id == "_tops":   # wall tops: terracotta roof tiles
 		return material("roof_tiles")
 	if id == "_lantern":
@@ -122,6 +148,7 @@ static func material(id: String) -> BaseMaterial3D:
 		m.roughness = 0.85
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	m.albedo_color = TINT.get(id, Color.WHITE)
+	m.vertex_color_use_as_albedo = true   # walls and crates carry a darker base (baked AO)
 	_mat_cache[key] = m
 	return m
 
@@ -193,13 +220,17 @@ static func _batch(batches: Dictionary, key: String) -> Batch:
 
 
 ## Adds a quad; corners in any consistent order, oriented to face `n` (Godot front = clockwise).
-static func quad(b: Batch, p: Array, uv: Array, n: Vector3) -> void:
+static func quad(b: Batch, p: Array, uv: Array, n: Vector3, col: Array = [], uv2: Array = []) -> void:
 	var order := [0, 1, 2, 0, 2, 3]
 	if ((p[1] as Vector3) - p[0]).cross((p[2] as Vector3) - p[0]).dot(n) > 0.0:
 		order = [0, 2, 1, 0, 3, 2]
 	for i in order:
 		b.st.set_normal(n)
 		b.st.set_uv(uv[i])
+		if not col.is_empty():
+			b.st.set_color(col[i])
+		if not uv2.is_empty():
+			b.st.set_uv2(uv2[i])
 		b.st.add_vertex(p[i])
 	b.count += 1
 
@@ -219,11 +250,13 @@ static func _wall_face(batches: Dictionary, area: String, a: Vector3, c: Vector3
 		if tex == "_bookshelf":
 			# one shelf unit per 2 m, full height of the band
 			quad(b0, [a, c, c + Vector3(0, split, 0), a + Vector3(0, split, 0)],
-				[Vector2(u0 / 2.0, 1), Vector2(u1 / 2.0, 1), Vector2(u1 / 2.0, 0), Vector2(u0 / 2.0, 0)], n)
+				[Vector2(u0 / 2.0, 1), Vector2(u1 / 2.0, 1), Vector2(u1 / 2.0, 0), Vector2(u0 / 2.0, 0)], n,
+				_base_shade(0.0, split, 1.4))
 		else:
 			var t0: float = TILE[tex]
 			quad(b0, [a, c, c + Vector3(0, split, 0), a + Vector3(0, split, 0)],
-				[Vector2(u0 / t0, split / t0), Vector2(u1 / t0, split / t0), Vector2(u1 / t0, 0), Vector2(u0 / t0, 0)], n)
+				[Vector2(u0 / t0, split / t0), Vector2(u1 / t0, split / t0), Vector2(u1 / t0, 0), Vector2(u0 / t0, 0)], n,
+				_base_shade(0.0, split, 1.1))
 	var tex2: String = WALL[area]
 	var t: float = TILE[tex2]
 	var b := _batch(batches, area + "|" + tex2)
@@ -231,7 +264,8 @@ static func _wall_face(batches: Dictionary, area: String, a: Vector3, c: Vector3
 	var body_top := top - TRIM_H
 	var hi := Vector3(0, body_top, 0)
 	quad(b, [a + lo, c + lo, c + hi, a + hi],
-		[Vector2(u0 / t, (body_top - split) / t), Vector2(u1 / t, (body_top - split) / t), Vector2(u1 / t, 0), Vector2(u0 / t, 0)], n)
+		[Vector2(u0 / t, (body_top - split) / t), Vector2(u1 / t, (body_top - split) / t), Vector2(u1 / t, 0), Vector2(u0 / t, 0)], n,
+		_base_shade(split, body_top, 1.1))
 	# Cream cornice band that sticks out a little: a shadow line along every roof edge.
 	var tb := _batch(batches, "trim|stucco_cream")
 	var tt: float = TILE["stucco_cream"]
@@ -343,7 +377,7 @@ static func _ico(b: Batch, centre: Vector3, radius: float, col: Color) -> void:
 
 
 ## Box with world-scaled UVs on every face (no bottom).
-static func uv_box(b: Batch, center: Vector3, size: Vector3, tile: float) -> void:
+static func uv_box(b: Batch, center: Vector3, size: Vector3, tile: float, ao_reach := 0.0) -> void:
 	var h := size * 0.5
 	var c := center
 	var faces := [
@@ -362,10 +396,13 @@ static func uv_box(b: Batch, center: Vector3, size: Vector3, tile: float) -> voi
 		var o := c + n * absf(n.dot(h))
 		var pts := [o - u * hu - v * hv, o + u * hu - v * hv, o + u * hu + v * hv, o - u * hu + v * hv]
 		var uvs := []
+		var cols := []
 		for p in pts:
 			var pp: Vector3 = p
 			uvs.append(Vector2(pp.dot(u) / tile, -pp.dot(v) / tile))
-		quad(b, pts, uvs, n)
+			if ao_reach > 0.0:
+				cols.append(AO_SHADE.lerp(Color.WHITE, clampf((pp.y - (c.y - h.y)) / ao_reach, 0.0, 1.0)))
+		quad(b, pts, uvs, n, cols)
 
 
 static func cover_texture(c: Array) -> String:
@@ -433,7 +470,8 @@ static func apply(map: FoundryMap) -> Dictionary:
 			var tile: float = TILE[ft]
 			var fb := _batch(batches, "floor_" + area + "|" + ft)
 			quad(fb, [Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3(x1, 0, z1), Vector3(x0, 0, z1)],
-				[Vector2(x0 / tile, z0 / tile), Vector2(x1 / tile, z0 / tile), Vector2(x1 / tile, z1 / tile), Vector2(x0 / tile, z1 / tile)], Vector3.UP)
+				[Vector2(x0 / tile, z0 / tile), Vector2(x1 / tile, z0 / tile), Vector2(x1 / tile, z1 / tile), Vector2(x0 / tile, z1 / tile)], Vector3.UP,
+				[], [_ao_uv(x0, z0), _ao_uv(x1, z0), _ao_uv(x1, z1), _ao_uv(x0, z1)])
 			if not walk.call(i - 1, j):
 				_wall_face(batches, area, Vector3(x0, 0, z1), Vector3(x0, 0, z0), Vector3(1, 0, 0))
 			if not walk.call(i + 1, j):
@@ -448,7 +486,7 @@ static func apply(map: FoundryMap) -> Dictionary:
 			continue
 		var tex := cover_texture(c)
 		var cb := _batch(batches, "cover_%s|%s" % [area_of(float(c[0]), float(c[1])), tex])
-		uv_box(cb, Vector3(c[0], float(c[3]) * 0.5, c[1]), Vector3(c[2], c[3], c[4]), TILE[tex])
+		uv_box(cb, Vector3(c[0], float(c[3]) * 0.5, c[1]), Vector3(c[2], c[3], c[4]), TILE[tex], 1.0)
 	var root := Node3D.new()
 	root.name = "Dressing"
 	map.add_child(root)
@@ -461,7 +499,8 @@ static func apply(map: FoundryMap) -> Dictionary:
 		var mi := MeshInstance3D.new()
 		mi.name = (key as String).replace("|", "__")
 		mi.mesh = b.st.commit()
-		mi.material_override = material((key as String).split("|")[1])
+		var mat_id: String = (key as String).split("|")[1]
+		mi.material_override = material(("ao:" + mat_id) if (key as String).begins_with("floor_") else mat_id)
 		# Floors and wall tops never shadow anything the player sees: skip the shadow pass.
 		if (key as String).begins_with("floor_") or (key as String).begins_with("tops") or (key as String).begins_with("ceil") \
 				or (key as String).begins_with("windows") or (key as String).begins_with("lantern|"):
