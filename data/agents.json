@@ -234,12 +234,14 @@
           "max": 1,
           "start": 0,
           "params": {
-            "duration": 7.0,
-            "speed": 7.0,
-            "health": 125,
-            "reveal": 3.0
+            "duration": 5.0,
+            "speed": 14.0,
+            "range": 16.0,
+            "scan_range": 40.0,
+            "health": 100,
+            "reveal": 5.0
           },
-          "description": "Fly a recon drone you steer with your aim. Fire to tag an enemy and reveal them."
+          "description": "Launch a camera drone that flies out where you aim, hovers, and marks the first enemy it sees (revealed through walls) for as long as it stays up: 5 seconds. Enemies can shoot it down."
         },
         "Q": {
           "name": "Seeker",

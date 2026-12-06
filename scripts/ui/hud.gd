@@ -185,10 +185,14 @@ func _update_vision() -> void:
 		return
 	var b := blind_strength(player.status.time_left("blind"))
 	var n := clampf(player.status.time_left("nearsight") / 0.4, 0.0, 1.0)
-	_vision.visible = b > 0.0 or n > 0.0
+	# Stun Grenade: the picture washes out and pulses, the edges close in, until the daze wears off.
+	var cl := clampf(player.status.time_left("concuss") / 0.8, 0.0, 1.0)
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 7.0)
+	var dz := cl * (0.28 + 0.16 * pulse)
+	_vision.visible = b > 0.0 or n > 0.0 or cl > 0.0
 	_vision.size = get_viewport_rect().size
-	_white.modulate.a = b
-	_tunnel.modulate.a = n * (1.0 - b)
+	_white.modulate.a = maxf(b, dz)
+	_tunnel.modulate.a = maxf(n * (1.0 - b), cl * 0.85 * (1.0 - b))
 
 
 func _process(dt: float) -> void:

@@ -260,15 +260,30 @@ func _effect_tests() -> void:
 		if n is AbilityWorld.Barrier and is_instance_valid(n) and not n.is_queued_for_deletion():
 			locks += 1
 	check(locks == 0, "the walls drop after 6 s")
-	check(w.activate(p, "C", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Recon Drone launched")
-	await _wait(10)
-	check(p.drone != null and is_instance_valid(p.drone), "camera follows the drone")
-	await get_tree().process_frame
-	check(p.camera.global_position.distance_to(p.drone.global_position) < 0.25, "camera is at the drone")
-	await _wait(500)
-	check(p.drone == null or not is_instance_valid(p.drone), "drone ends after its duration")
+	p.global_position = bot.global_position + Vector3(0, 0, 12)
+	p.rotation = Vector3.ZERO
 	await _wait(5)
-	check(p.camera.transform.origin.length() < 0.01 and p.drone == null, "camera returns to the player")
+	var to_bot := (bot.global_position + Vector3(0, 1.4, 0) - p.eye_position()).normalized()
+	check(w.activate(p, "C", {"origin": p.eye_position(), "dir": to_bot}), "Recon Drone launched")
+	await _wait(60)
+	var drones := w.effects.values().filter(func(e): return e is AbilityWorld.Drone and is_instance_valid(e))
+	check(drones.size() == 1 and p.drone == null, "a camera drone is flying and you keep your own view")
+	check(bot.status.has("revealed"), "the drone marks an enemy it can see")
+	await _wait(120)
+	check(bot.status.has("revealed"), "and keeps them marked while it stays up")
+	await _wait(_secs_a(5.0))
+	drones = w.effects.values().filter(func(e): return e is AbilityWorld.Drone and is_instance_valid(e) and not e.is_queued_for_deletion())
+	check(drones.is_empty(), "the drone is gone after 5 s")
+	p.kit.fill_for_training()
+	w.activate(p, "C", {"origin": p.eye_position(), "dir": to_bot})
+	await _wait(40)
+	drones = w.effects.values().filter(func(e): return e is AbilityWorld.Drone and is_instance_valid(e))
+	check(drones.size() == 1 and drones[0].health.health == 100, "drone has 100 HP")
+	if drones.size() == 1:
+		drones[0].health.take_hit({"amount": 150, "zone": "body", "attacker": "x", "weapon": "x", "distance": 5.0, "from": Vector3.ZERO})
+		await _wait(5)
+		drones = w.effects.values().filter(func(e): return e is AbilityWorld.Drone and is_instance_valid(e) and not e.is_queued_for_deletion())
+		check(drones.is_empty(), "it can be shot down")
 
 	# --- Aria: updraft, dash, blade storm
 	range_scene.set_agent("aria")

@@ -55,7 +55,7 @@ func speed_mult() -> float:
 	if has("stim"):
 		m *= mag("stim_speed", 1.0) if has("stim_speed") else 1.0
 	if has("concuss"):
-		m *= 0.75
+		m *= 0.5
 	if has("channel"):
 		m = 0.0
 	if has("float"):
@@ -65,7 +65,7 @@ func speed_mult() -> float:
 
 ## Extra weapon spread in degrees from debuffs.
 func extra_spread() -> float:
-	return 3.0 if has("concuss") else 0.0
+	return 6.0 if has("concuss") else 0.0
 
 
 func can_act() -> bool:

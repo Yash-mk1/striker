@@ -284,10 +284,9 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 			_teleport(caster, anchor.global_position + Vector3(0, 0.05, 0), p)
 		"drone":
 			kit.consume(slot)
-			var d := spawn({"kind": "drone", "pos": origin + dir * 0.7, "yaw": atan2(-dir.x, -dir.z),
+			spawn({"kind": "drone", "pos": origin + dir * 0.7, "yaw": atan2(-dir.x, -dir.z), "dir": dir,
 				"duration": p.duration, "speed": p.speed, "health": p.health, "reveal": p.reveal,
-				"team": team, "caster": cid})
-			caster.drone = d
+				"range": p.get("range", 16.0), "scan_range": p.get("scan_range", 40.0), "team": team, "caster": cid})
 		"heal":
 			var target := _ally_in_crosshair(caster, origin, dir, float(p.range))
 			var dur := float(p.duration)
@@ -1417,6 +1416,8 @@ class Beam extends Effect:
 
 
 class Drone extends Effect:
+	## Recon Drone: a small camera quadcopter. It flies out the way you aimed, hovers, marks the first enemy
+	## it sees (revealed through walls) and keeps them marked until it expires (5 s) or is shot down.
 	var health: HealthComponent
 	var team := -1
 	var stats: CombatantStats = null
@@ -1424,63 +1425,140 @@ class Drone extends Effect:
 	var _net_pos := Vector3.INF
 	var _net_yaw := 0.0
 	var _net_pitch := 0.0
+	var _fly_dir := Vector3.FORWARD
+	var _fly_left := 16.0
+	var _hover_y := 0.0
+	var _mark: Node = null
+	var _scan_t := 0.0
+	var _rotors: Array = []
+	var _lamp: MeshInstance3D
+	var _spin := 0.0
 
 	func build() -> void:
 		team = int(spec.get("team", -1))
 		rotation.y = float(spec.get("yaw", 0.0))
-		var body := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.18
-		sm.height = 0.26
-		body.mesh = sm
+		var d: Vector3 = spec.get("dir", Vector3.FORWARD)
+		_fly_dir = Vector3(d.x, 0.0, d.z).normalized() if Vector2(d.x, d.z).length() > 0.05 else Vector3.FORWARD
+		_fly_left = float(spec.get("range", 16.0))
+		_hover_y = global_position.y + 0.35
 		var shell := StandardMaterial3D.new()
-		shell.albedo_color = Color(0.25, 0.27, 0.3)
-		shell.metallic = 0.6
-		body.material_override = shell
-		add_child(body)
-		var eye := MeshInstance3D.new()
-		var em := SphereMesh.new()
-		em.radius = 0.06
-		em.height = 0.12
-		eye.mesh = em
-		eye.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.6, 0.2))
-		eye.position = Vector3(0, 0, -0.16)
-		add_child(eye)
-		for s in [-1, 1]:
-			var wing := MeshInstance3D.new()
-			var wm := BoxMesh.new()
-			wm.size = Vector3(0.34, 0.02, 0.12)
-			wing.mesh = wm
-			wing.material_override = shell
-			wing.position = Vector3(s * 0.26, 0.02, 0)
-			add_child(wing)
+		shell.albedo_color = Color(0.17, 0.19, 0.23)
+		shell.metallic = 0.7
+		shell.roughness = 0.35
+		var hull := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.26, 0.09, 0.34)
+		hull.mesh = bm
+		hull.material_override = shell
+		add_child(hull)
+		var cam := MeshInstance3D.new()
+		var cs := SphereMesh.new()
+		cs.radius = 0.06
+		cs.height = 0.12
+		cam.mesh = cs
+		cam.material_override = AbilityWorld.mat_unshaded(Color(0.35, 0.9, 1.0))
+		cam.position = Vector3(0, -0.06, -0.15)
+		add_child(cam)
+		_lamp = MeshInstance3D.new()
+		var lm := SphereMesh.new()
+		lm.radius = 0.03
+		lm.height = 0.06
+		_lamp.mesh = lm
+		_lamp.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.3, 0.25))
+		_lamp.position = Vector3(0, 0.06, 0.13)
+		add_child(_lamp)
+		for ox in [-1, 1]:
+			for oz in [-1, 1]:
+				var arm := MeshInstance3D.new()
+				var am := BoxMesh.new()
+				am.size = Vector3(0.22, 0.025, 0.03)
+				arm.mesh = am
+				arm.material_override = shell
+				arm.position = Vector3(ox * 0.15, 0.0, oz * 0.15)
+				arm.rotation.y = ox * oz * 0.78
+				add_child(arm)
+				var rotor := MeshInstance3D.new()
+				var rm := CylinderMesh.new()
+				rm.top_radius = 0.11
+				rm.bottom_radius = 0.11
+				rm.height = 0.008
+				rotor.mesh = rm
+				rotor.material_override = AbilityWorld.mat_unshaded(Color(0.75, 0.85, 1.0), 0.45, true)
+				rotor.position = Vector3(ox * 0.24, 0.04, oz * 0.24)
+				add_child(rotor)
+				_rotors.append(rotor)
 		health = HealthComponent.new()
-		health.max_health = int(spec.get("health", 125))
+		health.max_health = int(spec.get("health", 100))
 		add_child(health)
 		health.reset(0)
 		health.died.connect(func(_i): finish())
 		var shape := SphereShape3D.new()
-		shape.radius = 0.3
+		shape.radius = 0.38
 		_hitbox = Hitbox.make("body", self, shape, Vector3.ZERO)
 		add_child(_hitbox)
+		Sfx.play_at("equip", global_position, 0.0, 1.5)
+
+	func _marked_ok() -> bool:
+		return _mark != null and is_instance_valid(_mark) and "health" in _mark and _mark.health.alive
 
 	func step(dt: float) -> void:
-		var c := caster()
+		_spin += dt * 60.0
+		for r in _rotors:
+			(r as Node3D).rotation.y = _spin
+		if _lamp:
+			_lamp.visible = fmod(t, 0.5) < 0.3
 		if authority:
+			var c := caster()
 			if c == null or not c.health.alive:
 				finish()
 				return
-			var dir: Vector3 = c.aim_direction()
-			rotation.y = atan2(-dir.x, -dir.z)
-			rotation.x = asin(clampf(dir.y, -0.9, 0.9))
-			var to := global_position + dir * float(spec.speed) * dt
-			var q := PhysicsRayQueryParameters3D.create(global_position, to + dir * 0.3, 1)
-			if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
-				global_position = to
+			if _fly_left > 0.0:
+				var move := _fly_dir * float(spec.get("speed", 14.0)) * dt
+				var q := PhysicsRayQueryParameters3D.create(global_position, global_position + _fly_dir * (move.length() + 0.5), 1)
+				if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+					global_position += move
+					_fly_left -= move.length()
+				else:
+					_fly_left = 0.0
+			global_position.y = lerpf(global_position.y, _hover_y + sin(t * 3.0) * 0.06, clampf(dt * 4.0, 0.0, 1.0))
+			_scan_t -= dt
+			if not _marked_ok():
+				_mark = null
+				if _scan_t <= 0.0:
+					_scan_t = 0.2
+					_acquire()
+			if _marked_ok():
+				_mark.status.apply("revealed", maxf(duration - t, 0.0) + 0.35)
+				var to: Vector3 = _mark.global_position + Vector3(0, 1.2, 0) - global_position
+				rotation.y = lerp_angle(rotation.y, atan2(-to.x, -to.z), clampf(dt * 8.0, 0.0, 1.0))
+				rotation.x = lerpf(rotation.x, asin(clampf(to.normalized().y, -0.9, 0.9)), clampf(dt * 8.0, 0.0, 1.0))
+			else:
+				rotation.y += dt * 0.9    # sweeping for a target
 		elif _net_pos != Vector3.INF:
 			global_position = global_position.lerp(_net_pos, clampf(dt * 15.0, 0.0, 1.0))
 			rotation.y = lerp_angle(rotation.y, _net_yaw, clampf(dt * 15.0, 0.0, 1.0))
 			rotation.x = _net_pitch
+
+	## Nearest enemy within sight of the camera becomes the marked one.
+	func _acquire() -> void:
+		var best: Node = null
+		var best_d := float(spec.get("scan_range", 40.0))
+		var me := caster()
+		for b in world._bodies():
+			if b == me or not b.health.alive or not enemy_of_team(b):
+				continue
+			var d := global_position.distance_to(b.global_position)
+			if d >= best_d:
+				continue
+			if not world._clear_line(global_position, b.global_position + Vector3(0, 1.3, 0), AbilityWorld.MASK_SMOKE) \
+					and not world._clear_line(global_position, b.global_position + Vector3(0, 0.6, 0), AbilityWorld.MASK_SMOKE):
+				continue
+			best = b
+			best_d = d
+		if best != null:
+			_mark = best
+			Sfx.play_at("hit_head", global_position, 0.0, 1.8)
+			world.spawn({"kind": "beam", "from": global_position, "to": best.global_position + Vector3(0, 1.2, 0)})
 
 	func net_target(pos: Vector3, yaw: float, pitch: float) -> void:
 		_net_pos = pos
@@ -2241,7 +2319,9 @@ class StunBurst extends Effect:
 		for b in bodies_in(r, 3.0):
 			if not enemy_of_team(b) or b == c:
 				continue
-			if not world._clear_line(global_position + Vector3(0, 0.4, 0), b.global_position + Vector3(0, 1.2, 0)):
+			var near := Vector2(b.global_position.x - global_position.x, b.global_position.z - global_position.z).length() < 2.5
+			if not near and not world._clear_line(global_position + Vector3(0, 0.4, 0), b.global_position + Vector3(0, 1.2, 0)) \
+					and not world._clear_line(global_position + Vector3(0, 0.4, 0), b.global_position + Vector3(0, 1.6, 0)):
 				continue
 			for eff in ["concuss", "deaf"]:
 				b.status.apply(eff, stun, 1.0)

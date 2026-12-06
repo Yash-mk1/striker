@@ -442,7 +442,7 @@ func _breach_omen_tests() -> void:
 	check(not bot.status.has("concuss"), "nothing happens before the delay")
 	await _wait(_secs(0.6))
 	check(bot.status.has("concuss"), "the enemy in the quake's path is dazed (through a wall)")
-	check(absf(bot.status.speed_mult() - 0.75) < 0.01, "dazed targets move slower")
+	check(absf(bot.status.speed_mult() - 0.5) < 0.01, "dazed targets move slower")
 	check(bot.status.extra_spread() > 0.0, "dazed targets shoot less accurately")
 	check(other.global_position.distance_to(bot.global_position) < 3.0 or not other.status.has("concuss"),
 		"targets outside the strip are untouched")
