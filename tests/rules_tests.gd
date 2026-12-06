@@ -99,7 +99,7 @@ func _data_tests() -> void:
 			slots.append(String(mat.resource_name) if mat else "?")
 	# Custom-art agents (textured by the painted artwork) have two surfaces: the painted body (keeps its own
 	# texture, so no override) and the team-coloured band. The older palette bodies have four.
-	var custom_art := slots.size() == 2 and slots[1] == "TeamBand"
+	var custom_art: bool = slots.size() == 2 and str(slots[1]) == "TeamBand"
 	check(slots == ["Kit", "Skin", "Eyes", "Hair"] or custom_art, "one skinned mesh with few dressed surfaces (draw calls) %s" % [slots])
 	var tris := 0
 	if mesh_node:
