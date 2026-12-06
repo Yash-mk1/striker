@@ -103,7 +103,8 @@
         "scoped": false
       },
       "model": "gun_sidekick",
-      "sound": "pistol"
+      "sound": "pistol",
+      "sight": "iron_post"
     },
     {
       "id": "hush",
@@ -158,7 +159,8 @@
         "scoped": false
       },
       "model": "gun_hush",
-      "sound": "pistol_suppressed"
+      "sound": "pistol_suppressed",
+      "sight": "ghost_ring"
     },
     {
       "id": "hammer",
@@ -213,7 +215,8 @@
         "scoped": false
       },
       "model": "gun_hammer",
-      "sound": "heavy_pistol"
+      "sound": "heavy_pistol",
+      "sight": "buckhorn"
     },
     {
       "id": "wasp",
@@ -276,7 +279,8 @@
           -0.049
         ],
         "hide": []
-      }
+      },
+      "sight": "micro_dot"
     },
     {
       "id": "kestrel",
@@ -345,7 +349,8 @@
           -0.057
         ],
         "hide": []
-      }
+      },
+      "sight": "holo"
     },
     {
       "id": "raptor",
@@ -402,7 +407,8 @@
           -0.058
         ],
         "hide": []
-      }
+      },
+      "sight": "acog"
     },
     {
       "id": "longbow",
@@ -454,7 +460,8 @@
         "scoped": true
       },
       "model": "gun_longbow",
-      "sound": "sniper"
+      "sound": "sniper",
+      "sight": "milidot"
     },
     {
       "id": "knife",
@@ -569,7 +576,8 @@
         "scoped": false
       },
       "model": "gun_leech",
-      "sound": "heavy_pistol"
+      "sound": "heavy_pistol",
+      "sight": "crescent"
     },
     {
       "id": "innate_hunter",
@@ -623,7 +631,8 @@
       },
       "model": "gun_innate_hunter",
       "sound": "sniper",
-      "on_kill_zombie": true
+      "on_kill_zombie": true,
+      "sight": "occult"
     }
   ]
 }

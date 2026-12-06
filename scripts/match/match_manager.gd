@@ -1120,7 +1120,8 @@ func remote_fire(peer: int, weapon_id: String, origin: Vector3, dir: Vector3) ->
 		if s.kit == null or not s.kit.consume(str(def.ammo_from_kit)):
 			return {}
 		if int(s.kit.charges.get(str(def.ammo_from_kit), 0)) <= 0:
-			body.weapons[2] = null
+			body.weapons[2] = body._stash_ult
+			body._stash_ult = null
 	if origin.distance_to(body.eye_position()) > 3.0:
 		origin = body.eye_position()
 	var melee: bool = def.get("slot") == "melee"

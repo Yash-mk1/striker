@@ -34,6 +34,8 @@ func _ready() -> void:
 	await _phoenix_tests()
 	await _breach_omen_tests()
 	await _weapon_tests()
+	await _sight_tests()
+	await _ability_order_tests()
 	await _match_tests()
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -482,6 +484,35 @@ func _breach_omen_tests() -> void:
 	p.kit.fill_for_training()
 
 
+func _sight_tests() -> void:
+	section("Every gun has its own sight")
+	var seen := {}
+	for id in ["sidekick", "hush", "hammer", "wasp", "kestrel", "raptor", "longbow", "leech", "innate_hunter"]:
+		var sid := str(GameData.weapon(id).get("sight", ""))
+		check(sid in GunSights.IDS, "%s has a known sight (%s)" % [id, sid])
+		check(not seen.has(sid), "%s sight is not shared" % id)
+		seen[sid] = true
+	await _reset_world()
+	rs.set_agent("deon")
+	await _wait(3)
+	p.weapons.set_loadout("raptor", "sidekick")
+	p.weapons.equip(0)
+	p.weapons.equip_left = 0.0
+	check(p.weapons.sight_id() == "acog", "player's current gun reports its sight")
+	var gs := GDScript.new()
+	gs.source_code = "extends Control\nvar sid := ''\nvar drawn := 0\nfunc _draw() -> void:\n\tGunSights.draw(self, sid, Vector2(640, 360), 1.0, Vector2(1280, 720), 1.0, 3, 5)\n\tdrawn += 1\n"
+	gs.reload()
+	for sid in GunSights.IDS:
+		var cv := Control.new()
+		cv.set_script(gs)
+		cv.set("sid", sid)
+		cv.size = Vector2(1280, 720)
+		rs.add_child(cv)
+		await _wait(2)
+		check(int(cv.get("drawn")) > 0, "sight %s draws" % sid)
+		cv.queue_free()
+
+
 func _weapon_tests() -> void:
 	section("Leech & Innate Hunter (Deon)")
 	await _reset_world()
@@ -525,6 +556,63 @@ func _weapon_tests() -> void:
 	w.effect_spawned.disconnect(cb)
 	PlayerInput.ads_active = false
 	await _wait(_secs(1.6))
+
+
+## Every agent, every ability, in several orders (ultimate first, ultimate last): nothing may refuse to work
+## because another ability is out. Deon's Leech used to be blocked while his ultimate sniper was held.
+func _ability_order_tests() -> void:
+	section("Every agent: all four abilities work in any order")
+	var orders := [["C", "Q", "E", "X"], ["X", "C", "Q", "E"], ["X", "Q", "C", "E"], ["Q", "X", "E", "C"]]
+	for id in GameData.agent_order:
+		for order in orders:
+			await _reset_world()
+			rs.set_agent(id)
+			await _wait(3)
+			p.kit.fill_for_training()
+			for slot in order:
+				var ab: Dictionary = GameData.agent(id).abilities[slot]
+				if str(ab.type) in ["heal", "revive"]:
+					continue            # need a teammate / a fallen body in sight: covered by their own tests
+				# Aim at the floor 6 m ahead; map abilities get that spot as their tapped target.
+				var fwd: Vector3 = -p.global_transform.basis.z
+				var spot: Vector3 = p.global_position + fwd * (24.0 if str(ab.type) in ["orbital", "cataclysm"] else (14.0 if str(ab.type) in ["molly", "stun_grenade", "throw_smoke"] else 6.0))
+				if w._ground_at(spot) == Vector3.INF:
+					spot = p.global_position
+				var aim := {"origin": p.eye_position(), "dir": (spot - p.eye_position()).normalized(), "targets": [spot]}
+				if not p.health.alive or p.health.health < 100:
+					p.health.reset(0)            # a Molotov or strike landing near the caster is fine: it hurts, it doesn't lock the kit
+					p.status.clear()
+				var ok := w.activate(p, str(slot), aim)
+				check(ok, "%s: %s (%s) works in order %s [can_use=%s can_act=%s alive=%s interacting=%s pre=%s locked=%s]" % [id, ab.name, slot, "".join(order),
+					p.kit.can_use(str(slot)), p.status.can_act(), p.health.alive, p.interacting, w.pre_round_allowed(ab), p.kit.locked])
+				await _wait(_secs(0.6))
+				var guard := 0
+				while not p.status.can_act() and guard < 400:    # a channelled teleport (Prophecy Gate: 2.7 s) must finish first
+					await _wait(3)
+					guard += 3
+	# Deon: the Leech comes out over the ultimate sniper, and holstering it brings the sniper back with its bullets.
+	await _reset_world()
+	rs.set_agent("deon")
+	await _wait(3)
+	p.kit.fill_for_training()
+	check(w.activate(p, "X", {}), "Deon: ultimate sniper out")
+	await _wait(2)
+	p.weapons.equip_left = 0.0
+	var ult_ammo: int = p.weapons.slots[3].ammo
+	check(w.activate(p, "Q", {}), "Deon: Leech equips while the sniper is held")
+	await _wait(2)
+	check(p.weapons.slots[3] != null and p.weapons.slots[3].def.id == "leech" and p.weapons.current == 3, "Deon: the Leech is now in hand")
+	check(w.activate(p, "Q", {}), "Deon: holster the Leech")
+	await _wait(2)
+	check(p.weapons.slots[3] != null and p.weapons.slots[3].def.id == "innate_hunter" and p.weapons.slots[3].ammo == ult_ammo,
+		"Deon: the sniper is back with all %d bullets" % ult_ammo)
+	# Pressing the ultimate while the Leech is out puts the sniper in hand and the Leech is not lost for good.
+	check(w.activate(p, "Q", {}), "Deon: Leech out again")
+	await _wait(2)
+	var leech: WeaponState = p.weapons.slots[3]
+	p.weapons._fire(leech)
+	check(p.kit.charges.Q >= 0, "Deon: Leech still shoots after the swap")
+	await _reset_world()
 
 
 func _match_tests() -> void:

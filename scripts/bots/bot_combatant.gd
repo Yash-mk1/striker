@@ -273,6 +273,7 @@ func set_loadout(primary: String, sidearm: String, armor: int) -> void:
 	weapons[0] = WeaponState.new(GameData.weapon(primary)) if primary != "" else null
 	weapons[1] = WeaponState.new(GameData.weapon(sidearm if sidearm != "" else "sidekick"))
 	weapons[2] = null
+	_stash_ult = null
 	cur = 0 if weapons[0] else 1
 	health.armor = armor
 	health.max_armor = armor
@@ -777,8 +778,9 @@ func _shoot(w: WeaponState) -> void:
 	if res.hitbox == null:
 		AbilityWorld.damage_wall(res, DamageModel.damage_for(w.def, "body", res.distance))
 	if w.def.get("slot") == "ult" and w.ammo <= 0:
-		weapons[2] = null
-		cur = 0 if weapons[0] else 1
+		weapons[2] = _stash_ult
+		_stash_ult = null
+		cur = 2 if weapons[2] != null else (0 if weapons[0] else 1)
 		_build_gun()
 	if res.hitbox:
 		var hb: Hitbox = res.hitbox
@@ -915,11 +917,15 @@ func teleport_to(p: Vector3) -> void:
 		Net.send_impulse(stats.peer, "teleport", p, 0.0)
 
 
+var _stash_ult: WeaponState = null    # ultimate weapon put aside while the Leech is out
+
+
 func unequip_ult_weapon() -> void:
 	if weapons[2] == null:
 		return
-	weapons[2] = null
-	cur = 0 if weapons[0] else 1
+	weapons[2] = _stash_ult
+	_stash_ult = null
+	cur = 2 if weapons[2] != null else (0 if weapons[0] else 1)
 	if controller == "remote":
 		Net.send_ult_weapon(stats.peer, "")
 	_build_gun()
@@ -930,6 +936,11 @@ func ult_weapon_id() -> String:
 
 
 func equip_ult_weapon(id: String) -> void:
+	var is_ultimate := str(GameData.weapon(id).get("category", "")) == "Ultimate"
+	if weapons[2] != null and not is_ultimate and str(weapons[2].def.get("category", "")) == "Ultimate":
+		_stash_ult = weapons[2]
+	elif is_ultimate:
+		_stash_ult = null
 	weapons[2] = WeaponState.new(GameData.weapon(id))
 	if weapons[2].def.has("ammo_from_kit") and kit:
 		weapons[2].ammo = int(kit.charges.get(str(weapons[2].def.ammo_from_kit), 0))

@@ -21,6 +21,7 @@ var player: Player
 var vm_root: Node3D
 var slots: Array = [null, null, null, null]   # WeaponState per slot (3 = ultimate weapon)
 var arms: ViewArms
+var _stash: WeaponState = null              # ultimate weapon put aside while an ability weapon (Leech) is out
 var current := 0
 var equip_left := 0.0
 var ads := false
@@ -61,6 +62,14 @@ func set_agent(agent_def: Dictionary) -> void:
 ## Ability/ultimate weapon (Enraged Gust, Leech, Innate Hunter): takes slot 3
 ## until its ammo runs out. Kit-fed weapons (Leech) load the kit's charges.
 func equip_ult(id: String) -> void:
+	# An ability weapon (Leech) never costs you a held ultimate weapon: the ultimate is put aside, with its
+	# bullets, and comes back when the Leech is holstered or runs dry.
+	var held: WeaponState = slots[3]
+	var is_ultimate := str(GameData.weapon(id).get("category", "")) == "Ultimate"
+	if held != null and not is_ultimate and str(held.def.get("category", "")) == "Ultimate":
+		_stash = held
+	elif is_ultimate:
+		_stash = null
 	give(id)
 	var s: WeaponState = slots[3]
 	if s and s.def.has("ammo_from_kit") and player.kit:
@@ -79,11 +88,17 @@ func ult_weapon_id() -> String:
 
 func _drop_ult() -> void:
 	slots[3] = null
+	if _stash != null:
+		slots[3] = _stash
+		_stash = null
+		equip(3)
+		return
 	equip(0 if slots[0] else 1, true)
 
 
 func set_loadout(primary: String, sidearm: String) -> void:
 	set_held("")
+	_stash = null
 	slots = [null, null, null, null]
 	if primary != "":
 		give(primary)
@@ -180,6 +195,12 @@ func is_reflex_view() -> bool:
 
 
 var _ads_blend := 0.0
+
+
+## Which sight look (GunSights id, set per gun in weapons.json) the HUD draws while aiming.
+func sight_id() -> String:
+	var s := state()
+	return "" if s == null else str(s.def.get("sight", ""))
 
 
 ## Aiming a sidearm: the HUD shows an iron-sight view from behind the slide (rear notch,
@@ -551,6 +572,7 @@ func on_owner_died() -> void:
 	set_held("")
 	PlayerInput.fire_held = false
 	slots[3] = null
+	_stash = null
 	for id in _models:
 		_models[id].visible = false
 	arms.visible = false

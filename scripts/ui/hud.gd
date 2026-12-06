@@ -250,7 +250,11 @@ func _draw() -> void:
 
 	# Looking through a reflex sight (rifles / SMGs)
 	# Sights are drawn on the real aim point (aim_c), the same spot as the hip crosshair.
-	if w.is_reflex_view():
+	var sight := w.sight_id()
+	if (w.is_reflex_view() or w.is_iron_view() or w.is_scoped()) and sight in GunSights.IDS:
+		var sws: WeaponState = w.state()
+		GunSights.draw(self, sight, aim_c, u, sz, Time.get_ticks_msec() / 1000.0, sws.ammo, int(sws.def.get("mag", 0)))
+	elif w.is_reflex_view():
 		_draw_reflex(aim_c, u, sz)
 	elif w.is_iron_view():
 		_draw_iron(aim_c, u, sz)

@@ -183,8 +183,7 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 			if held == str(p.weapon):
 				caster.unequip_ult_weapon()
 				return true
-			if held != "" and GameData.weapon(held).get("category", "") == "Ultimate":
-				return false   # don't throw away a held ultimate weapon
+			# A held ultimate weapon is put aside (with its bullets) and comes back when the Leech is holstered.
 			caster.equip_ult_weapon(str(p.weapon))
 		"fire_wall":
 			kit.consume(slot)
