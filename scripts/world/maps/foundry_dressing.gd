@@ -315,6 +315,16 @@ static func _decorate_face(batches: Dictionary, area: String, a: Vector3, c: Vec
 		return
 	var mid := (a + c) * 0.5
 	var left := n.cross(Vector3.UP)
+	if FoundryHaven.applies(area):
+		FoundryHaven.eave(batches, a, c, n)
+		var hv := _hash01(a, n, 21)
+		if hv < 0.2:
+			FoundryHaven.arched_door(batches, mid, left, n)
+			return
+		if hv < 0.42:
+			_window_quad(batches, mid, left, n, int(_hash01(a, n, 3) * 3.0), 1.3, 1.75, 1.95)
+			FoundryHaven.awning(batches, mid, left, n, 3.95, _hash01(a, n, 22))
+			return
 	var r := _hash01(a, n, 1)
 	var balcony := false
 	if r < 0.07:

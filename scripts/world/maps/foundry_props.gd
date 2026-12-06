@@ -357,27 +357,27 @@ static func lighting(map: FoundryMap) -> void:
 	env.sky.sky_material = sky_mat
 	# Bright blue-sky ambient with a lavender tint in the shade: warm sun against cool shadows.
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.66, 0.66, 0.86)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_color = Color(0.6, 0.62, 0.9)
+	env.ambient_light_energy = 0.52
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 0.92
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.86, 0.82, 0.92)
-	env.fog_density = 0.0016
+	env.fog_light_color = Color(0.95, 0.82, 0.76)
+	env.fog_density = 0.0024
 	env.fog_sky_affect = 0.0
 	env.glow_enabled = Settings.quality >= 2
 	env.glow_intensity = 0.4
 	env.glow_hdr_threshold = 1.1
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
-	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.2
+	env.adjustment_contrast = 1.1
 	# Sun: high and warm, but low enough that walls still throw readable shadows.
 	var az := deg_to_rad(58.7)
 	var el := deg_to_rad(42.0)
 	var to_sun := Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
 	var sun := map.sun
 	sun.basis = Basis.looking_at(-to_sun, Vector3.UP)
-	sun.light_color = Color(1.0, 0.9, 0.74)
-	sun.light_energy = 1.4
+	sun.light_color = Color(1.0, 0.88, 0.68)
+	sun.light_energy = 1.55
 	Settings.apply_sun(sun)
