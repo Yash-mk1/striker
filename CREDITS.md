@@ -15,4 +15,4 @@ Weapon models (Creative Commons Attribution 4.0, https://creativecommons.org/lic
 
 ## Agent voice lines
 
-The lock-in lines were synthesized with Kokoro-82M (Apache-2.0) and then pitch-shifted and effect-processed in-house for each agent. No recorded voice actors or third-party samples are used.
+The lock-in lines are text-to-speech generated with ElevenLabs (free tier, stock library voices, used in a private non-commercial project) and then trimmed and loudness-normalised in-house. Earlier placeholder lines were synthesized with Kokoro-82M (Apache-2.0). No recorded voice actors or third-party samples are used.
