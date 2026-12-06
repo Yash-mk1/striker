@@ -7,10 +7,11 @@ const SLOT_NAMES := ["primary", "sidearm", "melee", "ult"]
 # identical on-screen look, but they stay inside the player's collision capsule
 # so the gun never pokes through walls. Positions below are in model (1:1) units.
 const VM_SCALE := 0.4
-const HIP_POS := Vector3(0.23, -0.25, -0.6)
-const HIP_ROT := Vector3(0.0, 4.0, 0.0)
+const HIP_POS := Vector3(0.29, -0.275, -0.54)
+const HIP_ROT := Vector3(0.0, 8.0, -2.0)
 const ADS_Z := -0.64
-const MELEE_POS := Vector3(0.24, -0.26, -0.5)
+const MELEE_POS := Vector3(0.19, -0.2, -0.46)
+const PISTOL_POS := Vector3(0.2, -0.205, -0.5)   # small guns sit higher and nearer the middle than rifles
 # Height of each model's sight line above its origin, used to centre it when aiming.
 const SIGHT_Y := {
 	"pistol_light": 0.057, "pistol_suppressed": 0.057, "revolver": 0.062,
@@ -593,6 +594,8 @@ func _animate(dt: float, s: WeaponState) -> void:
 	var base_pos := HIP_POS
 	if ads:
 		base_pos = Vector3(0.0, -_sight_height(s), ADS_Z)
+	if s.def.get("slot") == "sidearm" and not ads:
+		base_pos = PISTOL_POS
 	if s.is_melee():
 		base_pos = MELEE_POS
 
