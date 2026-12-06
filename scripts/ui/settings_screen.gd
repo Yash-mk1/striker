@@ -59,6 +59,7 @@ func _ready() -> void:
 	tabs.add_child(_presets_tab())
 	tabs.add_child(_video_tab())
 	tabs.add_child(_profile_tab())
+	tabs.add_child(_credits_tab())
 	for i in tabs.get_tab_count():
 		if tabs.get_tab_title(i) == _start_tab:
 			tabs.current_tab = i
@@ -399,6 +400,29 @@ func _profile_tab() -> Control:
 		Net.leave()
 		get_tree().change_scene_to_file("res://scenes/range.tscn"))
 	v.add_child(tut)
+	return v.get_parent()
+
+
+func _credits_tab() -> Control:
+	var v := _page("Credits")
+	var info: Dictionary = {}
+	var f := FileAccess.open("res://data/credits.json", FileAccess.READ)
+	if f:
+		var parsed = JSON.parse_string(f.get_as_text())
+		if parsed is Dictionary:
+			info = parsed
+	var head := Label.new()
+	head.text = str(info.get("note", ""))
+	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_theme_font_size_override("font_size", 16)
+	head.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	v.add_child(head)
+	for m in info.get("models", []):
+		var l := Label.new()
+		l.text = "%s  —  \"%s\" by %s (%s)\n%s" % [str(m.weapon).to_upper(), m.title, m.author, m.license, m.url]
+		l.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+		l.add_theme_font_size_override("font_size", 16)
+		v.add_child(l)
 	return v.get_parent()
 
 

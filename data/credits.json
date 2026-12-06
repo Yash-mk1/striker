@@ -1,138 +1,61 @@
 {
-  "note": "3D models supplied for this private game. CC-BY 4.0 models require crediting the author.",
+  "note": "Weapon models are used under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). They were re-oriented, simplified (fewer triangles), re-textured at a smaller size and given new aiming and grip points for IRONX.",
   "models": [
     {
-      "used_for": "Ability icons: Smokescreen",
-      "title": "smoke-bomb icon",
-      "author": "DarkZaitzev",
-      "license": "CC BY 3.0 (recoloured, background removed)",
-      "source": "https://game-icons.net"
+      "weapon": "Sidekick",
+      "title": "Sci-fi Pistol Game-Ready",
+      "author": "Ali haghshenas",
+      "url": "https://sketchfab.com/3d-models/sci-fi-pistol-game-ready-1613f084d05d461ca9dd87dde66cdb3b",
+      "license": "CC BY 4.0"
     },
     {
-      "used_for": "Ability icons: Excel, Enraged Gust, Molotov, Seeker, Recon Gun, Blight Field, Boost, Resurrection, Flames, Foresight, Dread Vision, Prophecy Gate, Seismic Charge, Fault Spike, Cataclysm",
-      "title": "sprint, tornado, molotov, rocket, radar-sweep, poison-gas, lightning-helix, angel-wings, burning-embers, teleport, terror, magic-gate, time-bomb, groundbreaker, earth-crack icons",
-      "author": "Lorc",
-      "license": "CC BY 3.0 (recoloured, background removed)",
-      "source": "https://game-icons.net"
+      "weapon": "Hush",
+      "title": "Desert Eagle",
+      "author": "ELIZION",
+      "url": "https://sketchfab.com/3d-models/desert-eagle-cabde59f5cf24effaf80536e35d04e95",
+      "license": "CC BY 4.0"
     },
     {
-      "used_for": "Ability icons: Stun Grenade, Artillery Strike, Recon Drone, Healing Orb, Firewall, Veil, Watcher",
-      "title": "stun-grenade, falling-bomb, delivery-drone, healing, firewall, fog, spider-eye icons",
-      "author": "Delapouite",
-      "license": "CC BY 3.0 (recoloured, background removed)",
-      "source": "https://game-icons.net"
+      "weapon": "Hammer",
+      "title": "Revolver Navy Colt 1851 Silver",
+      "author": "Johan Pindeville",
+      "url": "https://sketchfab.com/3d-models/revolver-navy-colt-1851-silver-c254bb8ee01a4d9db9e6bbdc652d6c11",
+      "license": "CC BY 4.0"
     },
     {
-      "used_for": "Ability icons: Innate Hunter",
-      "title": "raise-zombie icon",
-      "author": "Skoll",
-      "license": "CC BY 3.0 (recoloured, background removed)",
-      "source": "https://game-icons.net"
+      "weapon": "Wasp",
+      "title": "SCI-FI SMG GUN - FREE",
+      "author": "Lezalit",
+      "url": "https://sketchfab.com/3d-models/sci-fi-smg-gun-free-442999342f5045948572441e3a29d12f",
+      "license": "CC BY 4.0"
     },
     {
-      "used_for": "Agents and first-person arms (bodies and hair; outfits made for IRONX)",
-      "title": "Universal Base Characters [Standard]",
-      "author": "Quaternius",
-      "license": "CC0",
-      "source": "https://quaternius.com"
+      "weapon": "Kestrel",
+      "title": "Sci-fi rifle M13-Gaus",
+      "author": "DigitalTales",
+      "url": "https://sketchfab.com/3d-models/sci-fi-rifle-m13-gaus-648847589fec4ecc9b91d7cdcc9c4d84",
+      "license": "CC BY 4.0"
     },
     {
-      "used_for": "App icon and opening screen",
-      "title": "IRONX artwork",
-      "author": "Piyush",
-      "license": "supplied for this game",
-      "source": ""
+      "weapon": "Raptor",
+      "title": "Sci Fi Weapon. Gameready Gun / Rifle.",
+      "author": "gbarzu",
+      "url": "https://sketchfab.com/3d-models/sci-fi-weapon-gameready-gun-rifle-eca46c628f49410081eb73391c62b4ca",
+      "license": "CC BY 4.0"
     },
     {
-      "used_for": "Opening theme",
-      "title": "IRONX Original 20s HeavyMetal",
-      "author": "supplied by Piyush",
-      "license": "supplied for this game",
-      "source": ""
+      "weapon": "Longbow",
+      "title": "Sci-FI Sniper Rifle",
+      "author": "Matija Švaco",
+      "url": "https://sketchfab.com/3d-models/sci-fi-sniper-rifle-2d1bef3aa9ae47c5aee26cc3f032ab31",
+      "license": "CC BY 4.0"
     },
     {
-      "used_for": "Body animations (idle, walk, run, crouch, death)",
-      "title": "Tactical Soldier 02",
-      "author": "not given (made in Character Creator)",
-      "license": "listed as free",
-      "source": ""
-    },
-    {
-      "used_for": "Hush",
-      "title": "PB (Pistol with suppressor)",
-      "author": "Ecler",
-      "license": "CC-BY 4.0",
-      "source": "https://sketchfab.com/3d-models/pb-pistol-with-suppressor-4a03720f14394717a5f49faf9cbb6546"
-    },
-    {
-      "used_for": "Hammer",
-      "title": "Revolver",
-      "author": "DJMaesen",
-      "license": "CC-BY 4.0",
-      "source": "https://sketchfab.com/3d-models/revolver-f88334d275044c5297444ff7efc88a00"
-    },
-    {
-      "used_for": "Raptor",
-      "title": "AK-12",
-      "author": "rwroclav",
-      "license": "CC-BY 4.0",
-      "source": "https://sketchfab.com/rwroclav"
-    },
-    {
-      "used_for": "Kestrel",
-      "title": "M4 (free)",
-      "author": "Skabl",
-      "license": "CC-BY 4.0",
-      "source": "https://sketchfab.com/skabl_yt"
-    },
-    {
-      "used_for": "Knife, Blade Storm",
-      "title": "Knife",
-      "author": "iwannachillll",
-      "license": "CC-BY 4.0",
-      "source": "https://sketchfab.com/iwannachillll"
-    },
-    {
-      "used_for": "Sidekick",
-      "title": "Pistol",
-      "author": "(not included in the download)",
-      "license": "check the source page",
-      "source": ""
-    },
-    {
-      "used_for": "Wasp",
-      "title": "Low Poly MP5SD",
-      "author": "(not included in the download)",
-      "license": "check the source page",
-      "source": ""
-    },
-    {
-      "used_for": "Longbow, Tour De Force",
-      "title": "AWP",
-      "author": "(not included in the download)",
-      "license": "check the source page",
-      "source": ""
-    },
-    {
-      "used_for": "Leech",
-      "title": "Revolver PSX",
-      "author": "(not included in the download)",
-      "license": "check the source page",
-      "source": ""
-    },
-    {
-      "used_for": "Map textures (16 sets: brick, metals, concrete, wood, plaster, marble, asphalt, grate)",
-      "title": "Poly Haven texture library",
-      "author": "Poly Haven",
-      "license": "CC0",
-      "source": "https://polyhaven.com"
-    },
-    {
-      "used_for": "Sunset sky",
-      "title": "The Sky Is On Fire (HDRI)",
-      "author": "Poly Haven",
-      "license": "CC0",
-      "source": "https://polyhaven.com/a/the_sky_is_on_fire"
+      "weapon": "Leech",
+      "title": "Lazer Gun AEP 9",
+      "author": "Milin Andrei",
+      "url": "https://sketchfab.com/3d-models/lazer-gun-aep-9-4603956c1f824e49a1ffe8c6263317cd",
+      "license": "CC BY 4.0"
     }
   ]
 }

@@ -20,11 +20,35 @@ static func weapon_model(model_name: String, merge := true) -> Node3D:
 		var scene: PackedScene = load(path)
 		var inst := scene.instantiate() as Node3D
 		_no_shadows(inst)
+		_tame_materials(inst)
 		if merge:
 			MeshMerge.merge(inst)     # one draw call per material instead of one per part
 			_remember(path, inst)
 		return inst
 	return _fallback_weapon()
+
+
+## Scanned PBR guns carry full metal maps; left alone they mirror the sky and wash out to pale lavender.
+## Pull the metal back so the albedo (paint, steel, wear) carries the look and the metal still reads as metal.
+const GUN_METAL := 0.55
+const GUN_ALBEDO := 0.9
+
+
+static func _tame_materials(root: Node) -> void:
+	var seen := {}
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh := (n as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		for i in mesh.get_surface_count():
+			var m := mesh.surface_get_material(i) as StandardMaterial3D
+			if m == null or seen.has(m):
+				continue
+			seen[m] = true
+			m.metallic = GUN_METAL
+			m.albedo_color = Color(m.albedo_color.r * GUN_ALBEDO, m.albedo_color.g * GUN_ALBEDO, m.albedo_color.b * GUN_ALBEDO, m.albedo_color.a)
+			m.roughness = 1.0
+			m.metallic_specular = 0.5
 
 
 ## Builds every gun model's merged copy, one per frame, so no match has to do it mid-game.
@@ -34,14 +58,16 @@ static func prewarm(tree: SceneTree) -> void:
 		await tree.process_frame
 
 
-## A weapon's model with its attachments (assault rifles and SMGs get the reflex sight).
+## A weapon's model with its attachments (a gun whose reflex entry has a pos gets the reflex sight added).
 static func weapon_for(def: Dictionary) -> Node3D:
 	var rx: Dictionary = def.get("reflex", {})
+	# "builtin": the model carries its own optic, so only the HUD sight view applies (no attachment is added).
+	var builtin := bool(rx.get("builtin", false))
 	var key := "%s|%s" % [def.get("model", ""), JSON.stringify(rx)]
-	if not rx.is_empty() and _merged.has(key):
+	if not rx.is_empty() and not builtin and _merged.has(key):
 		return _from_snapshot(_merged[key])
-	var m := weapon_model(def.get("model", ""), rx.is_empty())
-	if rx.is_empty():
+	var m := weapon_model(def.get("model", ""), rx.is_empty() or builtin)
+	if rx.is_empty() or builtin:
 		return m
 	for n in rx.get("hide", []):
 		var part := m.find_child(n, true, false) as Node3D

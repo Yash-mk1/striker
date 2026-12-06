@@ -242,7 +242,7 @@ func _settings_screen_tests() -> void:
 	await _wait(2)
 	check(s.is_inside_tree(), "settings screen opens")
 	var tabs := s.find_children("*", "TabContainer", true, false)
-	check(tabs.size() == 1 and (tabs[0] as TabContainer).get_tab_count() == 4, "it has Controls, Buy presets, Graphics and Profile tabs")
+	check(tabs.size() == 1 and (tabs[0] as TabContainer).get_tab_count() == 5, "it has Controls, Buy presets, Graphics, Profile and Credits tabs")
 	var sliders := s.find_children("*", "HSlider", true, false)
 	check(sliders.size() >= 5, "controls tab has sliders for sensitivity, crosshair, button size and opacity (%d)" % sliders.size())
 	var ed := LayoutEditor.new()

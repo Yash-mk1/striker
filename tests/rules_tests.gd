@@ -72,8 +72,10 @@ func _data_tests() -> void:
 	for wid in ["raptor", "kestrel", "wasp", "sidekick", "hush", "hammer", "longbow"]:
 		var gm := ModelFactory.weapon_for(GameData.weapon(wid))
 		var has_rx := gm.find_child("ReflexSight", true, false) != null
-		var want: bool = wid in ["raptor", "kestrel", "wasp"]
-		check(has_rx == want, "%s %s the reflex sight" % [wid, "has" if want else "doesn't have"])
+		var scoped_view: bool = wid in ["raptor", "kestrel", "wasp"]
+		# The detailed models carry their own optic, so no attachment is added; the HUD still shows the sight view.
+		check(not has_rx, "%s model has no bolted-on reflex sight" % wid)
+		check(GameData.weapon(wid).has("reflex") == scoped_view, "%s %s the sight view" % [wid, "has" if scoped_view else "doesn't have"])
 		gm.free()
 	check(Settings.crosshair_height >= 0.0 and Settings.crosshair_height <= Player.AIM_RAISE_MAX,
 		"crosshair height is a setting (now %.1f deg, 0-%.0f)" % [Settings.crosshair_height, Player.AIM_RAISE_MAX])

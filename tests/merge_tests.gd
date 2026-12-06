@@ -48,7 +48,8 @@ func _ready() -> void:
 		var rx: Dictionary = def.get("reflex", {})
 		# Unmerged reference: build exactly as weapon_for does, minus the merge.
 		var ref := ModelFactory.weapon_model(model_name, false)
-		if not rx.is_empty():
+		var builtin := bool(rx.get("builtin", false))     # the model has its own optic: no attachment
+		if not rx.is_empty() and not builtin:
 			for hn in rx.get("hide", []):
 				var part := ref.find_child(hn, true, false) as Node3D
 				if part:
@@ -89,7 +90,7 @@ func _ready() -> void:
 				var xa := _rel(pa, ref)
 				var xb := _rel(pb, merged)
 				check(has and xa.origin.distance_to(xb.origin) < 0.0005, "%s: %s marker kept in place" % [id, marker])
-		if not rx.is_empty():
+		if not rx.is_empty() and not builtin:
 			var sa := ref.find_child("Sight", true, false) as Node3D
 			var sb := merged.find_child("Sight", true, false) as Node3D
 			check(sa != null and sb != null and _rel(sa, ref).origin.distance_to(_rel(sb, merged).origin) < 0.0005, "%s: sight marker kept in place" % id)

@@ -35,6 +35,7 @@ func _ready() -> void:
 	await _breach_omen_tests()
 	await _weapon_tests()
 	await _sight_tests()
+	_gun_model_tests()
 	await _lobby_scenery_tests()
 	await _viewmodel_motion_tests()
 	await _ability_order_tests()
@@ -484,6 +485,43 @@ func _breach_omen_tests() -> void:
 	check(w.activate(p, "E", {"targets": [bot.global_position + Vector3(0, 0, 3)]}), "Veil placed")
 	check(p.kit.charges.E == 1 and p.kit.recharge_left.E > 20.0, "Veil recharges over time (%.0f s)" % p.kit.recharge_left.E)
 	p.kit.fill_for_training()
+
+
+func _gun_model_tests() -> void:
+	section("Detailed gun models")
+	var limits := {"sidekick": 6000, "hush": 8000, "hammer": 7500, "wasp": 9500, "kestrel": 10000, "raptor": 10500, "longbow": 11000, "leech": 7500}
+	for id in limits:
+		var def := GameData.weapon(id)
+		var g := ModelFactory.weapon_for(def)
+		var tris := 0
+		var textured := 0
+		var surfaces := 0
+		for mi in g.find_children("*", "MeshInstance3D", true, false):
+			var mesh := (mi as MeshInstance3D).mesh
+			if mesh == null:
+				continue
+			for k in mesh.get_surface_count():
+				surfaces += 1
+				var arr := mesh.surface_get_arrays(k)
+				var idx = arr[Mesh.ARRAY_INDEX]
+				tris += (idx.size() if idx != null else arr[Mesh.ARRAY_VERTEX].size()) / 3
+				var m := mesh.surface_get_material(k) as StandardMaterial3D
+				if m != null and m.albedo_texture != null:
+					textured += 1
+		check(tris > 2000 and tris <= int(limits[id]), "%s model is detailed but mobile-sized (%d tris)" % [id, tris])
+		check(textured >= 1, "%s keeps its albedo texture (%d of %d surfaces)" % [id, textured, surfaces])
+		for mk in ["Muzzle", "GripR", "GripL", "Mag", "Sight"]:
+			check(g.find_child(mk, true, false) != null, "%s has a %s marker" % [id, mk])
+		var muz := g.find_child("Muzzle", true, false) as Node3D
+		check(muz != null and muz.position.z < -0.15 and absf(muz.position.x) < 0.01, "%s muzzle points forward (-Z)" % id)
+		var sg := g.find_child("Sight", true, false) as Node3D
+		check(sg != null and sg.position.y > 0.05 and sg.position.y < 0.3, "%s sight line sits above the grip (%.3f)" % [id, sg.position.y if sg else 0.0])
+		g.free()
+	for id in ["wasp", "kestrel", "raptor", "leech"]:
+		check(bool(GameData.weapon(id).get("reflex", {}).get("builtin", false)), "%s uses its own optic (no attachment)" % id)
+	var cf := FileAccess.open("res://data/credits.json", FileAccess.READ)
+	var cj = JSON.parse_string(cf.get_as_text()) if cf else {}
+	check(cj is Dictionary and cj.get("models", []).size() == 8, "credits list all 8 weapon authors")
 
 
 func _sight_tests() -> void:

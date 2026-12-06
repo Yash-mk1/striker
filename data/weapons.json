@@ -273,11 +273,7 @@
       "model": "gun_wasp",
       "sound": "smg",
       "reflex": {
-        "pos": [
-          0.0,
-          0.053,
-          -0.049
-        ],
+        "builtin": true,
         "hide": []
       },
       "sight": "micro_dot"
@@ -343,11 +339,7 @@
       "model": "gun_kestrel",
       "sound": "rifle_suppressed",
       "reflex": {
-        "pos": [
-          0.0,
-          0.154,
-          -0.057
-        ],
+        "builtin": true,
         "hide": []
       },
       "sight": "holo"
@@ -401,11 +393,7 @@
       "model": "gun_raptor",
       "sound": "rifle",
       "reflex": {
-        "pos": [
-          0.0,
-          0.136,
-          -0.058
-        ],
+        "builtin": true,
         "hide": []
       },
       "sight": "acog"
@@ -517,11 +505,7 @@
       "id": "leech",
       "name": "Leech",
       "reflex": {
-        "pos": [
-          0.0,
-          0.111,
-          -0.055
-        ],
+        "builtin": true,
         "hide": []
       },
       "category": "Ability",
