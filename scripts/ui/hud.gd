@@ -9,7 +9,7 @@ var _font: Font
 var _hit_t := 0.0
 var _hit_color := Color.WHITE
 var _hit_kill := false
-var _dmg_dirs: Array = []       # [{angle, t}]
+var _dmg_dirs: Array = []       # [{src (world position of the shooter), t}]
 var _feed: Array = []           # [{text, t, mine}]
 var _toast := ""
 var _toast_t := 0.0
@@ -19,6 +19,7 @@ var _flash_t := 0.0
 var _vision: Control          # holds the two overlays below (visible when either is active)
 var _tunnel: TextureRect      # nearsight: dark edges, clear centre (radial gradient, no shader)
 var _white: ColorRect         # flash white-out
+var _vignette: TextureRect    # soft dark corners, like Valorant's (Medium and High)
 
 
 func _ready() -> void:
@@ -57,6 +58,28 @@ func _ready() -> void:
 	_white.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_vision.add_child(_white)
+	# Vignette: a cheap gradient texture drawn behind the HUD (no extra full-screen shader pass).
+	var vg := Gradient.new()
+	vg.set_color(0, Color(0.02, 0.02, 0.04, 0.0))
+	vg.set_color(1, Color(0.02, 0.02, 0.04, 0.42))
+	vg.add_point(0.55, Color(0.02, 0.02, 0.04, 0.0))
+	var vt := GradientTexture2D.new()
+	vt.gradient = vg
+	vt.fill = GradientTexture2D.FILL_RADIAL
+	vt.fill_from = Vector2(0.5, 0.5)
+	vt.fill_to = Vector2(1.0, 0.5)
+	vt.width = 128
+	vt.height = 128
+	_vignette = TextureRect.new()
+	_vignette.texture = vt
+	_vignette.stretch_mode = TextureRect.STRETCH_SCALE
+	_vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vignette.show_behind_parent = true
+	_vignette.visible = Settings.quality >= 1
+	add_child(_vignette)
+	Settings.changed.connect(func(): if is_instance_valid(_vignette): _vignette.visible = Settings.quality >= 1)
 	_font = ThemeDB.fallback_font
 	Events.player_hit_confirmed.connect(_on_hit_confirmed)
 	Events.player_damaged.connect(_on_player_damaged)
@@ -64,8 +87,12 @@ func _ready() -> void:
 	Events.toast.connect(func(t): _toast = t; _toast_t = 2.2)
 
 
+const HIT_TIME := 0.26
+const KILL_HIT_TIME := 0.5
+
+
 func _on_hit_confirmed(info: Dictionary) -> void:
-	_hit_t = 0.22
+	_hit_t = KILL_HIT_TIME if info.get("lethal", false) else HIT_TIME
 	_hit_kill = info.get("lethal", false)
 	if _hit_kill:
 		_hit_color = Color(1.0, 0.3, 0.3)
@@ -78,11 +105,7 @@ func _on_hit_confirmed(info: Dictionary) -> void:
 func _on_player_damaged(info: Dictionary) -> void:
 	_flash_t = 0.35
 	if info.has("from") and player:
-		var to_src: Vector3 = info["from"] - player.global_position
-		var fwd := -player.global_transform.basis.z
-		var right := player.global_transform.basis.x
-		var ang := atan2(to_src.dot(right), to_src.dot(fwd))
-		_dmg_dirs.append({"angle": ang, "t": 1.4})
+		_dmg_dirs.append({"src": info["from"], "t": 1.4})
 
 
 var _kb_t := 0.0          # kill banner time left
@@ -117,14 +140,16 @@ func _on_kill(info: Dictionary) -> void:
 	if is_my_kill(info):
 		_show_kill_banner(bool(info.get("headshot", false)))
 	var weapon := str(info.get("weapon", ""))
-	var tags := ""
-	if info.get("headshot", false):
-		tags += "  [HS]"
-	if info.get("penetrated", false):
-		tags += "  [WALL]"
-	var text := "%s  [%s]  %s%s" % [info.get("attacker", "?"), weapon, info.get("victim", "?"), tags]
+	var kind := ""
+	for id in GameData.weapons:
+		if str(GameData.weapons[id].get("name", "")) == weapon:
+			kind = WeaponIcons.kind_of(GameData.weapons[id])
+			break
 	var mine: bool = player != null and (info.get("attacker") == player.display_name or info.get("victim") == player.display_name)
-	_feed.push_front({"text": text, "t": 5.0, "mine": mine, "death": info.get("victim_is_player", false)})
+	_feed.push_front({"text": "%s  [%s]  %s" % [info.get("attacker", "?"), weapon, info.get("victim", "?")],
+		"att": str(info.get("attacker", "?")), "vic": str(info.get("victim", "?")), "weapon": weapon, "kind": kind,
+		"hs": bool(info.get("headshot", false)), "wall": bool(info.get("penetrated", false)),
+		"t": 5.0, "mine": mine, "death": info.get("victim_is_player", false)})
 	if info.has("victim_team") and player and player.match_mode:
 		_feed[0]["enemy_kill"] = info.get("attacker_team", -1) == player.team
 	if _feed.size() > 5:
@@ -279,20 +304,36 @@ func _draw() -> void:
 	elif not w.is_iron_view():
 		_draw_crosshair(aim_c, u, sz)
 
-	# Hit marker
+	# Hit marker: an X that pops out from the crosshair and fades (head = gold, kill = larger red, held longer).
 	if _hit_t > 0.0:
-		var k := _hit_t / 0.22
-		var s := (9.0 + (6.0 if _hit_kill else 0.0)) * u
-		var g := 5.0 * u
-		var col2 := Color(_hit_color, k)
+		var dur := KILL_HIT_TIME if _hit_kill else HIT_TIME
+		var k := clampf(_hit_t / dur, 0.0, 1.0)
+		var pop := 1.0 + 0.55 * pow(k, 3.0)
+		var s := (8.0 + (7.0 if _hit_kill else 0.0)) * u * pop
+		var g := (5.0 + (3.0 if _hit_kill else 0.0)) * u * pop
+		var fade := minf(k * 2.5, 1.0)
+		var col2 := Color(_hit_color, fade)
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-			draw_line(aim_c + d * g, aim_c + d * (g + s), col2, 2.4 * u, true)
+			var dn: Vector2 = d.normalized()
+			draw_line(aim_c + d * g, aim_c + d * (g + s), Color(0, 0, 0, 0.55 * fade), 4.6 * u, true)
+			draw_line(aim_c + d * g, aim_c + d * (g + s), col2, 2.6 * u, true)
 
-	# Damage direction indicators
+	# Damage direction: a chevron on a ring round the crosshair, pointing at where the shot came from.
+	# The angle is worked out every frame, so it stays on the shooter as you turn.
 	for d in _dmg_dirs:
-		var ang: float = d.angle - PI * 0.5
+		var to_src: Vector3 = d.src - player.global_position
+		var fwd := -player.global_transform.basis.z
+		var right := player.global_transform.basis.x
+		var ang := atan2(to_src.dot(right), to_src.dot(fwd)) - PI * 0.5
 		var alpha := clampf(d.t / 1.4, 0.0, 1.0)
-		draw_arc(c, 120.0 * u, ang - 0.3, ang + 0.3, 16, Color(1, 0.15, 0.1, 0.75 * alpha), 7.0 * u, true)
+		var dir := Vector2.from_angle(ang)
+		var side := Vector2(-dir.y, dir.x)
+		var base_p := c + dir * 150.0 * u
+		var tip := base_p + dir * 22.0 * u
+		var wing := 15.0 * u
+		var poly := PackedVector2Array([tip, base_p + side * wing - dir * 6.0 * u, base_p + dir * 5.0 * u, base_p - side * wing - dir * 6.0 * u])
+		draw_colored_polygon(poly, Color(1, 0.15, 0.1, 0.85 * alpha))
+		draw_arc(c, 150.0 * u, ang - 0.38, ang + 0.38, 18, Color(1, 0.15, 0.1, 0.35 * alpha), 3.0 * u, true)
 
 	# --- Bottom-left: health & armor --------------------------------------------
 	var hp := player.health.health
@@ -530,10 +571,16 @@ func _draw_crosshair(c: Vector2, u: float, sz: Vector2) -> void:
 
 func _draw_feed(sz: Vector2, u: float) -> void:
 	var y := 70.0 * u
+	var fs := int(15 * u)
 	for f in _feed:
 		var a := clampf(f.t, 0.0, 1.0)
-		var fs := int(15 * u)
-		var tw := _font.get_string_size(f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var gap := 10.0 * u
+		var icon_w := 52.0 * u if f.kind != "" else _font.get_string_size(f.weapon, HORIZONTAL_ALIGNMENT_LEFT, -1, int(12 * u)).x
+		var att_w := _font.get_string_size(f.att, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var vic_w := _font.get_string_size(f.vic, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var hs_w := 18.0 * u if f.hs else 0.0
+		var wall_w := 18.0 * u if f.wall else 0.0
+		var tw: float = att_w + gap + icon_w + gap + hs_w + wall_w + vic_w
 		var x := sz.x - tw - 90 * u
 		var bg := Color(0.1, 0.1, 0.12, 0.55 * a)
 		if f.death:
@@ -543,7 +590,28 @@ func _draw_feed(sz: Vector2, u: float) -> void:
 		draw_rect(Rect2(x - 10 * u, y - 18 * u, tw + 20 * u, 26 * u), bg)
 		if f.mine and not f.death:
 			draw_rect(Rect2(x - 10 * u, y - 18 * u, 3 * u, 26 * u), Color(1, 0.85, 0.3, a))
-		_text(Vector2(x, y), f.text, fs, Color(1, 1, 1, a))
+		var cx := x
+		_text(Vector2(cx, y), f.att, fs, Color(1, 1, 1, a))
+		cx += att_w + gap
+		if f.kind != "":
+			var ir := Rect2(cx, y - 16 * u, icon_w, 20 * u)
+			WeaponIcons.draw(self, Rect2(ir.position + Vector2(1, 1) * u, ir.size), f.kind, Color(0, 0, 0, 0.6 * a))
+			WeaponIcons.draw(self, ir, f.kind, Color(1, 1, 1, 0.95 * a))
+		else:
+			_text(Vector2(cx, y - 2 * u), f.weapon, int(12 * u), Color(1, 1, 1, 0.8 * a))
+		cx += icon_w + gap
+		if f.wall:
+			# Wall-bang: two stacked bars.
+			draw_rect(Rect2(cx + 3 * u, y - 14 * u, 3.0 * u, 16 * u), Color(0.8, 0.85, 0.9, a))
+			draw_rect(Rect2(cx + 9 * u, y - 14 * u, 3.0 * u, 16 * u), Color(0.8, 0.85, 0.9, a))
+			cx += wall_w
+		if f.hs:
+			# Headshot: ringed dot, gold.
+			var hc := Vector2(cx + 7 * u, y - 6 * u)
+			draw_arc(hc, 6.0 * u, 0.0, TAU, 20, Color(1, 0.85, 0.25, a), 2.0 * u, true)
+			draw_circle(hc, 2.2 * u, Color(1, 0.85, 0.25, a))
+			cx += hs_w
+		_text(Vector2(cx, y), f.vic, fs, Color(1, 1, 1, a))
 		y += 32 * u
 
 
