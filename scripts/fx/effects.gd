@@ -18,7 +18,12 @@ static func impact(world: Node, pos: Vector3, normal: Vector3) -> void:
 	var pool := EffectsPool.of(world)
 	pool.hole(pos, normal)
 	pool.sparks(pos, normal)
+	pool.dust(pos, normal)
 
 
 static func blood_puff(world: Node, pos: Vector3, normal: Vector3) -> void:
 	EffectsPool.of(world).puff(pos, normal)
+
+
+static func eject_shell(world: Node, pos: Vector3, vel: Vector3, size := 1.0) -> void:
+	EffectsPool.of(world).eject_shell(pos, vel, size)

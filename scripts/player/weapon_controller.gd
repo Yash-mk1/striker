@@ -353,6 +353,7 @@ func _fire(s: WeaponState) -> void:
 	var mz := _muzzle_node()
 	if mz:
 		Effects.muzzle_flash(mz, Vector3.ZERO, s.def.get("sound", "") in ["pistol_suppressed", "rifle_suppressed"], 1.0 / VM_SCALE)
+	_eject_casing(s)
 	Effects.tracer(player.get_parent(), muzzle, res.position)
 	for imp in res.impacts:
 		Effects.impact(player.get_parent(), imp.position, imp.normal)
@@ -369,6 +370,20 @@ func _fire(s: WeaponState) -> void:
 			AbilityWorld.damage_wall(res, DamageModel.damage_for(s.def, "body", res.distance))
 	if s.def.get("slot") == "ult" and s.ammo <= 0:
 		_drop_ult()
+
+
+## A brass casing leaves the gun's right side (barrel runs along -Z, right is +X) and tumbles to the floor.
+func _eject_casing(s: WeaponState) -> void:
+	var gun: Node3D = _models.get(s.def["id"])
+	if gun == null or s.def.has("ammo_from_kit") or s.def.get("slot") == "ult":
+		return
+	var gr := gun.find_child("GripR", true, false) as Node3D
+	var gb := gun.global_transform.basis.orthonormalized()
+	var at := gun.global_transform * ((gr.position if gr else Vector3.ZERO) + Vector3(0.03, 0.055, -0.07))
+	var vel := gb.x * rng.randf_range(1.5, 2.4) + gb.y * rng.randf_range(1.1, 2.0) + gb.z * rng.randf_range(0.1, 0.7)
+	var snd := str(s.def.get("sound", ""))
+	var size := 1.5 if snd.contains("sniper") else (0.8 if snd.contains("pistol") else 1.0)
+	Effects.eject_shell(player.get_parent(), at, vel, size)
 
 
 func _melee(s: WeaponState, origin: Vector3, forward: Vector3) -> void:
@@ -625,14 +640,22 @@ func _animate(dt: float, s: WeaponState) -> void:
 	rot += Vector3(_sprint_t * 6.0, _sprint_t * 9.0, -_sprint_t * 7.0) * free
 
 	if s.reloading:
+		# Tilt the gun away while the magazine comes out and goes in, snap it level with a little overshoot,
+		# then a short chamber tug at the very end.
 		var rt := float(s.def.get("reload_time", 1.0))
-		var t := 1.0 - s.reload_left / maxf(rt, 0.01)
-		var dip := sin(clampf(t, 0.0, 1.0) * PI)
-		pos.y -= dip * 0.09
-		rot += Vector3(-dip * 18.0, 0.0, dip * 28.0)
+		var t := clampf(1.0 - s.reload_left / maxf(rt, 0.01), 0.0, 1.0)
+		var down := smoothstep(0.0, 0.2, t) * (1.0 - smoothstep(0.74, 0.88, t))
+		var snap := sin(clampf((t - 0.74) / 0.26, 0.0, 1.0) * PI)
+		var tug := sin(clampf((t - 0.9) / 0.1, 0.0, 1.0) * PI)
+		pos.y -= down * 0.1
+		pos.x -= down * 0.04
+		pos.z += tug * 0.025
+		rot += Vector3(-down * 22.0 + snap * 7.0, down * 6.0, down * 34.0 - snap * 9.0)
 	if _equip_anim > 0.0:
-		pos.y -= _equip_anim * 0.25
-		rot.x -= _equip_anim * 35.0
+		# Rises from low with an ease-out, and a small roll that settles as it arrives.
+		pos.y -= _equip_anim * _equip_anim * 0.27
+		rot.x -= _equip_anim * _equip_anim * 38.0
+		rot.z += sin(_equip_anim * PI * 2.0) * 5.0 * _equip_anim
 	if s.is_melee() and _kick > 0.0:
 		rot += Vector3(-_kick * 30.0, _kick * 40.0, 0.0)
 		pos.x -= _kick * 0.12

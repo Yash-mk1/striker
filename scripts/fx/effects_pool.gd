@@ -26,6 +26,16 @@ var _hole_i := 0
 var _light: OmniLight3D
 var _light_t := 0.0
 var _flashes: Array = []                    # [{node, t}] muzzle quads waiting to switch off
+var _smokes: Array[CPUParticles3D] = []     # lingering gun smoke
+var _smoke_i := 0
+var _dusts: Array[CPUParticles3D] = []      # plaster dust where a bullet lands
+var _dust_i := 0
+var _shell_mm: MultiMesh                    # every brass casing in the scene: one draw call
+var _shells: Array = []                     # active casings [{pos, vel, rot, spin, t, size, slot}]
+var _shell_free: Array = []
+const SHELLS := 14
+const SMOKES := 6
+const DUSTS := 8
 
 static var _mats_ready := false
 static var m_tracer: StandardMaterial3D
@@ -33,6 +43,10 @@ static var m_flash: StandardMaterial3D
 static var m_hole: StandardMaterial3D
 static var m_spark: StandardMaterial3D
 static var m_puff: StandardMaterial3D
+static var m_smoke: StandardMaterial3D
+static var m_dust: StandardMaterial3D
+static var m_brass: StandardMaterial3D
+static var _textures := {}
 
 
 static func of(world: Node) -> EffectsPool:
@@ -46,6 +60,40 @@ static func of(world: Node) -> EffectsPool:
 	p.top_level = true
 	holder.add_child(p)
 	return p
+
+
+## Small procedural textures (made once): a spiky muzzle star, a round scorched bullet hole, a soft round blob.
+static func _tex(kind: String) -> ImageTexture:
+	if _textures.has(kind):
+		return _textures[kind]
+	var n := 64
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var dx := (float(x) + 0.5) / n * 2.0 - 1.0
+			var dy := (float(y) + 0.5) / n * 2.0 - 1.0
+			var r := sqrt(dx * dx + dy * dy)
+			var ang := atan2(dy, dx)
+			var c := Color(1, 1, 1, 0)
+			match kind:
+				"flash":
+					var core := exp(-r * r * 12.0)
+					var star := pow(absf(cos(ang * 2.5 + 0.4)), 12.0) * pow(clampf(1.0 - r, 0.0, 1.0), 1.4) * 0.95
+					var side := pow(absf(cos(ang * 1.0)), 30.0) * pow(clampf(1.0 - r, 0.0, 1.0), 1.2) * 0.5
+					var a := clampf(core + star + side, 0.0, 1.0)
+					c = Color(1.0, 0.72 + 0.28 * core, 0.35 + 0.65 * core, a)
+				"hole":
+					var jitter := 1.0 + 0.16 * sin(ang * 5.0 + 1.0) + 0.1 * sin(ang * 9.0 + 2.0)
+					var rr := r / jitter
+					var a := 0.95 if rr < 0.2 else (0.55 * (1.0 - smoothstep(0.2, 0.9, rr)))
+					c = Color(0.04, 0.035, 0.03, a)
+				_:
+					var a := pow(clampf(1.0 - r, 0.0, 1.0), 2.0)
+					c = Color(1, 1, 1, a)
+			img.set_pixel(x, y, c)
+	var t := ImageTexture.create_from_image(img)
+	_textures[kind] = t
+	return t
 
 
 static func _mats() -> void:
@@ -62,24 +110,41 @@ static func _mats() -> void:
 	m_flash.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m_flash.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m_flash.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m_flash.albedo_color = Color(1.0, 0.75, 0.4, 0.95)
+	m_flash.albedo_color = Color(1.0, 0.85, 0.6, 1.0)
+	m_flash.albedo_texture = _tex("flash")
 	m_flash.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m_flash.no_depth_test = true
 	m_flash.render_priority = 10
 	m_hole = StandardMaterial3D.new()
-	m_hole.albedo_color = Color(0.05, 0.05, 0.05, 0.85)
+	m_hole.albedo_color = Color(1, 1, 1, 1)
+	m_hole.albedo_texture = _tex("hole")
 	m_hole.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m_hole.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m_spark = StandardMaterial3D.new()
 	m_spark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m_spark.albedo_color = Color(1.0, 0.8, 0.45)
+	m_spark.albedo_texture = _tex("soft")
+	m_spark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m_spark.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m_spark.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m_spark.vertex_color_use_as_albedo = true
 	m_puff = StandardMaterial3D.new()
 	m_puff.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m_puff.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m_puff.albedo_color = Color(1.0, 0.35, 0.25, 0.8)
+	m_puff.albedo_texture = _tex("soft")
 	m_puff.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m_smoke = StandardMaterial3D.new()
+	m_smoke.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m_smoke.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m_smoke.albedo_texture = _tex("soft")
+	m_smoke.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m_smoke.vertex_color_use_as_albedo = true
+	m_dust = m_smoke.duplicate()
+	m_brass = StandardMaterial3D.new()
+	m_brass.albedo_color = Color(0.86, 0.66, 0.26)
+	m_brass.metallic = 0.85
+	m_brass.roughness = 0.32
 
 
 func _ready() -> void:
@@ -87,11 +152,30 @@ func _ready() -> void:
 	_tracer_mesh = BoxMesh.new()
 	_tracer_mesh.size = Vector3(0.012, 0.012, 1.0)
 	_quad_hole = QuadMesh.new()
-	_quad_hole.size = Vector2(0.05, 0.05)
+	_quad_hole.size = Vector2(0.11, 0.11)
 	_quad_spark = QuadMesh.new()
-	_quad_spark.size = Vector2(0.02, 0.02)
+	_quad_spark.size = Vector2(0.035, 0.035)
 	_quad_puff = QuadMesh.new()
-	_quad_puff.size = Vector2(0.05, 0.05)
+	_quad_puff.size = Vector2(0.07, 0.07)
+	_shell_mm = MultiMesh.new()
+	_shell_mm.transform_format = MultiMesh.TRANSFORM_3D
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.0045
+	cm.bottom_radius = 0.0048
+	cm.height = 0.022
+	cm.radial_segments = 6
+	cm.rings = 0
+	_shell_mm.mesh = cm
+	_shell_mm.instance_count = SHELLS
+	for i in SHELLS:
+		_shell_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
+		_shell_free.append(i)
+	var smi := MultiMeshInstance3D.new()
+	smi.multimesh = _shell_mm
+	smi.material_override = m_brass
+	smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	smi.custom_aabb = AABB(Vector3(-300, -10, -300), Vector3(600, 60, 600))
+	add_child(smi)
 
 
 func _process(dt: float) -> void:
@@ -117,6 +201,7 @@ func _process(dt: float) -> void:
 				(f.node as Node3D).visible = false
 			_flashes.remove_at(i)
 		i -= 1
+	_update_shells(dt)
 	if _light and _light.visible:
 		_light_t -= dt
 		if _light_t <= 0.0:
@@ -258,6 +343,111 @@ func muzzle_flash(parent: Node3D, local_pos: Vector3, suppressed: bool, size_mul
 		_light.global_position = parent.global_transform * local_pos
 		_light.visible = true
 		_light_t = 0.04
+		smoke(parent.global_transform * local_pos, -parent.global_transform.basis.z.normalized())
+
+
+## A wisp of gun smoke that hangs where the shot was fired.
+func smoke(pos: Vector3, dir: Vector3) -> void:
+	var p: CPUParticles3D
+	if _smokes.size() < SMOKES:
+		p = _soft_burst(4, 0.75, 20.0, 0.15, 0.5, m_smoke, 0.1, 3.2, Color(0.82, 0.82, 0.85, 0.34))
+		p.gravity = Vector3(0, 0.25, 0)
+		_smokes.append(p)
+	else:
+		p = _smokes[_smoke_i]
+		_smoke_i = (_smoke_i + 1) % SMOKES
+	p.direction = dir
+	p.global_position = pos
+	p.restart()
+	p.emitting = true
+
+
+## Plaster dust kicked up where a bullet lands.
+func dust(pos: Vector3, normal: Vector3) -> void:
+	var p: CPUParticles3D
+	if _dusts.size() < DUSTS:
+		p = _soft_burst(5, 0.55, 65.0, 0.3, 1.1, m_dust, 0.1, 2.6, Color(0.82, 0.74, 0.62, 0.42))
+		p.gravity = Vector3(0, -0.6, 0)
+		_dusts.append(p)
+	else:
+		p = _dusts[_dust_i]
+		_dust_i = (_dust_i + 1) % DUSTS
+	p.direction = normal
+	p.global_position = pos + normal * 0.03
+	p.restart()
+	p.emitting = true
+
+
+func _soft_burst(amount: int, life: float, spread: float, v_min: float, v_max: float, mat: Material, size: float,
+		grow: float, tint: Color) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.one_shot = true
+	p.amount = amount
+	p.lifetime = life
+	p.explosiveness = 0.9
+	p.spread = spread
+	p.initial_velocity_min = v_min
+	p.initial_velocity_max = v_max
+	p.damping_min = 0.6
+	p.damping_max = 1.2
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size)
+	p.mesh = q
+	p.material_override = mat
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 1.0 / grow))
+	curve.add_point(Vector2(1, 1.0))
+	p.scale_amount_curve = curve
+	p.scale_amount_min = grow
+	p.scale_amount_max = grow * 1.3
+	var g := Gradient.new()
+	g.set_color(0, tint)
+	g.set_color(1, Color(tint, 0.0))
+	p.color_ramp = g
+	add_child(p)
+	return p
+
+
+## A spent brass casing flies out of the gun and clatters on the floor. `size` 1 = rifle round.
+func eject_shell(pos: Vector3, vel: Vector3, size: float) -> void:
+	if _shell_free.is_empty():
+		return
+	var slot: int = _shell_free.pop_back()
+	_shells.append({"pos": pos, "vel": vel, "rot": Vector3(randf() * TAU, randf() * TAU, 0.0),
+		"spin": Vector3(randf_range(-30, 30), randf_range(-30, 30), randf_range(-20, 20)), "t": 0.0, "size": size, "slot": slot})
+
+
+func _update_shells(dt: float) -> void:
+	var i := _shells.size() - 1
+	while i >= 0:
+		var sh: Dictionary = _shells[i]
+		sh.t += dt
+		var v: Vector3 = sh.vel
+		v.y -= 9.8 * dt
+		var pos: Vector3 = sh.pos + v * dt
+		var rot: Vector3 = sh.rot + (sh.spin as Vector3) * dt
+		if pos.y < 0.012:
+			pos.y = 0.012
+			if absf(v.y) > 0.5:
+				v.y = -v.y * 0.32
+			else:
+				v.y = 0.0
+			v.x *= 0.55
+			v.z *= 0.55
+			sh.spin = (sh.spin as Vector3) * 0.4
+		sh.vel = v
+		sh.pos = pos
+		sh.rot = rot
+		var grow := minf(sh.t / 0.18, 1.0)
+		var life_fade := clampf((3.5 - sh.t) / 0.5, 0.0, 1.0)
+		var k: float = sh.size * (0.4 + 0.6 * grow) * life_fade
+		_shell_mm.set_instance_transform(sh.slot, Transform3D(Basis.from_euler(rot).scaled(Vector3(k, k, k)), pos))
+		if sh.t >= 3.5:
+			_shell_mm.set_instance_transform(sh.slot, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
+			_shell_free.append(sh.slot)
+			_shells.remove_at(i)
+		i -= 1
 
 
 ## Draws one of every effect material for a moment, tucked into a corner of the view, so the graphics
@@ -272,6 +462,9 @@ static func warm_up(cam: Camera3D) -> void:
 	var warm_hole := pool.hole(at.call(corner), cam.global_transform.basis.z)
 	pool.sparks(at.call(corner), cam.global_transform.basis.z)
 	pool.puff(at.call(corner), cam.global_transform.basis.z)
+	pool.smoke(at.call(corner), cam.global_transform.basis.z)
+	pool.dust(at.call(corner), cam.global_transform.basis.z)
+	pool.eject_shell(at.call(corner), Vector3.ZERO, 0.2)
 	var holder := Node3D.new()
 	cam.add_child(holder)
 	holder.position = corner
