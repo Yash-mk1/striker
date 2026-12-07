@@ -4,13 +4,20 @@ extends RefCounted
 ## over windows, and tiled roof overhangs with timber rafters. Visual only; everything merges into the shared
 ## wall batches (a handful of draw calls for the whole set).
 
-const AREAS := ["site_a", "a_main"]
+## Open-air streets and both sites get the whole set (roof overhangs, arched doors, awnings).
+const AREAS := ["site_a", "a_main", "site_b", "b_main", "mid_s", "mid_n"]
+## Covered rooms get the stone-framed arched doors only: an awning or eave inside a roofed hall makes no sense.
+const DOORS_ONLY := ["lobby_w", "lobby_e", "atk_spawn", "def_spawn", "def_w", "def_e"]
 const EAVE_DEPTH := 0.6
 const STRIPES := [Color(0.93, 0.88, 0.78), Color(0.78, 0.3, 0.22)]
 
 
 static func applies(area: String) -> bool:
 	return AREAS.has(area)
+
+
+static func doors_only(area: String) -> bool:
+	return DOORS_ONLY.has(area)
 
 
 ## Roof overhang along the top of one wall face (2 m cell).

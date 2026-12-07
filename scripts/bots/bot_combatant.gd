@@ -67,6 +67,7 @@ var rng := RandomNumberGenerator.new()
 var _model: Node3D
 var _hitboxes: Array[Hitbox] = []
 var _tag: Label3D
+var _ally_pin: MeshInstance3D   # small cyan arrow over a teammate that shows through walls
 var _gun: Node3D
 var _death_t := 0.0
 # Network-driven movement (remote / puppet)
@@ -139,12 +140,48 @@ func _ready() -> void:
 
 	_tag = Label3D.new()
 	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_tag.font_size = 36
-	_tag.outline_size = 8
-	_tag.pixel_size = 0.008
-	_tag.position.y = 2.15
+	_tag.font_size = 26
+	_tag.outline_size = 6
+	_tag.pixel_size = 0.006
+	_tag.position.y = 2.32
 	_tag.no_depth_test = false
 	add_child(_tag)
+
+	_ally_pin = MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.24, 0.24)
+	_ally_pin.mesh = qm
+	var pmat := StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.albedo_texture = _pin_texture()
+	pmat.no_depth_test = true
+	pmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	pmat.render_priority = 4
+	_ally_pin.material_override = pmat
+	_ally_pin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ally_pin.position.y = 2.12
+	_ally_pin.visible = false
+	add_child(_ally_pin)
+
+
+static var _pin_tex: ImageTexture
+
+
+## A soft-edged cyan triangle pointing down, shared by every teammate marker.
+static func _pin_texture() -> ImageTexture:
+	if _pin_tex == null:
+		var n := 48
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		for y in n:
+			for x in n:
+				var t := float(y) / float(n - 1)                   # 0 top .. 1 tip
+				var half := (1.0 - t) * 0.5 * 0.9
+				var d := half - absf(float(x) / float(n - 1) - 0.5)
+				var a := clampf(d * float(n) * 0.5, 0.0, 1.0) if t > 0.06 and t < 0.94 else 0.0
+				img.set_pixel(x, y, Color(0.35, 0.85, 1.0, a))
+		_pin_tex = ImageTexture.create_from_image(img)
+	return _pin_tex
 
 
 ## Allies are tinted blue with a name tag, enemies red with no tag.
@@ -155,8 +192,9 @@ func assign_stats(s: CombatantStats, ally_of_viewer: bool) -> void:
 	display_name = s.display_name
 	kit = s.kit
 	status.authority = controller == "ai" or controller == "remote"
-	_tag.text = "%s  •  %s" % [display_name, GameData.agent(s.agent_id).get("name", "")] if s.agent_id != "" else display_name
+	_tag.text = display_name
 	_tag.visible = ally_of_viewer
+	_ally_pin.visible = ally_of_viewer
 	_tag.set_meta("shown", ally_of_viewer)
 	_tag.modulate = Color(0.55, 0.85, 1.0)
 	var accent := Color(0.25, 0.65, 1.0) if ally_of_viewer else Color(1.0, 0.28, 0.25)
@@ -232,6 +270,8 @@ func match_spawn(xform: Transform3D, primary: String, sidearm: String, armor: in
 	rotate_y(PI)   # spawn transforms face -Z; this model faces +Z
 	velocity = Vector3.ZERO
 	visible = true
+	if _ally_pin:
+		_ally_pin.visible = _tag.get_meta("shown", false)
 	_model.rotation = Vector3.ZERO
 	_model.position = Vector3.ZERO
 	_death_t = 0.0
@@ -710,6 +750,8 @@ func _on_damaged(info: Dictionary) -> void:
 
 
 func _on_died(_info: Dictionary) -> void:
+	if _ally_pin:
+		_ally_pin.visible = false
 	interacting = false
 	wants_interact = false
 	target = null
@@ -912,6 +954,7 @@ func set_intangible(on: bool) -> void:
 		_gun.visible = not on
 	if _tag:
 		_tag.visible = not on and _tag.get_meta("shown", true)
+		_ally_pin.visible = _tag.visible
 
 
 func teleport_to(p: Vector3) -> void:
