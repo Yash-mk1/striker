@@ -58,12 +58,12 @@ func set_agent(agent_def: Dictionary) -> void:
 	# Sleeves take the agent's colour; hands are dark tactical gloves with a hint of that colour at the cuff.
 	var glove := StandardMaterial3D.new()
 	var accent: Color = (AgentVisuals.kit_colors(agent_def, Color(0.3, 0.7, 1.0))[0][AgentVisuals.Cell.JACKET] as Color)
-	glove.albedo_color = Color(0.085, 0.095, 0.11).lerp(accent, 0.12)
-	glove.roughness = 0.55
+	glove.albedo_color = Color(0.2, 0.215, 0.25).lerp(accent, 0.15)
+	glove.roughness = 0.7
 	glove.metallic_specular = 0.4
 	glove.rim_enabled = true
-	glove.rim = 0.12
-	glove.rim_tint = 0.5
+	glove.rim = 0.35
+	glove.rim_tint = 0.6
 	for side in [_right, _left]:
 		for i in 3:
 			(side[i] as MeshInstance3D).material_override = glove if i == 2 else mat
