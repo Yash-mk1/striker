@@ -17,6 +17,7 @@ var _fake_site := ""
 var _setup: Array = []        # defense: zone per bot this round
 var _hold_pick: Array = []    # defense: which hold spot each bot uses
 var _shift_t := 20.0          # defense: time until a bot changes position
+var _marker_until := {}       # bot id -> seconds (ticks) until it stops holding the human marker
 
 ## Defense setups picked at random each round (zone per bot).
 const DEFENSE_SETUPS := [
@@ -60,6 +61,7 @@ func on_round_start() -> void:
 	_executing = false
 	_rotated_to = ""
 	_spotted_site = ""
+	_marker_until.clear()
 
 
 func on_enemy_spotted(pos: Vector3) -> void:
@@ -72,14 +74,41 @@ func on_enemy_spotted(pos: Vector3) -> void:
 
 func bots() -> Array:
 	var out := []
+	var now := Time.get_ticks_msec() / 1000.0
 	for c in manager.team_bodies(team):
 		if c is BotCombatant and c.controller == "ai" and c.health.alive:
+			if float(_marker_until.get(c.stats.id, 0.0)) > now and c.order.get("tag") == "marker":
+				continue   # answering a teammate's marker: the plan leaves this bot alone for a while
 			out.append(c)
 	return out
 
 
+## A teammate dropped a marker: the two closest bots (not the Core carrier) go and hold that spot for a while.
+## Returns their names for the on-screen acknowledgement.
+func on_marker(pos: Vector3, by: String) -> Array:
+	var cand: Array = []
+	for b in bots():
+		if not b.stats.has_spike and b.stats.display_name != by:
+			cand.append(b)
+	cand.sort_custom(func(a, b): return a.global_position.distance_squared_to(pos) < b.global_position.distance_squared_to(pos))
+	var names: Array = []
+	var until := Time.get_ticks_msec() / 1000.0 + 25.0
+	for b in cand.slice(0, 2):
+		b.set_order({"type": "hold", "tag": "marker", "pos": _jitter(pos, 1.8), "look": pos})
+		_marker_until[b.stats.id] = until
+		names.append(b.stats.display_name)
+	return names
+
+
+## The marker was removed: those bots go back to the team plan.
+func clear_marker() -> void:
+	_marker_until.clear()
+
+
 ## Called ~3 times per second by MatchManager during combat.
 func think(elapsed: float, time_left: float) -> void:
+	if not _marker_until.is_empty() and manager.spike.state == Spike.State.PLANTED:
+		_marker_until.clear()   # the Core is down: everyone is back on the plan
 	var side: int = manager.side_of_team(team)
 	if side == MatchRules.Side.ATTACK:
 		_think_attack(elapsed, time_left)

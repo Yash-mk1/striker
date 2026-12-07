@@ -21,6 +21,7 @@ func _ready() -> void:
 		_banner_color = c
 		_banner_t = 3.0)
 	manager.match_ended.connect(_on_match_ended)
+	manager.marker_ack.connect(func(t): _ack = t; _ack_t = 4.0)
 	manager.round_ended.connect(_on_round_ended)
 
 
@@ -84,12 +85,15 @@ var _redraw_acc := 0.0
 
 
 var _loc_key := ""     # callout area you are standing in
+var _ack := ""         # "Kai, Mira: moving to A Main" after you drop a marker
+var _ack_t := 0.0
 var _loc_t := 0.0      # seconds left on the "A MAIN" banner shown when you walk into a new area
 
 
 func _process(dt: float) -> void:
 	_banner_t = maxf(_banner_t - dt, 0.0)
 	_loc_t = maxf(_loc_t - dt, 0.0)
+	_ack_t = maxf(_ack_t - dt, 0.0)
 	if not is_instance_valid(manager):
 		return
 	if MapMarker.active and MapMarker.round_no != manager.round_no:
@@ -314,6 +318,8 @@ func _draw_location(sz: Vector2, u: float) -> void:
 	var m := tag + Vector2(12 * u, 11 * u)
 	draw_colored_polygon(PackedVector2Array([m + Vector2(0, -5) * u, m + Vector2(5, 0) * u, m + Vector2(0, 5) * u, m + Vector2(-5, 0) * u]), Color(1, 0.85, 0.4))
 	_text(tag + Vector2(24 * u, 16 * u), name, int(14 * u), Color(1, 1, 1, 0.95))
+	if _ack_t > 0.0:
+		_text(tag + Vector2(0, 40 * u), _ack, int(12 * u), Color(MapMarker.COLOR, clampf(_ack_t, 0.0, 1.0)))
 	if _loc_t > 0.0 and manager.phase != MatchManager.Phase.BUY:
 		var a := clampf(_loc_t / 0.6, 0.0, 1.0)
 		var w := 360.0 * u
@@ -363,6 +369,8 @@ func _draw_marker_beacon(sz: Vector2, u: float) -> void:
 	var label := "%dm" % int(round(dist))
 	if not off:
 		label = "%s  •  %dm" % [MapMarker.place_name().to_upper(), int(round(dist))]
+		if MapMarker.by != "":
+			label = MapMarker.by.to_upper() + "  •  " + label
 	_text(sp + Vector2(-90 * u, r * 1.3 + 28 * u), label, int(14 * u), col, HORIZONTAL_ALIGNMENT_CENTER, 180 * u)
 
 

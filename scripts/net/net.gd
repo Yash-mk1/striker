@@ -693,6 +693,29 @@ func _rpc_pick_agent(agent_id: String) -> void:
 		_apply_agent_pick(_sender(), agent_id)
 
 
+## A marker dropped on the big map (client -> host), and the host's copy to each human teammate.
+func send_marker(pos: Vector3, clear: bool) -> void:
+	if is_client():
+		_rpc_marker.rpc_id(1, pos, clear)
+
+
+func send_marker_to(peer: int, pos: Vector3, clear: bool, round_no: int, by: String) -> void:
+	if is_host():
+		_rpc_marker_show.rpc_id(peer, pos, clear, round_no, by)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_marker(pos: Vector3, clear: bool) -> void:
+	if is_host() and cur_match:
+		cur_match.remote_marker(_sender(), pos, clear)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_marker_show(pos: Vector3, clear: bool, round_no: int, by: String) -> void:
+	if cur_match:
+		cur_match.show_marker(pos, clear, round_no, by)
+
+
 # --- RPCs: abilities (host -> clients) -------------------------------------------------------
 
 @rpc("authority", "call_remote", "reliable")

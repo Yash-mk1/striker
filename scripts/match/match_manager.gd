@@ -9,6 +9,7 @@ signal round_started(round_no: int)
 signal round_ended(info: Dictionary)
 signal match_ended(info: Dictionary)
 signal announce(text: String, color: Color)
+signal marker_ack(text: String)   # which bots are answering your marker
 
 enum Phase { BUY, COMBAT, ROUND_END, MATCH_END, WAITING }
 
@@ -1052,6 +1053,51 @@ func remote_ability(peer: int, slot: String, aim: Dictionary) -> void:
 	if origin.distance_to(body.eye_position()) > 3.0:
 		aim["origin"] = body.eye_position()
 	world.activate(body, slot, aim)
+
+
+## You dropped (or removed) your team's marker on the big map.
+func request_marker(pos: Vector3, clear: bool) -> void:
+	if human_stats == null or is_ffa():
+		return
+	if net_mode == "client":
+		Net.send_marker(pos, clear)
+	else:
+		place_marker(human_stats.team, pos, human_stats.display_name, clear, my_peer)
+
+
+## Host / offline: a player's team marker. Human teammates are sent it; the closest bots go and hold it.
+func place_marker(team: int, pos: Vector3, by: String, clear: bool, from_peer: int) -> void:
+	if net_mode == "client" or is_ffa():
+		return
+	pos.x = clampf(pos.x, FoundryMap.BOUNDS.position.x, FoundryMap.BOUNDS.end.x)
+	pos.z = clampf(pos.z, FoundryMap.BOUNDS.position.y, FoundryMap.BOUNDS.end.y)
+	if human_stats != null and human_stats.team == team and from_peer != my_peer:
+		show_marker(pos, clear, round_no, by)
+	for s in stats:
+		if s.team == team and not s.is_bot and s.peer != my_peer and s.peer != from_peer and net_mode == "host":
+			Net.send_marker_to(s.peer, pos, clear, round_no, by)
+	if clear:
+		ai[team].clear_marker()
+		return
+	var names: Array = ai[team].on_marker(pos, by)
+	if not names.is_empty() and human_stats != null and human_stats.team == team:
+		marker_ack.emit("%s: moving to %s" % [", ".join(names), FoundryMap.place_name(pos)])
+
+
+## A client's request reaches the host.
+func remote_marker(peer: int, pos: Vector3, clear: bool) -> void:
+	var s := stats_for_peer(peer)
+	if s == null or not guard.rate_ok(peer, "marker", 300):
+		return
+	place_marker(s.team, pos, s.display_name, clear, peer)
+
+
+## Show a teammate's marker on this phone.
+func show_marker(pos: Vector3, clear: bool, rn: int, by: String) -> void:
+	if clear:
+		MapMarker.clear()
+	else:
+		MapMarker.place(pos, rn, by)
 
 
 ## Client: spawn the visual twin of a host effect.

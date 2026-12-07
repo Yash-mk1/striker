@@ -85,9 +85,12 @@ func _tap_map(pos: Vector2) -> void:
 		var at := MapPaint.to_screen(MapMarker.pos, _rect, flip)
 		if pos.distance_to(at) < 26.0 * u or pos.distance_to(at + Vector2(0, -21 * u)) < 26.0 * u:
 			MapMarker.clear()
+			manager.request_marker(Vector3.ZERO, true)
 			Sfx.play("equip", -10.0, 1.7)
 			return
-	MapMarker.place(MapPaint.to_world(pos, _rect, flip), manager.round_no)
+	var world := MapPaint.to_world(pos, _rect, flip)
+	MapMarker.place(world, manager.round_no)
+	manager.request_marker(world, false)
 	Sfx.play("equip", -6.0, 1.6)
 
 

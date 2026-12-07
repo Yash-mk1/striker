@@ -9,9 +9,11 @@ const COLOR := Color(0.4, 1.0, 0.65)
 static var active := false
 static var pos := Vector3.ZERO
 static var round_no := -1
+static var by := ""   # teammate who dropped it ("" = you)
 
 
-static func place(p: Vector3, round: int) -> void:
+static func place(p: Vector3, round: int, who := "") -> void:
+	by = who
 	active = true
 	pos = Vector3(p.x, 0.0, p.z)
 	round_no = round
