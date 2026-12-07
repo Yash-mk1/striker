@@ -978,9 +978,37 @@ class SmokeCloud extends Effect:
 		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_mesh.position.y = radius * 0.55
 		_mesh.scale = Vector3(1, 0.85, 1) * 0.1
+		(_mesh.mesh as SphereMesh).radius = radius * 0.8
+		(_mesh.mesh as SphereMesh).height = radius * 1.6
 		add_child(_mesh)
+		# Billowy cumulus look: a ring of overlapping lobes around the core, each a touch different in size.
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(absf(global_position.x * 131.0 + global_position.z * 71.0)) + 7
+		for i in 14:
+			var lobe := MeshInstance3D.new()
+			var lm := SphereMesh.new()
+			var lr := radius * rng.randf_range(0.34, 0.52)
+			lm.radius = lr
+			lm.height = lr * 2.0
+			lm.radial_segments = 14
+			lm.rings = 7
+			lobe.mesh = lm
+			lobe.material_override = mat
+			lobe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var a := rng.randf() * TAU
+			var el := rng.randf_range(-0.55, 1.0)
+			var rr := radius * 0.62
+			lobe.position = Vector3(cos(a) * cos(el), sin(el) * 0.85, sin(a) * cos(el)) * rr
+			_mesh.add_child(lobe)
 		var tw := _mesh.create_tween()
-		tw.tween_property(_mesh, "scale", Vector3(1, 0.85, 1), 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_mesh, "scale", Vector3(1, 0.85, 1), 0.9).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		# Canister pop: a ground dust ring and a quick jet of grey puffs.
+		Vfx.shock_ring(self, radius * 1.1, Color(color.lightened(0.4), 0.55), 0.7, 0.08)
+		Vfx.emitter(self, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 18, "life": 1.2, "size": Vector2(1.4, 1.4), "one_shot": true,
+			"burst": 0.9, "shape": "point", "dir": Vector3.UP, "spread": 85.0, "vel": Vector2(radius * 0.8, radius * 2.0),
+			"damping": 2.0, "scale": Vector2(0.7, 1.4), "spin": 40.0,
+			"colors": Vfx.ramp([[0.0, Color(color.lightened(0.4), 0.0)], [0.12, Color(color.lightened(0.4), 0.8)], [1.0, Color(color, 0.0)]]),
+			"pos": Vector3(0, 0.4, 0)})
 		# Vision blocker (bots' line-of-sight rays); bullets and movement pass through.
 		_body = StaticBody3D.new()
 		_body.collision_layer = MASK_SMOKE
@@ -1034,6 +1062,8 @@ class SmokeCloud extends Effect:
 		Sfx.play_at("land", global_position, 2.0, 0.6)
 
 	func step(_dt: float) -> void:
+		if _mesh != null and not hollow:
+			_mesh.rotation.y += _dt * 0.12
 		if hollow:
 			if duration - t < FADE_SECONDS:
 				var mk := clampf((duration - t) / FADE_SECONDS, 0.0, 1.0)
