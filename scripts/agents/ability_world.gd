@@ -1185,12 +1185,18 @@ class Barrier extends Effect:
 		rotation.y = float(spec.yaw)
 		_mat = StandardMaterial3D.new()
 		var lock: bool = spec.get("style", "") == "lock"
-		_mat.albedo_color = Color(1.0, 0.55, 0.2, 0.6) if lock else Color(0.45, 0.85, 1.0, 0.55)
+		_mat.albedo_color = Color(1.0, 0.55, 0.2, 0.6) if lock else Color(0.45, 0.85, 1.0, 0.5)
 		_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_mat.emission_enabled = true
 		_mat.emission = Color(1.0, 0.45, 0.1) if lock else Color(0.3, 0.7, 1.0)
 		_mat.emission_energy_multiplier = 0.6
 		_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mat.rim_enabled = true
+		_mat.rim = 1.0
+		_mat.rim_tint = 0.2
+		_mat.metallic = 0.3
+		_mat.roughness = 0.1
+		var edge := AbilityWorld.mat_unshaded(Color(0.8, 0.97, 1.0) if not lock else Color(1.0, 0.8, 0.5), 1.4, true)
 		var n := int(spec.segments)
 		var w := float(spec.seg_w)
 		var h := float(spec.height)
@@ -1213,11 +1219,31 @@ class Barrier extends Effect:
 			body.set_meta("wall", self)
 			body.set_meta("wall_index", i)
 			add_child(body)
+			# Bright frame rails top and bottom, and a crystal shard rising from every second panel.
+			for ry in [-0.5, 0.5]:
+				var rail := MeshInstance3D.new()
+				var rbm := BoxMesh.new()
+				rbm.size = Vector3(w + 0.04, 0.07, 0.56)
+				rail.mesh = rbm
+				rail.material_override = edge
+				rail.position.y = h * ry
+				mi.add_child(rail)
+			if i % 2 == 0:
+				var shard := MeshInstance3D.new()
+				var pm := PrismMesh.new()
+				pm.size = Vector3(w * 0.6, 0.9, 0.35)
+				shard.mesh = pm
+				shard.material_override = _mat
+				shard.position.y = h * 0.5 + 0.4
+				mi.add_child(shard)
 			# Grow the visual only: scaling physics bodies is unreliable.
 			mi.scale = Vector3(1, 0.05, 1)
 			var tw := mi.create_tween()
 			tw.tween_property(mi, "scale", Vector3.ONE, 0.5).set_delay(i * 0.06)
 			segs.append({"body": body, "hp": float(spec.health)})
+		Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 30, "life": 0.9, "size": Vector2(0.18, 0.18), "one_shot": true, "burst": 0.6,
+			"shape": "box", "radius": n * w * 0.5, "dir": Vector3.UP, "spread": 35.0, "vel": Vector2(1.5, 4.0), "gravity": Vector3(0, -6.0, 0),
+			"colors": Vfx.ramp([[0.0, Color(0.85, 0.97, 1.0, 1.0)], [1.0, Color(0.4, 0.8, 1.0, 0.0)]]), "pos": Vector3(0, 0.1, 0)})
 		Sfx.play_at("spike_plant", global_position, -2.0, 1.4)
 
 	func step(_dt: float) -> void:
@@ -1440,20 +1466,29 @@ class ReconPulse extends Effect:
 				b.status.apply("revealed", float(spec.reveal))
 
 	func _ring() -> void:
-		var ring := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.9
-		tm.outer_radius = 1.0
-		ring.mesh = tm
-		var mat := AbilityWorld.mat_unshaded(Color(1.0, 0.7, 0.3), 0.8, true)
-		ring.material_override = mat
-		ring.position.y = 0.5
-		add_child(ring)
-		var tw := ring.create_tween()
+		var rr := float(spec.radius)
+		var blue := Color(0.35, 0.75, 1.0)
+		# A sonar wave across the floor...
+		Vfx.shock_ring(self, rr, Color(blue, 0.95), 0.9, 0.1, 0.05)
+		Vfx.shock_ring(self, rr * 0.7, Color(blue.lightened(0.4), 0.6), 0.9, 0.12, 0.05)
+		# ...and a see-through dome of light sweeping out with it.
+		var dome := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 1.0
+		sm.height = 2.0
+		dome.mesh = sm
+		var mat := AbilityWorld.mat_unshaded(blue, 0.5, true)
+		mat.albedo_color.a = 0.22
+		mat.cull_mode = BaseMaterial3D.CULL_FRONT
+		dome.material_override = mat
+		dome.position.y = 0.3
+		dome.scale = Vector3.ONE * 0.3
+		add_child(dome)
+		var tw := dome.create_tween()
 		tw.set_parallel(true)
-		tw.tween_property(ring, "scale", Vector3.ONE * float(spec.radius), 0.8)
-		tw.tween_property(mat, "albedo_color:a", 0.0, 0.8)
-		tw.chain().tween_callback(ring.queue_free)
+		tw.tween_property(dome, "scale", Vector3.ONE * rr, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(mat, "albedo_color:a", 0.0, 0.9)
+		tw.chain().tween_callback(dome.queue_free)
 		Sfx.play_at("spike_beep", global_position, 0.0, 0.6)
 
 
@@ -1808,6 +1843,10 @@ class FlashBurst extends Effect:
 		tw.tween_property(light, "light_energy", 0.0, 0.35)
 		tw.tween_property(ring, "scale", Vector3.ONE * 6.0, 0.35)
 		tw.tween_property(ring_mat, "albedo_color:a", 0.0, 0.35)
+		Vfx.flash_pop(self, 2.2, Color(1.0, 0.97, 0.88))
+		Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 16, "life": 0.45, "size": Vector2(0.9, 0.9), "one_shot": true, "burst": 1.0,
+			"shape": "point", "dir": Vector3.UP, "spread": 180.0, "vel": Vector2(6.0, 10.0), "damping": 4.0, "scale": Vector2(2.0, 4.0),
+			"colors": Vfx.ramp([[0.0, Color(1.0, 1.0, 0.95, 1.0)], [1.0, Color(1.0, 0.9, 0.6, 0.0)]])})
 		Sfx.play_at("hit_head", global_position, 4.0, 0.5)
 
 
@@ -1976,13 +2015,22 @@ class Quake extends Effect:
 		var w := float(spec.width) if not cone else 2.0 * length * tan(deg_to_rad(float(spec.angle)))
 		bm.size = Vector3(w, 0.04, length)
 		m.mesh = bm
-		var mat := AbilityWorld.mat_unshaded(Color(0.85, 0.45, 0.12), 0.55)
+		var mat := AbilityWorld.mat_unshaded(Color(0.6, 0.3, 0.08), 0.32)
 		m.material_override = mat
 		m.position = Vector3(0, 0.05, length * 0.5)
+		# Glowing cracks creeping along the ground, with dust seeping out of them.
+		var cr := Vfx.ground_quad(self, Vfx.tex("fire_floor"), 1.0, Color(1.0, 0.55, 0.15, 0.9), true, 0.07)
+		cr.scale = Vector3(w * 0.5, 1.0, length * 0.5)
+		cr.position.z = length * 0.5
+		Vfx.emitter(self, {"tex": Vfx.tex("smoke"), "additive": false, "amount": clampi(int(length * 2.0), 12, 40), "life": 1.4,
+			"size": Vector2(0.9, 0.9), "shape": "box", "radius": 0.5, "dir": Vector3.UP, "spread": 25.0, "vel": Vector2(0.2, 0.9),
+			"scale": Vector2(0.8, 1.5), "spin": 25.0,
+			"colors": Vfx.ramp([[0.0, Color(0.6, 0.45, 0.3, 0.0)], [0.3, Color(0.6, 0.45, 0.3, 0.5)], [1.0, Color(0.5, 0.4, 0.3, 0.0)]]),
+			"pos": Vector3(0, 0.15, length * 0.5)})
 		# Cracks pulse brighter as the quake is about to hit.
 		var tw := m.create_tween().set_loops(int(ceil(float(spec.delay) / 0.3)))
-		tw.tween_property(mat, "albedo_color:a", 0.85, 0.15)
-		tw.tween_property(mat, "albedo_color:a", 0.45, 0.15)
+		tw.tween_property(mat, "albedo_color:a", 0.6, 0.15)
+		tw.tween_property(mat, "albedo_color:a", 0.3, 0.15)
 		add_child(m)
 		# Local +Z runs along the quake: look_at points -Z, so look the opposite way.
 		look_at(global_position - Vector3(dir.x, 0, dir.z), Vector3.UP)
@@ -1993,6 +2041,16 @@ class Quake extends Effect:
 			return
 		_fired = true
 		Sfx.play_at("spike_explode", global_position + (spec.dir as Vector3) * float(spec.length) * 0.5, -6.0, 1.8)
+		var qlen := float(spec.length)
+		Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 40, "life": 0.9, "size": Vector2(0.3, 0.3), "one_shot": true, "burst": 0.6,
+			"shape": "box", "radius": 0.6, "dir": Vector3.UP, "spread": 35.0, "vel": Vector2(4.0, 9.0), "gravity": Vector3(0, -18.0, 0),
+			"scale": Vector2(0.6, 1.6), "colors": Vfx.ramp([[0.0, Color(1.0, 0.8, 0.4, 1.0)], [1.0, Color(0.6, 0.3, 0.1, 0.0)]]),
+			"pos": Vector3(0, 0.2, qlen * 0.5)})
+		Vfx.emitter(self, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 20, "life": 1.8, "size": Vector2(2.0, 2.0), "one_shot": true,
+			"burst": 0.7, "shape": "box", "radius": 0.8, "dir": Vector3.UP, "spread": 40.0, "vel": Vector2(1.0, 3.5), "spin": 30.0,
+			"scale": Vector2(1.0, 2.0), "colors": Vfx.ramp([[0.0, Color(0.55, 0.45, 0.35, 0.0)], [0.2, Color(0.55, 0.45, 0.35, 0.7)], [1.0, Color(0.5, 0.42, 0.34, 0.0)]]),
+			"pos": Vector3(0, 0.3, qlen * 0.5)})
+		Vfx.glow(self, Color(1.0, 0.6, 0.25), 3.0, qlen * 0.8, 0.5, 0.0, 0.5)
 		if not authority:
 			return
 		var dir: Vector3 = spec.dir
@@ -2508,6 +2566,11 @@ class Cataclysm extends Effect:
 		_fired = true
 		var r := float(spec.radius)
 		Vfx.explosion(self, r, Color(1.0, 0.55, 0.25))
+		Vfx.shock_ring(self, r * 1.25, Color(0.85, 0.7, 0.5, 0.8), 0.9, 0.1, 0.1)
+		Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 60, "life": 1.2, "size": Vector2(0.35, 0.35), "one_shot": true, "burst": 0.8,
+			"shape": "disc", "radius": r * 0.5, "dir": Vector3.UP, "spread": 45.0, "vel": Vector2(r * 0.8, r * 2.2), "gravity": Vector3(0, -16.0, 0),
+			"scale": Vector2(0.6, 1.8), "colors": Vfx.ramp([[0.0, Color(0.6, 0.5, 0.4, 1.0)], [1.0, Color(0.3, 0.25, 0.2, 0.0)]]),
+			"pos": Vector3(0, 0.2, 0)})
 		Vfx.emitter(self, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 36, "life": 2.2, "size": Vector2(2.4, 2.4),
 			"one_shot": true, "burst": 0.9, "shape": "disc", "radius": r * 0.6, "dir": Vector3.UP, "spread": 70.0,
 			"vel": Vector2(r * 0.4, r * 1.1), "gravity": Vector3(0, -1.0, 0), "scale": Vector2(1.0, 2.0), "spin": 30.0,
