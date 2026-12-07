@@ -168,7 +168,7 @@ func _pressed(slot: String, drone_active: bool) -> void:
 		tactical.open(n, func(points): _activate(slot, {"targets": points}), title,
 			str(ab.get("map_hint", "")), type == "total_lock", ab)
 		return
-	var held_kind: String = HELD_KINDS.get(type, "")
+	var held_kind: String = str(ab.get("held", HELD_KINDS.get(type, "")))
 	if held_kind != "" and not trap_pickup and not (type == "drone" and drone_active):
 		# Take it out first (you see it in your hand), then it is placed / thrown.
 		if _wind_slot == "":

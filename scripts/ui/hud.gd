@@ -14,6 +14,10 @@ var _feed: Array = []           # [{text, t, mine}]
 var _toast := ""
 var _toast_t := 0.0
 var _flash_t := 0.0
+var _sfx_kind := ""        # teleport screen pulse: charge / out / in
+var _sfx_col := Color.WHITE
+var _sfx_t := 0.0
+var _sfx_dur := 0.01
 
 
 var _vision: Control          # holds the two overlays below (visible when either is active)
@@ -84,6 +88,7 @@ func _ready() -> void:
 	Events.player_hit_confirmed.connect(_on_hit_confirmed)
 	Events.player_damaged.connect(_on_player_damaged)
 	Events.kill.connect(_on_kill)
+	Events.screen_fx.connect(func(kind: String, col: Color, time: float): _sfx_kind = kind; _sfx_col = col; _sfx_t = time; _sfx_dur = maxf(time, 0.05))
 	Events.toast.connect(func(t): _toast = t; _toast_t = 2.2)
 
 
@@ -164,7 +169,7 @@ static func blind_strength(left: float) -> float:
 ## While an ability is in your hand: how to use it.
 func _draw_held_hint(sz: Vector2, u: float) -> void:
 	var kind := PlayerInput.held_kind
-	if kind == "" or kind in ["trap", "throw", "drone"]:
+	if kind == "" or kind in ["trap", "throw", "drone", "recon", "fire"]:
 		return
 	var c := Vector2(sz.x * 0.5, sz.y * 0.645)
 	var w := (580.0 if kind == "flash" else 450.0) * u
@@ -226,6 +231,7 @@ func _process(dt: float) -> void:
 	_kb_t = maxf(_kb_t - dt, 0.0)
 	_toast_t = maxf(_toast_t - dt, 0.0)
 	_flash_t = maxf(_flash_t - dt, 0.0)
+	_sfx_t = maxf(_sfx_t - dt, 0.0)
 	for i in range(_dmg_dirs.size() - 1, -1, -1):
 		_dmg_dirs[i].t -= dt
 		if _dmg_dirs[i].t <= 0.0:
@@ -261,6 +267,22 @@ func _draw() -> void:
 		var edge := 60.0 * u
 		draw_rect(Rect2(0, 0, sz.x, edge), Color(0.8, 0.05, 0.05, a))
 		draw_rect(Rect2(0, sz.y - edge, sz.x, edge), Color(0.8, 0.05, 0.05, a))
+
+	# Teleport: the edges fill with colour while it charges, the view goes dark in transit, a flash on arrival.
+	if _sfx_t > 0.0:
+		var k := _sfx_t / _sfx_dur
+		match _sfx_kind:
+			"charge":
+				var e := (1.0 - k) * 120.0 * u
+				var a2 := (1.0 - k) * 0.45
+				draw_rect(Rect2(0, 0, sz.x, e), Color(_sfx_col, a2))
+				draw_rect(Rect2(0, sz.y - e, sz.x, e), Color(_sfx_col, a2))
+				draw_rect(Rect2(0, 0, e, sz.y), Color(_sfx_col, a2))
+				draw_rect(Rect2(sz.x - e, 0, e, sz.y), Color(_sfx_col, a2))
+			"out":
+				draw_rect(Rect2(Vector2.ZERO, sz), Color(_sfx_col.darkened(0.7), 0.85))
+			"in":
+				draw_rect(Rect2(Vector2.ZERO, sz), Color(_sfx_col.lightened(0.5), 0.6 * k * k))
 
 	# Inside a smoke: the view is mostly blocked.
 	var smoke: AbilityWorld.SmokeCloud = world.smoke_at(player.camera.global_position) if world else null

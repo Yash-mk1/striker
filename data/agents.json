@@ -264,6 +264,7 @@
         "E": {
           "name": "Recon Gun",
           "type": "recon_gun",
+          "held": "recon",
           "targeting": "throw",
           "price": 0,
           "max": 1,
@@ -459,6 +460,7 @@
         "E": {
           "name": "Flames",
           "type": "molly",
+          "held": "fire",
           "targeting": "throw",
           "price": 200,
           "max": 1,

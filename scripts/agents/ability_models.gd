@@ -1,0 +1,181 @@
+class_name AbilityModels
+extends RefCounted
+## Procedural models for ability items, in the hand and flying in the world: the recon drone, Scout's
+## recon launcher and bolt, Blaze's fireball. Forward is -Z for everything (like the guns).
+
+static func metal(col: Color, metallic := 0.75, rough := 0.34) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.metallic = metallic
+	m.roughness = rough
+	return m
+
+
+static func glow_mat(col: Color, energy := 0.95, additive := false) -> StandardMaterial3D:
+	return AbilityWorld.mat_unshaded(col, energy, additive)
+
+
+static func part(parent: Node3D, mesh: Mesh, mat: Material, pos := Vector3.ZERO, rot_deg := Vector3.ZERO) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.material_override = mat
+	m.position = pos
+	m.rotation_degrees = rot_deg
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(m)
+	return m
+
+
+static func box(size: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = size
+	return b
+
+
+static func cyl(r_top: float, r_bottom: float, h: float, seg := 12) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = r_top
+	c.bottom_radius = r_bottom
+	c.height = h
+	c.radial_segments = seg
+	c.rings = 1
+	return c
+
+
+static func ball(r: float, seg := 14) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = seg
+	s.rings = seg / 2
+	return s
+
+
+static func torus(inner: float, outer: float) -> TorusMesh:
+	var t := TorusMesh.new()
+	t.inner_radius = inner
+	t.outer_radius = outer
+	t.rings = 16
+	t.ring_segments = 8
+	return t
+
+
+## Recon drone: a camera quadcopter with a domed hull, a gimbal camera, ducted rotors and skids.
+## meta "rotors" = the spinning discs, meta "lamp" = the blinking beacon.
+static func drone() -> Node3D:
+	var root := Node3D.new()
+	var shell := metal(Color(0.15, 0.17, 0.21))
+	var trim := metal(Color(0.32, 0.35, 0.4), 0.6, 0.4)
+	var cyan := Color(0.35, 0.9, 1.0)
+	part(root, box(Vector3(0.2, 0.06, 0.3)), shell)
+	var dome := part(root, ball(0.1), trim, Vector3(0, 0.03, 0.02))
+	dome.scale = Vector3(1.0, 0.45, 1.25)
+	# Camera gimbal under the nose: a ball with a glowing lens.
+	part(root, ball(0.05), shell, Vector3(0, -0.055, -0.11))
+	part(root, ball(0.026), glow_mat(cyan), Vector3(0, -0.06, -0.152))
+	part(root, torus(0.026, 0.036), trim, Vector3(0, -0.06, -0.148), Vector3(90, 0, 0))
+	# Status strips along the hull sides.
+	for sx in [-1.0, 1.0]:
+		part(root, box(Vector3(0.006, 0.014, 0.16)), glow_mat(cyan, 0.9), Vector3(sx * 0.102, 0.005, 0.0))
+	var rotors := []
+	for ox in [-1.0, 1.0]:
+		for oz in [-1.0, 1.0]:
+			var arm := part(root, box(Vector3(0.2, 0.022, 0.03)), shell, Vector3(ox * 0.13, 0.0, oz * 0.13))
+			arm.rotation.y = ox * oz * 0.785
+			var tip := Vector3(ox * 0.225, 0.012, oz * 0.225)
+			part(root, cyl(0.026, 0.03, 0.05, 10), trim, tip + Vector3(0, -0.012, 0))
+			part(root, torus(0.098, 0.116), shell, tip + Vector3(0, 0.0, 0))      # the duct round the rotor
+			var disc := part(root, cyl(0.1, 0.1, 0.004, 14), AbilityWorld.mat_unshaded(Color(0.75, 0.88, 1.0), 0.22, true),
+				tip + Vector3(0, 0.026, 0))
+			part(disc, box(Vector3(0.19, 0.003, 0.02)), glow_mat(Color(0.9, 0.95, 1.0), 0.5), Vector3.ZERO)
+			rotors.append(disc)
+	for sx in [-1.0, 1.0]:
+		part(root, box(Vector3(0.012, 0.012, 0.26)), shell, Vector3(sx * 0.07, -0.085, 0.0))
+		for sz in [-1.0, 1.0]:
+			part(root, box(Vector3(0.012, 0.05, 0.012)), shell, Vector3(sx * 0.07, -0.058, sz * 0.09))
+	part(root, cyl(0.004, 0.004, 0.1, 6), shell, Vector3(0.06, 0.1, 0.12))
+	var lamp := part(root, ball(0.016, 8), glow_mat(Color(1.0, 0.3, 0.25)), Vector3(0.06, 0.155, 0.12))
+	root.set_meta("rotors", rotors)
+	root.set_meta("lamp", lamp)
+	return root
+
+
+## Recon bolt: a dart with a glowing ring behind the head and three fins, nose toward -Z.
+static func recon_bolt(scale := 1.0) -> Node3D:
+	var root := Node3D.new()
+	var shaft := metal(Color(0.2, 0.22, 0.27))
+	var blue := Color(0.4, 0.82, 1.0)
+	part(root, cyl(0.011, 0.011, 0.34, 8), shaft, Vector3(0, 0, 0.0), Vector3(-90, 0, 0))
+	part(root, cyl(0.0, 0.026, 0.1, 10), metal(Color(0.75, 0.8, 0.88), 0.9, 0.2), Vector3(0, 0, -0.22), Vector3(-90, 0, 0))
+	part(root, torus(0.02, 0.03), glow_mat(blue), Vector3(0, 0, -0.14), Vector3(90, 0, 0))
+	part(root, ball(0.016, 8), glow_mat(Color(0.85, 0.97, 1.0)), Vector3(0, 0, 0.18))
+	for i in 3:
+		var fin := part(root, box(Vector3(0.004, 0.05, 0.085)), shaft)
+		fin.rotation_degrees.z = i * 120.0
+		fin.position = Vector3(0, 0, 0.13) + Vector3(0, 0.026, 0).rotated(Vector3.BACK, deg_to_rad(i * 120.0))
+	root.scale = Vector3.ONE * scale
+	return root
+
+
+## Scout's recon launcher as held in the hand: grip under a squat receiver, a long barrel with a glowing
+## muzzle ring, a lens on top and a loaded bolt resting along the rail. The hand wraps GripR (the grip).
+static func recon_launcher() -> Node3D:
+	var root := Node3D.new()
+	var body := metal(Color(0.16, 0.18, 0.22))
+	var plate := metal(Color(0.34, 0.37, 0.42), 0.65, 0.38)
+	var blue := Color(0.4, 0.85, 1.0)
+	part(root, box(Vector3(0.036, 0.1, 0.05)), body, Vector3(0, -0.085, 0.045), Vector3(-12, 0, 0))     # grip
+	part(root, box(Vector3(0.062, 0.075, 0.24)), body, Vector3(0, -0.01, -0.04))                          # receiver
+	part(root, box(Vector3(0.066, 0.02, 0.1)), plate, Vector3(0, 0.03, -0.01))
+	part(root, cyl(0.02, 0.02, 0.3, 10), plate, Vector3(0, -0.005, -0.26), Vector3(90, 0, 0))             # barrel
+	part(root, cyl(0.03, 0.03, 0.06, 12), body, Vector3(0, -0.005, -0.4), Vector3(90, 0, 0))              # muzzle shroud
+	part(root, torus(0.026, 0.034), glow_mat(blue), Vector3(0, -0.005, -0.432), Vector3(90, 0, 0))
+	part(root, cyl(0.022, 0.022, 0.07, 10), body, Vector3(0, 0.07, -0.05), Vector3(90, 0, 0))            # scope tube
+	part(root, ball(0.02, 8), glow_mat(blue), Vector3(0, 0.07, -0.088))
+	var bolt := recon_bolt(0.62)
+	bolt.position = Vector3(0, 0.044, -0.2)
+	root.add_child(bolt)
+	for sx in [-1.0, 1.0]:
+		part(root, box(Vector3(0.004, 0.012, 0.11)), glow_mat(blue, 0.85), Vector3(sx * 0.033, -0.01, -0.05))
+	part(root, box(Vector3(0.03, 0.03, 0.03)), plate, Vector3(0, -0.04, 0.08))                            # stock stub
+	return root
+
+
+## Fireball for Blaze's Flames: a hot core with a ragged flame body and a trail of embers.
+static func fireball(radius := 0.14) -> Node3D:
+	var root := Node3D.new()
+	part(root, ball(radius * 0.4, 12), glow_mat(Color(1.0, 0.9, 0.6)))
+	part(root, ball(radius * 0.8, 12), glow_mat(Color(1.0, 0.45, 0.1), 0.35, true))
+	var flame := Vfx.ramp([[0.0, Color(1, 1, 1, 0.0)], [0.15, Color(1.0, 0.9, 0.6, 0.95)], [0.5, Color(1.0, 0.5, 0.15, 0.8)],
+		[1.0, Color(0.4, 0.06, 0.01, 0.0)]])
+	Vfx.emitter(root, {"tex": Vfx.tex("flame"), "amount": 12, "life": 0.4, "size": Vector2(0.32, 0.5), "shape": "sphere",
+		"radius": radius * 0.6, "dir": Vector3.UP, "spread": 25.0, "vel": Vector2(0.1, 0.5), "gravity": Vector3(0, 1.4, 0),
+		"scale": Vector2(0.8, 1.3), "scale_curve": Vfx.curve([[0, 0.7], [0.3, 1.0], [1, 0.2]]), "colors": flame})
+	Vfx.emitter(root, {"tex": Vfx.tex("spark"), "amount": 16, "life": 0.7, "size": Vector2(0.1, 0.1), "shape": "sphere",
+		"radius": radius * 0.5, "dir": Vector3.UP, "spread": 180.0, "vel": Vector2(0.2, 0.9), "gravity": Vector3(0, -2.0, 0),
+		"scale": Vector2(0.5, 1.2),
+		"colors": Vfx.ramp([[0.0, Color(1.0, 0.9, 0.5, 1.0)], [0.6, Color(1.0, 0.5, 0.15, 0.9)], [1.0, Color(1.0, 0.2, 0.05, 0.0)]])})
+	Vfx.glow(root, Color(1.0, 0.55, 0.2), 0.8, 3.0, 0.0, 0.3)
+	return root
+
+
+## Fire held in the hand (Blaze's Flames): a cupped flame that flickers above the palm.
+## Particles stay in the item's space so the flame moves with the hand.
+static func hand_fire() -> Node3D:
+	var root := Node3D.new()
+	part(root, ball(0.03, 10), glow_mat(Color(1.0, 0.95, 0.7)), Vector3(0, 0.0, 0))
+	part(root, ball(0.052, 10), glow_mat(Color(1.0, 0.5, 0.12), 0.6, true), Vector3(0, 0.0, 0))
+	var flame := Vfx.ramp([[0.0, Color(1, 1, 1, 0.0)], [0.15, Color(1.0, 0.92, 0.65, 0.95)], [0.5, Color(1.0, 0.5, 0.15, 0.85)],
+		[1.0, Color(0.45, 0.07, 0.01, 0.0)]])
+	var up := Vfx.emitter(root, {"tex": Vfx.tex("flame"), "amount": 18, "life": 0.55, "size": Vector2(0.2, 0.32), "shape": "sphere",
+		"radius": 0.025, "dir": Vector3.UP, "spread": 14.0, "vel": Vector2(0.06, 0.2), "gravity": Vector3(0, 0.25, 0),
+		"scale": Vector2(0.8, 1.4), "scale_curve": Vfx.curve([[0, 0.7], [0.3, 1.0], [1, 0.15]]), "colors": flame,
+		"local": true, "pos": Vector3(0, 0.01, 0)})
+	up.position = Vector3(0, 0.01, 0)
+	Vfx.emitter(root, {"tex": Vfx.tex("spark"), "amount": 10, "life": 0.9, "size": Vector2(0.03, 0.03), "shape": "sphere",
+		"radius": 0.03, "dir": Vector3.UP, "spread": 30.0, "vel": Vector2(0.05, 0.22), "gravity": Vector3(0, 0.1, 0),
+		"scale": Vector2(0.5, 1.3), "local": true,
+		"colors": Vfx.ramp([[0.0, Color(1.0, 0.9, 0.5, 1.0)], [0.6, Color(1.0, 0.5, 0.15, 0.8)], [1.0, Color(1.0, 0.2, 0.05, 0.0)]])})
+	var light := Vfx.glow(root, Color(1.0, 0.55, 0.22), 0.9, 2.2, 0.04, 0.35)
+	light.fade_in = 0.1
+	return root

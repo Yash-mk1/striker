@@ -348,7 +348,7 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 		"recon_gun":
 			kit.consume(slot)
 			spawn({"kind": "projectile", "pos": origin + dir * 0.5, "vel": dir * float(p.speed), "gravity": float(p.gravity),
-				"bounces": int(p.get("bounces", 0)), "team": team, "caster": cid, "hp": p.health, "size": 0.2,
+				"bounces": int(p.get("bounces", 0)), "team": team, "caster": cid, "hp": p.health, "size": 0.2, "look": "recon",
 				"payload": {"kind": "pulse", "radius": p.radius, "pulses": p.pulses, "interval": p.interval,
 					"reveal": p.reveal, "team": team, "hp": p.health}})
 		"seeker":
@@ -447,11 +447,11 @@ func _cid(body: Node) -> int:
 	return -1
 
 
-func _throw(origin: Vector3, dir: Vector3, p: Dictionary, team: int, cid: int, payload: Dictionary) -> void:
+func _throw(origin: Vector3, dir: Vector3, p: Dictionary, team: int, cid: int, payload: Dictionary, look := "") -> void:
 	var speed := float(p.get("speed", 15.0))
 	spawn({"kind": "projectile", "pos": origin + dir * 0.4, "vel": dir.normalized() * speed,
 		"gravity": float(p.get("gravity", 9.0)), "bounces": int(p.get("bounces", 0)), "team": team,
-		"caster": cid, "payload": payload})
+		"caster": cid, "payload": payload, "look": look})
 
 
 func _is_enemy(a: Node, b: Node) -> bool:
@@ -544,7 +544,7 @@ static func flash_duration(look: Vector3, to_flash: Vector3, dist: float, blind_
 
 ## Three-phase teleport: wind-up (vulnerable, can't shoot) -> transit (untouchable,
 ## invisible) -> arrival (vulnerable again, still can't shoot). Durations from data.
-func _teleport(caster: Node3D, dest: Vector3, p: Dictionary) -> void:
+func _teleport(caster: Node3D, dest: Vector3, p: Dictionary, style := "void") -> void:
 	var windup := float(p.get("windup", 0.5))
 	var transit := float(p.get("transit", 0.4))
 	var recover := float(p.get("recover", 0.3))
@@ -552,19 +552,34 @@ func _teleport(caster: Node3D, dest: Vector3, p: Dictionary) -> void:
 	caster.set_meta("move_free_until", Time.get_ticks_msec() + int((total + 1.5) * 1000.0))
 	caster.status.apply("channel", total)
 	_notify_status(caster, "channel", total, 1.0)
-	spawn({"kind": "marker", "pos": dest, "duration": windup + transit, "team": caster.team})
+	spawn({"kind": "marker", "pos": dest, "duration": windup + transit, "team": caster.team, "style2": style})
 	var epoch := _epoch
 	Sfx.play_at("equip", caster.global_position, 2.0, 0.6)
+	# Charging: energy winds up round the feet while the gate forms.
+	spawn({"kind": "tele", "phase": "charge", "style": style, "pos": caster.global_position, "duration": windup + 0.2})
+	if caster is Player:
+		Events.screen_fx.emit("charge", _tele_color(style), windup)
 	await get_tree().create_timer(windup).timeout
 	if not is_instance_valid(caster) or not caster.health.alive or epoch != _epoch:
 		return
+	# Gone: the body breaks up into the effect.
+	spawn({"kind": "tele", "phase": "out", "style": style, "pos": caster.global_position, "duration": 1.6})
 	caster.set_intangible(true)
+	if caster is Player:
+		Events.screen_fx.emit("out", _tele_color(style), transit)
 	await get_tree().create_timer(transit).timeout
 	if not is_instance_valid(caster) or epoch != _epoch:
 		return
 	caster.teleport_to(dest)
 	caster.set_intangible(false)
+	spawn({"kind": "tele", "phase": "in", "style": style, "pos": dest, "duration": 1.6})
+	if caster is Player:
+		Events.screen_fx.emit("in", _tele_color(style), recover + 0.25)
 	Sfx.play_at("land", dest, 2.0, 0.7)
+
+
+static func _tele_color(style: String) -> Color:
+	return Color(1.0, 0.8, 0.35) if style == "zap" else Color(0.5, 0.2, 0.95)
 
 
 func _aim_ground(origin: Vector3, dir: Vector3, reach: float) -> Vector3:
@@ -730,6 +745,7 @@ func spawn(spec: Dictionary) -> Node3D:
 		"trap": node = Trap.new()
 		"anchor": node = Anchor.new()
 		"marker": node = TeleportMarker.new()
+		"tele": node = TeleBurst.new()
 		"gust": node = GustBurst.new()
 		"holyfire": node = HolyfireAura.new()
 		"stun": node = StunBurst.new()
@@ -1228,6 +1244,7 @@ class Projectile extends Effect:
 	var team := -1
 	var health: HealthComponent
 	var _destroyed := false
+	var _bolt: Node3D = null
 
 	func build() -> void:
 		vel = spec.vel
@@ -1238,6 +1255,17 @@ class Projectile extends Effect:
 		if float(spec.get("hp", 0.0)) > 0.0:
 			health = AbilityWorld.make_shootable(self, float(spec.hp), maxf(size * 1.6, 0.3))
 			health.died.connect(func(_i): _destroy())
+		var look := str(spec.get("look", ""))
+		if look == "recon":
+			_bolt = AbilityModels.recon_bolt(1.15)
+			add_child(_bolt)
+			Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 14, "life": 0.35, "size": Vector2(0.09, 0.09), "shape": "point",
+				"vel": Vector2(0.0, 0.2), "scale": Vector2(0.6, 1.2),
+				"colors": Vfx.ramp([[0.0, Color(0.7, 0.95, 1.0, 1.0)], [1.0, Color(0.3, 0.7, 1.0, 0.0)]])})
+			return
+		if look == "fire":
+			add_child(AbilityModels.fireball(0.15))
+			return
 		var m := MeshInstance3D.new()
 		var sm := SphereMesh.new()
 		sm.radius = size
@@ -1277,6 +1305,9 @@ class Projectile extends Effect:
 		var to := from + vel * dt
 		var q := PhysicsRayQueryParameters3D.create(from, to, 1)
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if _bolt != null and vel.length() > 0.5:
+			var fwd := vel.normalized()
+			_bolt.look_at(global_position + fwd, Vector3.UP if absf(fwd.y) < 0.98 else Vector3.RIGHT)
 		if hit.is_empty():
 			global_position = to
 			return
@@ -1441,52 +1472,10 @@ class Drone extends Effect:
 		_fly_dir = Vector3(d.x, 0.0, d.z).normalized() if Vector2(d.x, d.z).length() > 0.05 else Vector3.FORWARD
 		_fly_left = float(spec.get("range", 16.0))
 		_hover_y = global_position.y + 0.35
-		var shell := StandardMaterial3D.new()
-		shell.albedo_color = Color(0.17, 0.19, 0.23)
-		shell.metallic = 0.7
-		shell.roughness = 0.35
-		var hull := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.26, 0.09, 0.34)
-		hull.mesh = bm
-		hull.material_override = shell
-		add_child(hull)
-		var cam := MeshInstance3D.new()
-		var cs := SphereMesh.new()
-		cs.radius = 0.06
-		cs.height = 0.12
-		cam.mesh = cs
-		cam.material_override = AbilityWorld.mat_unshaded(Color(0.35, 0.9, 1.0))
-		cam.position = Vector3(0, -0.06, -0.15)
-		add_child(cam)
-		_lamp = MeshInstance3D.new()
-		var lm := SphereMesh.new()
-		lm.radius = 0.03
-		lm.height = 0.06
-		_lamp.mesh = lm
-		_lamp.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.3, 0.25))
-		_lamp.position = Vector3(0, 0.06, 0.13)
-		add_child(_lamp)
-		for ox in [-1, 1]:
-			for oz in [-1, 1]:
-				var arm := MeshInstance3D.new()
-				var am := BoxMesh.new()
-				am.size = Vector3(0.22, 0.025, 0.03)
-				arm.mesh = am
-				arm.material_override = shell
-				arm.position = Vector3(ox * 0.15, 0.0, oz * 0.15)
-				arm.rotation.y = ox * oz * 0.78
-				add_child(arm)
-				var rotor := MeshInstance3D.new()
-				var rm := CylinderMesh.new()
-				rm.top_radius = 0.11
-				rm.bottom_radius = 0.11
-				rm.height = 0.008
-				rotor.mesh = rm
-				rotor.material_override = AbilityWorld.mat_unshaded(Color(0.75, 0.85, 1.0), 0.45, true)
-				rotor.position = Vector3(ox * 0.24, 0.04, oz * 0.24)
-				add_child(rotor)
-				_rotors.append(rotor)
+		var body := AbilityModels.drone()
+		add_child(body)
+		_rotors = body.get_meta("rotors")
+		_lamp = body.get_meta("lamp")
 		health = HealthComponent.new()
 		health.max_health = int(spec.get("health", 100))
 		add_child(health)
@@ -2139,10 +2128,84 @@ class Anchor extends Effect:
 			super.on_event(event, data)
 
 
+class TeleBurst extends Effect:
+	## Teleport effects. phase "charge": energy spirals up round the feet; "out": the body breaks apart into a
+	## burst of wisps and smoke; "in": the arrival blast. style "void" = Vatic's purple veil, "zap" = Deon's gold/cyan rift.
+	func build() -> void:
+		var zap: bool = spec.get("style", "void") == "zap"
+		var core := Color(1.0, 0.82, 0.35) if zap else Color(0.7, 0.4, 1.0)
+		var edge := Color(0.35, 0.9, 1.0) if zap else Color(0.3, 0.08, 0.6)
+		var dark := Color(0.12, 0.3, 0.42) if zap else Color(0.1, 0.03, 0.18)
+		var wisp := Vfx.ramp([[0.0, Color(core, 0.0)], [0.2, Color(core, 0.9)], [0.6, Color(edge, 0.6)], [1.0, Color(edge, 0.0)]])
+		var phase := str(spec.get("phase", "out"))
+		match phase:
+			"charge":
+				Vfx.emitter(self, {"tex": Vfx.tex("soft"), "amount": 30, "life": 0.8, "size": Vector2(0.45, 0.45), "shape": "disc",
+					"radius": 1.0, "inner": 0.8, "dir": Vector3.UP, "spread": 4.0, "vel": Vector2(0.8, 2.2), "scale": Vector2(0.5, 1.1),
+					"scale_curve": Vfx.curve([[0, 0.3], [0.4, 1.0], [1, 0.1]]), "colors": wisp, "pos": Vector3(0, 0.05, 0)})
+				Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 18, "life": 0.9, "size": Vector2(0.12, 0.12), "shape": "disc",
+					"radius": 0.9, "inner": 0.5, "dir": Vector3.UP, "spread": 10.0, "vel": Vector2(1.0, 3.0), "scale": Vector2(0.5, 1.4),
+					"colors": Vfx.ramp([[0.0, Color(core, 1.0)], [1.0, Color(edge, 0.0)]]), "pos": Vector3(0, 0.05, 0)})
+				Vfx.shock_ring(self, 1.5, Color(core, 0.9), 0.55, 0.06, 1.0)
+				var tw := get_tree().create_timer(0.3)
+				tw.timeout.connect(func(): if is_instance_valid(self): Vfx.shock_ring(self, 1.3, Color(edge, 0.9), 0.5, 0.07, 1.0))
+				Vfx.glow(self, core, 1.6, 4.0, 0.8, 0.2, duration)
+			"out":
+				Vfx.emitter(self, {"tex": Vfx.tex("soft"), "amount": 46, "life": 0.9, "size": Vector2(0.55, 0.55), "one_shot": true,
+					"burst": 0.95, "shape": "sphere", "radius": 0.35, "dir": Vector3.UP, "spread": 70.0, "vel": Vector2(0.8, 3.2),
+					"gravity": Vector3(0, 1.2, 0), "damping": 1.2, "scale": Vector2(0.5, 1.2), "colors": wisp, "pos": Vector3(0, 1.0, 0)})
+				Vfx.emitter(self, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 16, "life": 1.3, "size": Vector2(1.5, 1.5),
+					"one_shot": true, "burst": 0.9, "shape": "sphere", "radius": 0.4, "dir": Vector3.UP, "spread": 60.0,
+					"vel": Vector2(0.3, 1.3), "gravity": Vector3(0, 0.6, 0), "scale": Vector2(0.8, 1.5), "spin": 40.0,
+					"scale_curve": Vfx.curve([[0, 0.4], [1, 1.4]]),
+					"colors": Vfx.ramp([[0.0, Color(dark, 0.0)], [0.15, Color(dark, 0.85)], [1.0, Color(edge, 0.0)]]),
+					"pos": Vector3(0, 0.9, 0)})
+				Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 28, "life": 0.8, "size": Vector2(0.14, 0.14), "one_shot": true,
+					"burst": 1.0, "shape": "sphere", "radius": 0.3, "dir": Vector3.UP, "spread": 120.0, "vel": Vector2(1.5, 5.0),
+					"gravity": Vector3(0, -2.0, 0), "damping": 0.8, "scale": Vector2(0.5, 1.3),
+					"colors": Vfx.ramp([[0.0, Color(core, 1.0)], [1.0, Color(edge, 0.0)]]), "pos": Vector3(0, 1.0, 0)})
+				Vfx.shock_ring(self, 2.4, Color(core, 0.9), 0.5, 0.08)
+				Vfx.glow(self, core, 3.5, 5.0, 1.0, 0.0, 0.6).fade_in = 0.03
+			_:
+				# Arrival: a pillar of light drops in, then bursts outward along the ground.
+				var pillar := MeshInstance3D.new()
+				var pm := CylinderMesh.new()
+				pm.top_radius = 0.5
+				pm.bottom_radius = 0.65
+				pm.height = 4.0
+				pm.radial_segments = 16
+				pm.rings = 1
+				pillar.mesh = pm
+				pillar.material_override = AbilityWorld.mat_unshaded(core, 0.55, true)
+				pillar.position.y = 2.0
+				add_child(pillar)
+				var ptw := pillar.create_tween().set_parallel(true)
+				ptw.tween_property(pillar, "scale", Vector3(0.05, 1.0, 0.05), 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				ptw.tween_property(pillar.material_override, "albedo_color:a", 0.0, 0.45)
+				ptw.chain().tween_callback(pillar.queue_free)
+				Vfx.emitter(self, {"tex": Vfx.tex("soft"), "amount": 40, "life": 0.9, "size": Vector2(0.55, 0.55), "one_shot": true,
+					"burst": 0.95, "shape": "disc", "radius": 0.3, "dir": Vector3.UP, "spread": 80.0, "vel": Vector2(1.5, 4.0),
+					"gravity": Vector3(0, 0.5, 0), "damping": 1.5, "scale": Vector2(0.5, 1.2), "colors": wisp, "pos": Vector3(0, 0.15, 0)})
+				Vfx.emitter(self, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 14, "life": 1.2, "size": Vector2(1.4, 1.4),
+					"one_shot": true, "burst": 0.9, "shape": "disc", "radius": 0.4, "dir": Vector3.UP, "spread": 85.0,
+					"vel": Vector2(1.0, 2.6), "gravity": Vector3(0, 0.4, 0), "damping": 1.2, "scale": Vector2(0.8, 1.4), "spin": 40.0,
+					"colors": Vfx.ramp([[0.0, Color(dark, 0.0)], [0.15, Color(dark, 0.8)], [1.0, Color(edge, 0.0)]]),
+					"pos": Vector3(0, 0.2, 0)})
+				Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 24, "life": 0.7, "size": Vector2(0.14, 0.14), "one_shot": true,
+					"burst": 1.0, "shape": "disc", "radius": 0.3, "dir": Vector3.UP, "spread": 60.0, "vel": Vector2(2.0, 6.0),
+					"gravity": Vector3(0, -6.0, 0), "scale": Vector2(0.5, 1.3),
+					"colors": Vfx.ramp([[0.0, Color(core, 1.0)], [1.0, Color(edge, 0.0)]]), "pos": Vector3(0, 0.2, 0)})
+				Vfx.shock_ring(self, 3.0, Color(core, 0.95), 0.55, 0.08)
+				Vfx.shock_ring(self, 1.8, Color(edge, 0.9), 0.4, 0.09)
+				Vfx.glow(self, core, 4.0, 6.0, 1.0, 0.0, 0.7).fade_in = 0.03
+
+
 class TeleportMarker extends Effect:
 	func build() -> void:
 		var fire: bool = spec.get("style", "") == "fire"
 		var col := Color(1.0, 0.5, 0.2) if fire else Color(0.35, 0.2, 0.5)
+		if spec.get("style2", "") == "zap":
+			col = Color(1.0, 0.78, 0.3)
 		var m := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
 		cm.top_radius = 0.5

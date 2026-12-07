@@ -149,6 +149,8 @@ var _last_gun := 0
 var held_item: Node3D = null      # flare or rift in the hand instead of the gun
 var _held_nodes := {}             # kind -> Node3D (built once)
 var _held_raise := 0.0
+var _held_spin := 0.0
+var held_kind := ""
 
 
 func state() -> WeaponState:
@@ -449,6 +451,7 @@ func set_held(kind: String) -> void:
 	if held_item:
 		held_item.visible = false
 	held_item = null
+	held_kind = kind
 	if kind == "":
 		return
 	if not _held_nodes.has(kind):
@@ -522,19 +525,15 @@ func _build_held(kind: String) -> Node3D:
 		add.call(leg, shell, Vector3(0.05, -0.04, 0))
 		add.call(leg, shell, Vector3(-0.05, -0.04, 0))
 	elif kind == "drone":
-		var frame := StandardMaterial3D.new()
-		frame.albedo_color = Color(0.16, 0.17, 0.2)
-		frame.metallic = 0.7
-		frame.roughness = 0.35
-		var hub := CylinderMesh.new()
-		hub.top_radius = 0.05
-		hub.bottom_radius = 0.06
-		hub.height = 0.04
-		add.call(hub, frame, Vector3.ZERO)
-		for ox in [-0.07, 0.07]:
-			for oz in [-0.07, 0.07]:
-				add.call(ball.call(0.02), AbilityWorld.mat_unshaded(Color(0.45, 0.85, 1.0)), Vector3(ox, 0.0, oz))
-		add.call(ball.call(0.018), AbilityWorld.mat_unshaded(Color(1.0, 0.4, 0.3)), Vector3(0, 0.03, -0.045))
+		var d := AbilityModels.drone()
+		d.position = Vector3(0, 0.02, 0)
+		root.add_child(d)
+		root.set_meta("rotors", d.get_meta("rotors"))
+		root.set_meta("lamp", d.get_meta("lamp"))
+	elif kind == "recon":
+		root.add_child(AbilityModels.recon_launcher())
+	elif kind == "fire":
+		root.add_child(AbilityModels.hand_fire())
 	else:
 		var dark := StandardMaterial3D.new()
 		dark.albedo_color = Color(0.18, 0.18, 0.2)
@@ -564,6 +563,19 @@ func _animate_held(dt: float) -> void:
 	held_item.position = Vector3(0.2, -0.17, -0.55) + bob + Vector3(0, -0.22 * _held_raise, 0)
 	held_item.rotation_degrees = Vector3(14.0, 0.0, 0.0)
 	held_item.scale = Vector3.ONE * 0.72
+	if held_kind == "recon":
+		held_item.position = Vector3(0.17, -0.2, -0.5) + bob + Vector3(0, -0.22 * _held_raise, 0)
+		held_item.rotation_degrees = Vector3(3.0, 5.0, 0.0)
+		held_item.scale = Vector3.ONE * 1.05
+	elif held_kind == "drone":
+		held_item.position = Vector3(0.16, -0.2, -0.5) + bob + Vector3(0, -0.22 * _held_raise, 0)
+		held_item.scale = Vector3.ONE * 0.36
+	if held_item.has_meta("rotors"):
+		_held_spin += dt * 55.0
+		for r in held_item.get_meta("rotors"):
+			(r as Node3D).rotation.y = _held_spin
+		var lamp: Node3D = held_item.get_meta("lamp")
+		lamp.visible = fmod(_held_spin / 55.0, 0.5) < 0.3
 	arms.pose(held_item, -1.0, true)
 
 
