@@ -107,6 +107,23 @@ static func people(ci: CanvasItem, manager: MatchManager, rect: Rect2, flip: boo
 			ci.draw_circle(p, 8 * u, Color(1, 0.35, 0.3))
 
 
+## The marker pin: a teardrop with its tip on `at`, and a ring that pulses outwards from the spot.
+static func pin(ci: CanvasItem, at: Vector2, u: float, label := "") -> void:
+	var col := MapMarker.COLOR
+	var pulse := fmod(Time.get_ticks_msec() / 1000.0, 1.4) / 1.4
+	ci.draw_arc(at, (7.0 + 20.0 * pulse) * u, 0, TAU, 32, Color(col, 0.8 * (1.0 - pulse)), 2.5 * u, true)
+	var head := at + Vector2(0, -21 * u)
+	var r := 9.0 * u
+	var tip := PackedVector2Array([head + Vector2(-r * 0.86, r * 0.5), at, head + Vector2(r * 0.86, r * 0.5)])
+	ci.draw_colored_polygon(tip, Color(0, 0, 0, 0.55))
+	ci.draw_circle(head, r + 2.0 * u, Color(0, 0, 0, 0.55))
+	ci.draw_colored_polygon(tip, col)
+	ci.draw_circle(head, r, col)
+	ci.draw_circle(head, r * 0.4, Color(0.05, 0.1, 0.08))
+	if label != "":
+		text(ci, at + Vector2(-80 * u, 18 * u), label.to_upper(), int(13 * u), col, HORIZONTAL_ALIGNMENT_CENTER, 160 * u)
+
+
 ## One smoke: a solid disc at its true size, with a name tag under it (`tag` "" = no tag).
 static func smoke(ci: CanvasItem, at: Vector2, radius_px: float, u: float, tag := "", picked := false) -> void:
 	ci.draw_circle(at, radius_px, SMOKE_FILL)

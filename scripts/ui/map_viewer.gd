@@ -7,6 +7,7 @@ var manager: MatchManager
 var hud: MatchHud
 var blocked := Callable()   # true while another full-screen menu (buy, pause, spot picker) owns taps
 var _close_rect := Rect2()
+var _rect := Rect2()   # where the map is drawn, kept for taps
 
 
 func _ready() -> void:
@@ -72,6 +73,22 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	if pos != Vector2.INF and _close_rect.grow(14.0).has_point(pos):
 		close()
+	elif pos != Vector2.INF and _rect.has_point(pos) and manager != null:
+		_tap_map(pos)
+
+
+## Tap the map to drop the marker there; tap the pin itself to take it away.
+func _tap_map(pos: Vector2) -> void:
+	var flip := MapPaint.upright(manager)
+	var u := get_viewport_rect().size.y / 720.0
+	if MapMarker.active:
+		var at := MapPaint.to_screen(MapMarker.pos, _rect, flip)
+		if pos.distance_to(at) < 26.0 * u or pos.distance_to(at + Vector2(0, -21 * u)) < 26.0 * u:
+			MapMarker.clear()
+			Sfx.play("equip", -10.0, 1.7)
+			return
+	MapMarker.place(MapPaint.to_world(pos, _rect, flip), manager.round_no)
+	Sfx.play("equip", -6.0, 1.6)
 
 
 func _draw() -> void:
@@ -82,12 +99,17 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.02, 0.03, 0.05, 0.86))
 	var side := sz.y - 70.0 * u
 	var rect := Rect2(Vector2((sz.x - side) * 0.5, 40.0 * u), Vector2(side, side))
+	_rect = rect
 	var flip := MapPaint.upright(manager)
 	var my_team := manager.human_stats.team if manager.human_stats else 0
 	MapPaint.areas(self, rect, flip)
 	MapPaint.labels(self, manager, rect, flip, u)
 	MapPaint.live_smokes(self, manager.world, -1 if manager.is_ffa() else my_team, rect, flip, u, true)
 	MapPaint.people(self, manager, rect, flip, u)
+	if MapMarker.active:
+		MapPaint.pin(self, MapPaint.to_screen(MapMarker.pos, rect, flip), u, MapMarker.place_name())
+	MapPaint.text(self, Vector2(rect.position.x, rect.end.y + 22.0 * u),
+		"TAP THE MAP TO DROP A MARKER  •  TAP THE PIN AGAIN TO REMOVE IT", int(15 * u), Color(MapMarker.COLOR, 0.9))
 	# Close button
 	var bs := 54.0 * u
 	_close_rect = Rect2(Vector2(sz.x - bs - 24.0 * u, 20.0 * u), Vector2(bs, bs))

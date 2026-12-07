@@ -83,8 +83,22 @@ var ceremony: MvpCeremony
 var _redraw_acc := 0.0
 
 
+var _loc_key := ""     # callout area you are standing in
+var _loc_t := 0.0      # seconds left on the "A MAIN" banner shown when you walk into a new area
+
+
 func _process(dt: float) -> void:
 	_banner_t = maxf(_banner_t - dt, 0.0)
+	_loc_t = maxf(_loc_t - dt, 0.0)
+	if not is_instance_valid(manager):
+		return
+	if MapMarker.active and MapMarker.round_no != manager.round_no:
+		MapMarker.clear()   # a pin only lasts for the round it was dropped in
+	if manager.human and manager.human_stats.alive:
+		var key := FoundryMap.area_at(manager.human.global_position)
+		if key != "" and key != _loc_key:
+			_loc_key = key
+			_loc_t = 2.4
 	# Clock, scores and minimap repaint ~30 times a second; that is plenty for them.
 	_redraw_acc += dt
 	if _redraw_acc >= 0.03:
@@ -111,6 +125,8 @@ func _draw() -> void:
 
 	_draw_top_bar(sz, u, my_team)
 	_draw_minimap(sz, u, my_team)
+	_draw_location(sz, u)
+	_draw_marker_beacon(sz, u)
 	if Settings.footstep_hints:
 		_draw_footsteps(sz, u, my_team)
 
@@ -288,6 +304,68 @@ func _draw_top_bar(sz: Vector2, u: float, my_team: int) -> void:
 		int(14 * u), SWITCH_AMBER if last else Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, 400 * u)
 
 
+## Where you are: a small tag under the minimap, and a big callout for a moment after you walk into a new area.
+func _draw_location(sz: Vector2, u: float) -> void:
+	if _loc_key == "" or not FoundryMap.CALLOUTS.has(_loc_key) or not (manager.human and manager.human_stats.alive):
+		return
+	var name: String = str(FoundryMap.CALLOUTS[_loc_key]).to_upper()
+	var tag := Vector2(14 * u, 34 * u + 170 * u + 8 * u)
+	draw_rect(Rect2(tag, Vector2(170 * u, 22 * u)), Color(0, 0, 0, 0.45))
+	var m := tag + Vector2(12 * u, 11 * u)
+	draw_colored_polygon(PackedVector2Array([m + Vector2(0, -5) * u, m + Vector2(5, 0) * u, m + Vector2(0, 5) * u, m + Vector2(-5, 0) * u]), Color(1, 0.85, 0.4))
+	_text(tag + Vector2(24 * u, 16 * u), name, int(14 * u), Color(1, 1, 1, 0.95))
+	if _loc_t > 0.0 and manager.phase != MatchManager.Phase.BUY:
+		var a := clampf(_loc_t / 0.6, 0.0, 1.0)
+		var w := 360.0 * u
+		var y := sz.y * 0.27
+		draw_rect(Rect2(sz.x * 0.5 - w * 0.5, y, w, 3 * u), Color(1, 0.85, 0.4, 0.8 * a))
+		_text(Vector2(0, y + 34 * u), name, int(30 * u), Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+
+
+## The dropped marker, as a pin floating in the world with its distance. Off screen it sticks to the edge, pointing the way.
+func _draw_marker_beacon(sz: Vector2, u: float) -> void:
+	if not MapMarker.active or manager.human == null or not manager.human_stats.alive:
+		return
+	var cam: Camera3D = manager.human.camera
+	if cam == null:
+		return
+	var col := MapMarker.COLOR
+	var wp := MapMarker.pos + Vector3(0, 1.7, 0)
+	var c := sz * 0.5
+	var sp := cam.unproject_position(wp)
+	var behind := cam.is_position_behind(wp)
+	var margin := 46.0 * u
+	var box := Rect2(Vector2(margin, margin + 90 * u), Vector2(sz.x - margin * 2.0, sz.y - margin - 90 * u - 150 * u))   # clear of the top bar, ammo and health
+	var off := behind or not box.has_point(sp)
+	var arrow := Vector2.ZERO
+	if off:
+		var dir := (sp - c).normalized()
+		if behind:
+			dir = -dir
+		if dir.length() < 0.01:
+			dir = Vector2.DOWN
+		var k := minf(box.size.x * 0.5 / maxf(absf(dir.x), 0.001), box.size.y * 0.5 / maxf(absf(dir.y), 0.001))
+		sp = box.get_center() + dir * k
+		arrow = dir
+	var r := 16.0 * u
+	var d := PackedVector2Array([sp + Vector2(0, -r * 1.3), sp + Vector2(r, 0), sp + Vector2(0, r * 1.3), sp + Vector2(-r, 0)])
+	draw_colored_polygon(d, Color(0, 0, 0, 0.5))
+	var inner := PackedVector2Array([sp + Vector2(0, -r), sp + Vector2(r * 0.76, 0), sp + Vector2(0, r), sp + Vector2(-r * 0.76, 0)])
+	draw_colored_polygon(inner, col)
+	draw_circle(sp, r * 0.28, Color(0.05, 0.1, 0.08))
+	if not off:
+		draw_line(sp + Vector2(0, r * 1.3), sp + Vector2(0, r * 1.3 + 14 * u), Color(col, 0.7), 2.0 * u)
+	if off:
+		var tip := sp + arrow * (r * 2.1)
+		var side := Vector2(-arrow.y, arrow.x) * r * 0.55
+		draw_colored_polygon(PackedVector2Array([tip, sp + arrow * (r * 1.3) + side, sp + arrow * (r * 1.3) - side]), col)
+	var dist := Vector2(cam.global_position.x - MapMarker.pos.x, cam.global_position.z - MapMarker.pos.z).length()
+	var label := "%dm" % int(round(dist))
+	if not off:
+		label = "%s  •  %dm" % [MapMarker.place_name().to_upper(), int(round(dist))]
+	_text(sp + Vector2(-90 * u, r * 1.3 + 28 * u), label, int(14 * u), col, HORIZONTAL_ALIGNMENT_CENTER, 180 * u)
+
+
 ## Screen rectangle of the minimap (tapping it opens the big map).
 func minimap_rect() -> Rect2:
 	var u := get_viewport_rect().size.y / 720.0
@@ -331,6 +409,8 @@ func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 	if manager.spike.visible or manager.spike.state == Spike.State.PLANTED:
 		var sp: Vector2 = to_map.call(manager.spike.global_position)
 		draw_rect(Rect2(sp - Vector2(4, 4) * u, Vector2(8, 8) * u), Color(1, 0.3, 0.25))
+	if MapMarker.active:
+		MapPaint.pin(self, to_map.call(MapMarker.pos), u * 0.55)
 	# Combatants
 	for s in manager.stats:
 		if not s.alive:

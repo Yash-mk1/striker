@@ -328,20 +328,8 @@ func _draw() -> void:
 	for i in tags.size():
 		_text(Vector2(28 * u, sz.y - 84 * u - i * 20 * u), tags[i][0], int(15 * u), tags[i][1])
 	if player.kit and not Settings.use_touch_ui():
-		var k := player.kit
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		var y := sz.y - 70 * u - tags.size() * 20 * u
-		_text(Vector2(28 * u, y), str(k.agent.get("name", "")), int(14 * u), Color(1, 1, 1, 0.8))
-		var x := 28 * u + 74 * u
-		var keys := {"C": "Z", "Q": "X", "E": "E", "X": "V"}   # keyboard keys
-		for slot in keys:
-			var tex := GameData.ability_icon(str(k.agent.get("id", "")), slot)
-			if tex:
-				draw_texture_rect(tex, Rect2(x, y - 20 * u, 26 * u, 26 * u), false, Color(1, 1, 1, 0.95 if k.can_use(slot) else 0.35))
-			var count := ("READY" if k.ult_ready() else "%d/%d" % [k.ult_points, k.ult_needed()]) if slot == "X" else "x%d" % int(k.charges[slot])
-			_text(Vector2(x + 29 * u, y - 8 * u), count, int(13 * u), Color(1, 1, 1, 0.85))
-			_text(Vector2(x + 29 * u, y + 7 * u), "key %s" % keys[slot], int(10 * u), Color(1, 1, 1, 0.5))
-			x += (100 if slot != "X" else 80) * u
+		_draw_ability_bar(player.kit, Vector2(28 * u, sz.y - 150 * u - tags.size() * 20 * u), u)
 
 	# --- Bottom-centre: weapon & ammo -------------------------------------------
 	if st:
@@ -396,6 +384,43 @@ func _draw() -> void:
 		_text(Vector2(sz.x - 330 * u, 22 * u), "PING %d ms" % ping, int(14 * u), Color(pc, 0.85))
 	if not player.match_mode:
 		_text(Vector2(12 * u, 44 * u), "TRAINING  •  CREDITS: MAX", int(14 * u), Color(0.45, 1.0, 0.65, 0.85))
+
+
+## Four ability tiles like Valorant's: icon, charge pips (or ultimate progress) above, key tab below.
+func _draw_ability_bar(k, origin: Vector2, u: float) -> void:
+	var keys := [["C", "Z"], ["Q", "X"], ["E", "E"], ["X", "V"]]   # slot, keyboard key
+	var size := 48.0 * u
+	var gap := 9.0 * u
+	var agent_id := str(k.agent.get("id", ""))
+	_text(origin + Vector2(0, -16 * u), str(k.agent.get("name", "")).to_upper(), int(12 * u), Color(1, 1, 1, 0.7))
+	for i in keys.size():
+		var slot: String = keys[i][0]
+		var r := Rect2(origin + Vector2(i * (size + gap), 0), Vector2(size, size))
+		var usable: bool = k.can_use(slot)
+		var ult: bool = slot == "X"
+		var edge := Color(1, 1, 1, 0.8) if usable else Color(1, 1, 1, 0.18)
+		if ult and k.ult_ready():
+			edge = Color(1, 0.85, 0.4)
+		draw_rect(r, Color(0.04, 0.05, 0.08, 0.74))
+		var tex := GameData.ability_icon(agent_id, slot)
+		if tex:
+			draw_texture_rect(tex, r.grow(-7.0 * u), false, Color(1, 1, 1, 0.96 if usable else 0.3))
+		draw_rect(r, edge, false, 2.0 * u)
+		if ult:
+			var frac := 1.0 if k.ult_ready() else clampf(float(k.ult_points) / maxf(float(k.ult_needed()), 1.0), 0.0, 1.0)
+			draw_rect(Rect2(r.position + Vector2(0, -8 * u), Vector2(size, 4 * u)), Color(1, 1, 1, 0.18))
+			draw_rect(Rect2(r.position + Vector2(0, -8 * u), Vector2(size * frac, 4 * u)), Color(1, 0.85, 0.4))
+		else:
+			var have := int(k.charges[slot])
+			var cap := maxi(int(k.max_charges(slot)), 1)
+			var pw := minf(size / cap - 3.0 * u, 12.0 * u)
+			for j in cap:
+				draw_rect(Rect2(r.position + Vector2(j * (pw + 3.0 * u), -8 * u), Vector2(pw, 4 * u)),
+					Color(1, 1, 1, 0.92) if j < have else Color(1, 1, 1, 0.2))
+		var tab := Rect2(Vector2(r.get_center().x - 10 * u, r.end.y - 1 * u), Vector2(20 * u, 15 * u))
+		draw_rect(tab, Color(0.04, 0.05, 0.08, 0.92))
+		draw_rect(tab, edge, false, 1.5 * u)
+		_text(tab.position + Vector2(0, 12 * u), str(keys[i][1]), int(12 * u), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, tab.size.x)
 
 
 ## The view through the reflex sight: the dark hood frame around a clear window, the sight's

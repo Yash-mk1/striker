@@ -18,6 +18,7 @@ HANDS = [
     ("HandR", +1, (0.0, -0.45, -1.0), (-1.0, 0.0, 0.0), (0.5, 1.0, 1.0, 1.0), 0.35),   # trigger hand on the grip
     ("HandL", -1, (0.8, 0.0, -0.6), (0.0, 1.0, 0.0), (0.85, 0.85, 0.85, 0.85), 0.6),   # under a rifle handguard
     ("HandP", -1, (0.0, -0.5, -1.0), (1.0, 0.0, 0.0), (0.9, 0.9, 0.9, 0.9), 0.5),      # cupping a pistol grip
+    ("HandK", +1, (-0.6, 0.8, 0.0), (0.8, 0.6, 0.0), (1.0, 1.0, 1.0, 1.0), 0.45),     # fist round a knife handle (handle runs along the blade axis)
 ]
 FINGERS = [   # z offset on the knuckle line, segment lengths, radius
     (0.031, (0.036, 0.024, 0.020), 0.0098),
@@ -138,8 +139,11 @@ def main():
             m.fix_normals()
             m.visual = trimesh.visual.ColorVisuals(mesh=m, vertex_colors=np.tile([60, 64, 72, 255], (len(m.vertices), 1)))
             key = [k for k in scene.geometry if k.startswith(name)]
-            assert key, (name, list(scene.geometry))
-            scene.geometry[key[0]] = m
+            if not key and name == "HandK":   # new mesh: add it as a node next to HandR
+                scene.add_geometry(m, node_name="HandK", geom_name="HandK")
+            else:
+                assert key, (name, list(scene.geometry))
+                scene.geometry[key[0]] = m
             print(sex, name, len(m.faces), "faces")
         for k, g in list(scene.geometry.items()):   # trimesh trips over the arms' RGB vertex colours: write them as RGBA
             if not k.startswith("Hand"):

@@ -183,6 +183,16 @@ func apply_environment(env: Environment) -> void:
 	if env == null:
 		return
 	env.glow_enabled = quality >= 2
+	if quality >= 2:
+		# Soft bloom round the brightest things (sun-lit walls, furnace glow, ability effects), like Valorant's.
+		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+		env.glow_intensity = 0.55
+		env.glow_strength = 1.0
+		env.glow_bloom = 0.06
+		env.glow_hdr_threshold = 0.95
+		env.glow_hdr_scale = 2.0
+		for lvl in 7:
+			env.set_glow_level(lvl, 1.0 if lvl in [2, 4, 5] else 0.0)
 
 
 ## Weapon ids from before the IRONX rename, so saved buy presets keep working.
