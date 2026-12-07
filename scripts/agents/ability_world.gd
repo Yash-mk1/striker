@@ -1980,7 +1980,28 @@ class Aftershock extends Effect:
 		bm.size = Vector3(0.25, 0.25, 0.1)
 		m.mesh = bm
 		m.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.6, 0.2))
+		m.scale = Vector3(2.4, 2.4, 1.2)
 		add_child(m)
+		# Charge pack: three blinking cells and crackling sparks, plus a pulsing warning ring where it will go off.
+		for k in 3:
+			var cell := MeshInstance3D.new()
+			var cm := SphereMesh.new()
+			cm.radius = 0.07
+			cm.height = 0.14
+			cell.mesh = cm
+			var cmat := AbilityWorld.mat_unshaded(Color(1.0, 0.85, 0.4), 1.5, true)
+			cell.material_override = cmat
+			cell.position = Vector3((k - 1) * 0.2, 0.0, 0.1)
+			add_child(cell)
+			var ctw := cell.create_tween().set_loops()
+			ctw.tween_property(cmat, "albedo_color:a", 0.2, 0.18).set_delay(k * 0.08)
+			ctw.tween_property(cmat, "albedo_color:a", 1.0, 0.18)
+		Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 14, "life": 0.5, "size": Vector2(0.14, 0.14), "shape": "point",
+			"dir": Vector3.UP, "spread": 180.0, "vel": Vector2(0.5, 1.8), "gravity": Vector3(0, -4.0, 0), "scale": Vector2(0.5, 1.4),
+			"colors": Vfx.ramp([[0.0, Color(1.0, 0.9, 0.5, 1.0)], [1.0, Color(1.0, 0.4, 0.1, 0.0)]])})
+		var wr := Vfx.ground_quad(self, Vfx.tex("ring"), float(spec.radius), Color(1.0, 0.6, 0.25, 0.8), true, 0.06)
+		wr.global_position = Vector3((spec.center as Vector3).x, 0.06, (spec.center as Vector3).z)
+		wr.add_child(Vfx.Pulse.new(wr.material_override, 0.8, 0.2, 10.0))
 		Sfx.play_at("equip", global_position, 2.0, 0.8)
 
 	func step(_dt: float) -> void:
@@ -1990,6 +2011,15 @@ class Aftershock extends Effect:
 		_next = t + float(spec.interval)
 		var center: Vector3 = spec.center
 		world.spawn({"kind": "shock", "pos": center, "radius": spec.radius, "damage": 0.0, "team": spec.team, "caster": spec.caster})
+		var ar := float(spec.radius)
+		var lc := to_local(Vector3(center.x, 0.1, center.z))
+		Vfx.emitter(self, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 14, "life": 1.3, "size": Vector2(1.6, 1.6), "one_shot": true,
+			"burst": 0.8, "shape": "disc", "radius": ar * 0.6, "dir": Vector3.UP, "spread": 50.0, "vel": Vector2(1.0, 3.0), "spin": 30.0,
+			"scale": Vector2(1.0, 1.8), "colors": Vfx.ramp([[0.0, Color(0.6, 0.5, 0.4, 0.0)], [0.2, Color(0.6, 0.5, 0.4, 0.6)], [1.0, Color(0.5, 0.42, 0.34, 0.0)]]),
+			"pos": lc})
+		Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 24, "life": 0.9, "size": Vector2(0.25, 0.25), "one_shot": true, "burst": 0.9,
+			"shape": "disc", "radius": ar * 0.4, "dir": Vector3.UP, "spread": 40.0, "vel": Vector2(3.0, 8.0), "gravity": Vector3(0, -16.0, 0),
+			"colors": Vfx.ramp([[0.0, Color(1.0, 0.8, 0.4, 1.0)], [1.0, Color(0.6, 0.3, 0.1, 0.0)]]), "pos": lc})
 		if not authority:
 			return
 		var c := caster()
@@ -2111,6 +2141,31 @@ class Trap extends Effect:
 		_light.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.85, 0.4))
 		_light.position.y = 0.17
 		add_child(_light)
+		# Tripod legs, a sensor mast and a slow gold scan ring so the device reads from across the room.
+		for k in 3:
+			var leg := MeshInstance3D.new()
+			var lgm := CylinderMesh.new()
+			lgm.top_radius = 0.012
+			lgm.bottom_radius = 0.02
+			lgm.height = 0.3
+			leg.mesh = lgm
+			leg.material_override = shell
+			var la := k * TAU / 3.0
+			leg.position = Vector3(cos(la) * 0.14, 0.12, sin(la) * 0.14)
+			leg.rotation = Vector3(sin(la) * 0.5, 0.0, -cos(la) * 0.5)
+			add_child(leg)
+		var mast := MeshInstance3D.new()
+		var mm := CylinderMesh.new()
+		mm.top_radius = 0.01
+		mm.bottom_radius = 0.02
+		mm.height = 0.45
+		mast.mesh = mm
+		mast.material_override = shell
+		mast.position.y = 0.38
+		add_child(mast)
+		var scan := Vfx.ground_quad(self, Vfx.tex("ring"), float(spec.detect) * 0.5, Color(1.0, 0.8, 0.3, 0.5), true, 0.05)
+		scan.add_child(Vfx.Pulse.new(scan.material_override, 0.5, 0.1, 5.0))
+		Vfx.glow(self, Color(1.0, 0.8, 0.35), 0.6, 2.5, 0.3, 0.0, 9999.0)
 		health = HealthComponent.new()
 		health.max_health = int(spec.health)
 		add_child(health)
@@ -2208,6 +2263,24 @@ class Anchor extends Effect:
 		var tw := light.create_tween().set_loops()
 		tw.tween_property(light, "scale", Vector3.ONE * 1.6, 0.6)
 		tw.tween_property(light, "scale", Vector3.ONE, 0.6)
+		# A faint gold beam rising from the beacon and a ring that ripples out of it.
+		var beam := MeshInstance3D.new()
+		var bcm := CylinderMesh.new()
+		bcm.top_radius = 0.05
+		bcm.bottom_radius = 0.18
+		bcm.height = 2.2
+		beam.mesh = bcm
+		var bmat := AbilityWorld.mat_unshaded(Color(1.0, 0.8, 0.35), 0.8, true)
+		bmat.albedo_color.a = 0.28
+		beam.material_override = bmat
+		beam.position.y = 1.1
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(beam)
+		Vfx.glow(self, Color(1.0, 0.8, 0.35), 0.8, 3.0, 0.5, 0.0, 9999.0)
+		Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 8, "life": 1.6, "size": Vector2(0.1, 0.1), "shape": "disc", "radius": 0.3,
+			"dir": Vector3.UP, "spread": 8.0, "vel": Vector2(0.3, 0.8), "scale": Vector2(0.5, 1.2),
+			"colors": Vfx.ramp([[0.0, Color(1.0, 0.85, 0.4, 0.0)], [0.3, Color(1.0, 0.85, 0.4, 0.9)], [1.0, Color(1.0, 0.7, 0.2, 0.0)]]),
+			"pos": Vector3(0, 0.1, 0)})
 
 	func on_event(event: String, data: Variant) -> void:
 		if event == "move":
