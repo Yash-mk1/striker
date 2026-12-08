@@ -279,7 +279,7 @@ static func _omen(bot, m, kit, side, ai, fighting, tdist) -> void:
 
 static func _breach(bot, m, kit, side, ai, fighting, tdist) -> void:
 	if kit.can_use("X"):
-		# Cataclysm on the spot where the most known enemies stand (2+), or the one we're fighting.
+		# Rolling Thunder towards the spot where the most known enemies stand (2+), or the one we're fighting.
 		var best := Vector3.INF
 		var best_n := 0
 		for e in m.enemies_of(bot.team):
@@ -293,7 +293,9 @@ static func _breach(bot, m, kit, side, ai, fighting, tdist) -> void:
 				best_n = n
 				best = e.global_position
 		if best != Vector3.INF and (best_n >= 2 or (fighting and bot.health.health < 60)):
-			_use(bot, m, "X", {"targets": [best]}, "breach_ult")
+			if bot.global_position.distance_to(best) < 28.0:
+				bot._face_point(best, 1.0)
+				_use(bot, m, "X", _aim_at(bot, best + Vector3(0, 1.0, 0), false), "breach_ult")
 			return
 	if side == MatchRules.Side.ATTACK and ai._executing:
 		var site := _site_point(m, ai)

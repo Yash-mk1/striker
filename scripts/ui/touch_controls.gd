@@ -396,8 +396,8 @@ func _process(_dt: float) -> void:
 			b.shown = false
 		elif b.id == "slot_3":
 			# The ultimate weapon (Deon's Innate Hunter...) gets its own button while you carry one.
-			var wc = weapon_provider.call() if weapon_provider.is_valid() else null
-			b.shown = wc != null and wc.slots.size() > 3 and wc.slots[3] != null
+			# No separate box any more: tapping the ultimate icon takes the weapon out again.
+			b.shown = false
 	for b in buttons:
 		if b.pending and Time.get_ticks_msec() - b.press_ms >= 450:
 			b.pending = false   # held long enough: recall the rift from wherever it is

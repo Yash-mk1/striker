@@ -82,9 +82,8 @@ static func labels(ci: CanvasItem, manager: MatchManager, rect: Rect2, flip: boo
 static func people(ci: CanvasItem, manager: MatchManager, rect: Rect2, flip: bool, u: float, names := true) -> void:
 	if manager == null:
 		return
-	if manager.spike.visible or manager.spike.state == Spike.State.PLANTED:
-		var sp := to_screen(manager.spike.global_position, rect, flip)
-		ci.draw_rect(Rect2(sp - Vector2(7, 7) * u, Vector2(14, 14) * u), Color(1, 0.3, 0.25))
+	if manager.spike.visible or manager.spike.state in [Spike.State.PLANTED, Spike.State.DROPPED]:
+		spike_at(ci, to_screen(manager.spike.global_position, rect, flip), u, manager.spike.state == Spike.State.PLANTED, true)
 	var mine := manager.human_stats.team if manager.human_stats else 0
 	for s in manager.stats:
 		if not s.alive:
@@ -153,3 +152,44 @@ static func live_smokes(ci: CanvasItem, world: AbilityWorld, team: int, rect: Re
 	for s in world.smokes_of(team):
 		var at := to_screen(s.pos, rect, flip, bounds)
 		smoke(ci, at, float(s.radius) * scale, u, ("SMOKE UP  %ds" % ceili(float(s.left))) if labelled else "")
+
+
+## The core on the map: a pulsing diamond with a tag, so a dropped or planted core is easy to find.
+static func spike_at(ci: CanvasItem, at: Vector2, u: float, planted: bool, tag := true) -> void:
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 6.0)
+	var col := Color(1.0, 0.3, 0.25) if planted else Color(1.0, 0.8, 0.3)
+	ci.draw_arc(at, (9.0 + pulse * 5.0) * u, 0, TAU, 24, Color(col, 0.7 - pulse * 0.4), 2.0 * u, true)
+	var d := 8.0 * u
+	ci.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -d), at + Vector2(d, 0), at + Vector2(0, d), at + Vector2(-d, 0)]), col)
+	ci.draw_polyline(PackedVector2Array([at + Vector2(0, -d), at + Vector2(d, 0), at + Vector2(0, d), at + Vector2(-d, 0), at + Vector2(0, -d)]),
+		Color(0.1, 0.05, 0.05), 1.5 * u)
+	if tag:
+		name_tag(ci, at + Vector2(0, 12.0 * u), "CORE PLANTED" if planted else "CORE DROPPED", u)
+
+
+## Live ability zones (molly fire, Blight, quakes, recon pings, strikes) as coloured discs at their true size.
+static func zones(ci: CanvasItem, world: AbilityWorld, rect: Rect2, flip: bool, bounds: Rect2 = FoundryMap.BOUNDS) -> void:
+	if world == null:
+		return
+	var scale := rect.size.x / bounds.size.x
+	for n in world.effects.values():
+		if not is_instance_valid(n) or n.is_queued_for_deletion() or not ("spec" in n):
+			continue
+		var kind := str(n.spec.get("kind", ""))
+		var col := Color.TRANSPARENT
+		match kind:
+			"area": col = Color(1.0, 0.5, 0.2)
+			"blight": col = Color(0.55, 1.0, 0.35)
+			"pulse": col = Color(0.4, 0.8, 1.0)
+			"orbital", "cataclysm", "aftershock", "quake": col = Color(1.0, 0.4, 0.3)
+			"slow", "boost": col = Color(0.5, 0.8, 1.0)
+		if col.a == 0.0:
+			continue
+		var r := float(n.spec.get("radius", 0.0))
+		if kind == "quake":
+			r = float(n.spec.get("width", 3.0))
+		if r <= 0.0:
+			continue
+		var at := to_screen(n.global_position, rect, flip, bounds)
+		ci.draw_circle(at, r * scale, Color(col, 0.28))
+		ci.draw_arc(at, r * scale, 0, TAU, 32, Color(col, 0.9), 2.0, true)

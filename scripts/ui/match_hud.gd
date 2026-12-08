@@ -414,9 +414,8 @@ func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 		var p: Vector2 = to_map.call(pt)
 		_text(p - Vector2(6 * u, -6 * u), site, int(16 * u), Color(1, 0.85, 0.4))
 	# Spike
-	if manager.spike.visible or manager.spike.state == Spike.State.PLANTED:
-		var sp: Vector2 = to_map.call(manager.spike.global_position)
-		draw_rect(Rect2(sp - Vector2(4, 4) * u, Vector2(8, 8) * u), Color(1, 0.3, 0.25))
+	if manager.spike.visible or manager.spike.state in [Spike.State.PLANTED, Spike.State.DROPPED]:
+		MapPaint.spike_at(self, to_map.call(manager.spike.global_position), u * 0.6, manager.spike.state == Spike.State.PLANTED, false)
 	if MapMarker.active:
 		MapPaint.pin(self, to_map.call(MapMarker.pos), u * 0.55)
 	# Combatants

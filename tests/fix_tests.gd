@@ -258,7 +258,10 @@ func _round_and_results_tests() -> void:
 			Input.parse_input_event(e)
 			await get_tree().process_frame
 			await get_tree().process_frame
-		await _wait(40)
+		for _i in 40:    # the loading screen holds for a moment first
+			await _wait(15)
+			if get_tree().current_scene != null and get_tree().current_scene.scene_file_path == "res://scenes/main.tscn":
+				break
 		var now := get_tree().current_scene
 		check(now != null and now.scene_file_path == "res://scenes/main.tscn", "tapping it with a finger goes back (%s)" % (now.scene_file_path if now else "?"))
 

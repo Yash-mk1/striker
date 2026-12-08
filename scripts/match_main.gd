@@ -122,7 +122,7 @@ func leave_results() -> void:
 		Net.return_to_lobby()
 		return
 	Net.leave()
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	LoadingScreen.go(get_tree(), "res://scenes/main.tscn")
 
 
 func _build_end_actions() -> Control:
@@ -220,7 +220,7 @@ func _build_pause() -> Control:
 		buttons.append(["BACK TO LOBBY (everyone)", func(): Net.return_to_lobby()])
 	buttons.append(["LEAVE MATCH" if Net.online else "QUIT TO MENU", func():
 		Net.leave()
-		get_tree().change_scene_to_file("res://scenes/main.tscn")])
+		LoadingScreen.go(get_tree(), "res://scenes/main.tscn")])
 	for spec in buttons:
 		var b := Button.new()
 		b.text = spec[0]

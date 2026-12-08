@@ -130,12 +130,12 @@ func _effect_tests() -> void:
 	check(not p.get_world_3d().direct_space_state.intersect_ray(fq).is_empty(), "the Firewall blocks sight like a wall")
 	w.clear_all()
 	range_scene.set_agent("vatic")
-	check(bool(GameData.agent("vatic").abilities.E.params.get("hollow", false)), "Veil is flagged hollow")
+	check(not bool(GameData.agent("vatic").abilities.E.params.get("hollow", false)), "Veil is a solid dark smoke like Omen's")
 	check(w.activate(p, "E", {"targets": [mid]}), "Veil placed from the map")
 	await _wait(45)
-	check(not w.point_in_smoke(mid + Vector3(0, 1.5, 0)), "hollow Veil does not blind you inside it")
+	check(w.point_in_smoke(mid + Vector3(0, 1.5, 0)), "standing inside the Veil you cannot see")
 	var vq := PhysicsRayQueryParameters3D.create(eye, bot_head, AbilityWorld.MASK_SMOKE)
-	check(p.get_world_3d().direct_space_state.intersect_ray(vq).is_empty(), "you can see through the Veil")
+	check(not p.get_world_3d().direct_space_state.intersect_ray(vq).is_empty(), "the Veil blocks sight")
 	w.clear_all()
 	range_scene.set_agent("major")
 	var ab_in: AbilityInput = range_scene.ability_input
@@ -145,8 +145,8 @@ func _effect_tests() -> void:
 		p.weapons.ads = true
 		PlayerInput.ads_active = true
 		ab_in._pressed("C", false)
-		await _wait(40)
-		check(int(p.kit.charges.get("C", 0)) == charges_before and ab_in.holding == "", "abilities are refused while scoped")
+		check(not PlayerInput.ads_active and ab_in.holding == "C", "using an ability while scoped plays it and takes you out of the scope")
+		ab_in.release_held()
 		p.weapons.ads = false
 		PlayerInput.ads_active = false
 		ab_in._pressed("C", false)

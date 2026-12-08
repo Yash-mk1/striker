@@ -77,9 +77,10 @@ func cancel_reload() -> void:
 func tick(dt: float) -> bool:
 	cooldown = maxf(cooldown - dt, 0.0)
 	since_last_shot += dt
-	var recovery := float(def.get("recoil", {}).get("recovery", 0.4))
+	# Tapping works sooner: the spray settles about 40% faster than the number in the weapon data.
+	var recovery := float(def.get("recoil", {}).get("recovery", 0.4)) * 0.6
 	# Spray recovers once the player stops firing for slightly longer than one shot interval.
-	if since_last_shot > fire_interval() * 1.25:
+	if since_last_shot > fire_interval() * 1.08:
 		# Linear recovery: a full spray resets in `recovery` seconds.
 		var rate := maxf(_spray_peak, 1.0) / maxf(recovery, 0.05)
 		spray = maxf(spray - rate * dt, 0.0)

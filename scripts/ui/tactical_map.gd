@@ -198,6 +198,15 @@ func _draw() -> void:
 		MapPaint.people(self, manager, r, flip, u, false)
 	else:
 		MapPaint.live_smokes(self, world, team, r, flip, u, true, bounds)
+		# Training: show the ledges and the bots too, so you know where you are playing.
+		for top in Perch.tops(get_tree()):
+			var pt := _to_screen(top)
+			draw_rect(Rect2(pt - Vector2(7, 7) * u, Vector2(14, 14) * u), Color(0.55, 0.85, 1.0, 0.85))
+			draw_rect(Rect2(pt - Vector2(7, 7) * u, Vector2(14, 14) * u), Color(1, 1, 1, 0.8), false, 1.5)
+		for b in get_tree().get_nodes_in_group("assist_targets"):
+			if b is Node3D and b.visible and b != player:
+				draw_circle(_to_screen((b as Node3D).global_position), 4.0 * u, Color(1.0, 0.4, 0.35))
+	MapPaint.zones(self, world, r, flip, bounds)
 	if manager == null and player:
 		var pp := _to_screen(player.global_position)
 		draw_circle(pp, 7, Color(1, 1, 0.5))

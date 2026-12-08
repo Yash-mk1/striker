@@ -441,25 +441,30 @@ func _range_tests() -> void:
 	var base := bot.global_position + Vector3(3, 0, 20)
 	p.global_position = base
 	await _wait(3)
+	p._pitch = -55.0                       # looking down at the floor in front of him
+	p.head.rotation_degrees.x = -55.0
 	await _tap_slot("E")
 	check(ai.holding == "E" and PlayerInput.rift_note == "PLACE" and w.anchor_of(p) == null, "first tap: the rift is in his hand")
 	await _tap_slot("E")
-	check(ai.holding == "" and w.anchor_of(p) != null, "second tap: placed at his feet")
+	check(ai.holding == "" and w.anchor_of(p) != null, "second tap: placed where he is aiming")
+	var rift_at: Vector3 = w.anchor_of(p).global_position if w.anchor_of(p) != null else base
+	p.head.rotation_degrees.x = 0.0
+	p._pitch = 0.0
 	check(PlayerInput.rift_note == "PICK UP", "standing by it the button says PICK UP")
-	p.global_position = base + Vector3(0, 0, 12)
+	p.global_position = rift_at + Vector3(0, 0, 12)
 	await _wait(3)
 	await _frames(2)
 	check(PlayerInput.rift_note == "TELEPORT", "12 m away it says TELEPORT")
 	await _tap_slot("E")
 	await _wait(60)
-	check(Vector2(p.global_position.x - base.x, p.global_position.z - base.z).length() < 0.6, "tap teleports him to it")
+	check(Vector2(p.global_position.x - rift_at.x, p.global_position.z - rift_at.z).length() < 0.6, "tap teleports him to it")
 	check(float(p.kit.recharge_left.get("E", 0.0)) > 0.0 or int(p.kit.charges.E) > 0, "the charge is spent and recharging")
 	await _tap_slot("E")
 	check(w.anchor_of(p) == null, "tap while standing by it picks it up, even while recharging")
 	await _tap_slot("E")
 	await _tap_slot("E")
 	check(w.anchor_of(p) != null, "and he can place it again")
-	p.global_position = base + Vector3(0, 0, 24)
+	p.global_position = rift_at + Vector3(0, 0, 24)
 	await _wait(3)
 	await _frames(2)
 	check(PlayerInput.rift_note == "TOO FAR", "24 m away it says TOO FAR")

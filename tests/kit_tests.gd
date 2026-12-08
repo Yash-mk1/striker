@@ -210,7 +210,7 @@ func _bots_match() -> void:
 		await _wait(3)
 	print("    effects used by bots: %s" % str(used))
 	var kinds := 0
-	for k in ["gust", "holyfire", "throw:stun", "boost", "blight", "seeker", "cataclysm"]:
+	for k in ["gust", "holyfire", "throw:stun", "boost", "blight", "seeker", "rolling_thunder"]:
 		if used.has(k):
 			kinds += 1
 	check(kinds >= 6, "bots use the new abilities (%d of 7 kinds seen; gust needs enemies close)" % kinds)

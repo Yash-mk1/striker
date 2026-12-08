@@ -79,7 +79,7 @@ func _fit() -> void:
 func exit_training() -> void:
 	PlayerInput.enabled = true
 	PlayerInput.reset()
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	LoadingScreen.go(get_tree(), "res://scenes/main.tscn")
 
 
 func open() -> void:
@@ -113,47 +113,47 @@ func _section(text: String) -> Label:
 	return l
 
 
-## Simple agent list: one row per agent (name + role), tap to switch.
+## Agent picker: a grid of portraits (no names). Tap one to switch and start again from the top of the range.
 func _build_agents() -> Control:
 	var scroll := ScrollContainer.new()
 	scroll.name = "Agents"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 6)
-	scroll.add_child(v)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	scroll.add_child(grid)
 	var current := str(player.agent_id) if "agent_id" in player else ""
+	var tiles := {}
 	for id in GameData.agent_order:
 		var a := GameData.agent(id)
-		var row := Button.new()
-		row.text = "   %s" % a.name
-		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.custom_minimum_size = Vector2(0, 58)
-		row.add_theme_font_size_override("font_size", 22)
 		var pal: Array = a.get("palette", {}).get("secondary", [1, 1, 1])
+		var col := Color(float(pal[0]), float(pal[1]), float(pal[2]))
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(150, 150)
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_theme_constant_override("icon_max_width", 140)
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.13, 0.14, 0.17) if id != current else Color(0.22, 0.24, 0.3)
-		sb.border_width_left = 6
-		sb.border_color = Color(float(pal[0]), float(pal[1]), float(pal[2]))
-		sb.set_corner_radius_all(6)
-		row.add_theme_stylebox_override("normal", sb)
-		row.add_theme_stylebox_override("hover", sb)
-		row.add_theme_stylebox_override("pressed", sb)
-		var role := Label.new()
-		role.text = str(a.role).to_upper() + ("   •   SELECTED" if id == current else "") + "   "
-		role.add_theme_font_size_override("font_size", 16)
-		role.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
-		role.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-		role.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		role.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		role.offset_left = -300
-		role.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(role)
+		sb.bg_color = Color(0.13, 0.14, 0.17)
+		sb.set_border_width_all(4 if id == current else 1)
+		sb.border_color = col if id == current else Color(1, 1, 1, 0.15)
+		sb.set_corner_radius_all(8)
+		for st in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(st, sb)
+		if AgentSelect._portraits.has(id):
+			b.icon = AgentSelect._portraits[id]
+		else:
+			b.text = str(a.name)
 		var aid: String = id
-		row.pressed.connect(func():
+		b.pressed.connect(func():
 			range_ctl.set_agent(aid)
 			close())
-		v.add_child(row)
+		grid.add_child(b)
+		tiles[id] = b
+	if tiles.size() > 0 and not AgentSelect._portraits.has(GameData.agent_order[0]):
+		AgentSelect.render_portraits(self, tiles)
 	return scroll
 
 

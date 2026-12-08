@@ -387,7 +387,10 @@ func _draw() -> void:
 	if player.status.has("channel"):
 		tags.append(["TELEPORTING", Color(0.8, 0.7, 1.0)])
 	if player.drone != null and is_instance_valid(player.drone):
-		tags.append(["DRONE — aim to steer, FIRE to tag", Color(1.0, 0.75, 0.35)])
+		if player.drone.has_meta("guided"):
+			tags.append(["RECON BOLT — aim to steer. You are exposed!", Color(0.5, 0.85, 1.0)])
+		else:
+			tags.append(["DRONE — aim to steer, FIRE to tag", Color(1.0, 0.75, 0.35)])
 	for i in tags.size():
 		_text(Vector2(28 * u, sz.y - 84 * u - i * 20 * u), tags[i][0], int(15 * u), tags[i][1])
 	if player.kit and not Settings.use_touch_ui():

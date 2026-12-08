@@ -50,10 +50,11 @@
           "max": 3,
           "start": 0,
           "params": {
+            "color": [0.86, 0.91, 0.97],
             "radius": 2.2,
             "duration": 4.5,
-            "speed": 15.0,
-            "gravity": 9.0
+            "speed": 26.0,
+            "gravity": 12.0
           },
           "description": "Throw a small cloud that blocks vision for a few seconds."
         },
@@ -171,6 +172,7 @@
           "max": 3,
           "start": 1,
           "params": {
+            "color": [0.24, 0.25, 0.28],
             "radius": 4.1,
             "duration": 19.0,
             "range": 60.0,
@@ -270,6 +272,7 @@
           "max": 1,
           "start": 1,
           "params": {
+            "drive": 3.0,
             "pulses": 2,
             "interval": 1.2,
             "radius": 30.0,
@@ -280,7 +283,7 @@
             "recharge": 40.0,
             "health": 80
           },
-          "description": "Fire a recon ball that pings every enemy in its line of sight on the map, twice. The ball can be shot down (80 HP), in the air or after it lands.",
+          "description": "Fire a recon ball and steer it for 3 seconds (you stand still and can be shot). It then pings every enemy in its line of sight on the map, twice. The ball can be shot down (80 HP).",
           "signature": true
         },
         "X": {
@@ -447,8 +450,8 @@
           "max": 2,
           "start": 1,
           "params": {
-            "pop_time": 0.65,
-            "speed": 16.0,
+            "pop_time": 0.4,
+            "speed": 27.0,
             "curve_deg": 85.0,
             "blind": 1.1,
             "range": 35.0,
@@ -559,14 +562,13 @@
           "max": 2,
           "start": 2,
           "params": {
-            "color": [0.17, 0.07, 0.29],
-            "hollow": true,
+            "color": [0.15, 0.06, 0.26],
             "radius": 4.0,
             "duration": 15.0,
             "range": 50.0,
             "recharge": 30.0
           },
-          "description": "Place a hollow dark purple veil anywhere within range: you can see right into it and through it. Two charges that recharge over time.",
+          "description": "Place a dark purple smoke anywhere within range. Two charges that recharge over time.",
           "signature": true
         },
         "X": {
@@ -668,17 +670,17 @@
           "signature": true
         },
         "X": {
-          "name": "Cataclysm",
-          "type": "cataclysm",
-          "targeting": "map_one",
+          "name": "Rolling Thunder",
+          "type": "rolling_thunder",
+          "targeting": "aim",
           "params": {
-            "radius": 10.0,
-            "delay": 2.0,
-            "concuss": 4.0,
-            "range": 999.0
+            "length": 30.0,
+            "angle": 22.5,
+            "delay": 1.0,
+            "concuss": 6.0,
+            "knockup": 5.0
           },
-          "description": "Pick a spot on the map: 2 seconds later a quake hits a 10 m radius there. Enemies inside are dazed for 4 seconds and lose all their shield armour.",
-          "map_hint": "tap where the quake should hit (2 s warning), then CONFIRM"
+          "description": "A huge cone-shaped quake that knocks up and dazes every enemy in front of you."
         }
       }
     },

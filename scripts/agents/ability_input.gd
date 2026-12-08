@@ -23,7 +23,34 @@ const HELD_KINDS := {"trap": "trap", "throw_smoke": "throw", "stun_grenade": "th
 	"seeker": "throw", "recon_gun": "throw", "drone": "drone"}
 
 
+var _preview: TelePreview
+
+
+## Ring where the held teleport (Foresight / Zap Rift) will land, and a marker on each ledge in range.
+func _update_preview() -> void:
+	var show := false
+	if player != null and world != null and player.kit != null and player.health.alive and holding != "":
+		var ab := player.kit.ability(holding)
+		var type := str(ab.get("type", ""))
+		if type == "teleport_short" or (type == "rendezvous" and world.anchor_of(player) == null):
+			var reach := float(ab.get("params", {}).get("range", 20.0))
+			var dest := world.aim_spot(player.eye_position(), player.aim_direction(), reach)
+			var col := Color(0.62, 0.3, 1.0) if type == "teleport_short" else Color(1.0, 0.8, 0.3)
+			var ledges: Array = []
+			for top in Perch.tops(get_tree()):
+				if Vector2(top.x - player.global_position.x, top.z - player.global_position.z).length() <= reach + AbilityWorld.ANCHOR_RANGE_SLACK:
+					ledges.append(top)
+			if _preview == null:
+				_preview = TelePreview.new()
+				add_child(_preview)
+			_preview.show_at(dest, col, ledges)
+			show = true
+	if not show and _preview != null:
+		_preview.hide_all()
+
+
 func _process(_dt: float) -> void:
+	_update_preview()
 	var slot := PlayerInput.consume_ability()
 	var swipe := PlayerInput.consume_swipe()
 	var put_away := PlayerInput.consume_put_away()
@@ -48,7 +75,7 @@ func _process(_dt: float) -> void:
 			release_held()
 			_activate(go, {})
 	_fire_was = PlayerInput.fire_held
-	var drone_active := player.drone != null and is_instance_valid(player.drone)
+	var drone_active := player.drone != null and is_instance_valid(player.drone) and not player.drone.has_meta("guided")
 	if drone_active:
 		if PlayerInput.fire_held and not _dart_lock:
 			_dart_lock = true
@@ -124,16 +151,33 @@ func _pressed(slot: String, drone_active: bool) -> void:
 	var ab := kit.ability(slot)
 	var title := str(ab.get("name", "That ability"))
 	if _scoped() and not drone_active:
-		_deny("Can't use abilities while aiming down sights")
-		return
+		# The ability still plays; it just takes you out of the scope.
+		PlayerInput.ads_active = false
+		if player.weapons.ads and player.weapons.has_method("set_ads"):
+			player.weapons.set_ads(false)
 	if holding != "" and holding != slot:
 		release_held()
 	if world and not world.pre_round_allowed(ab):
 		_deny("%s can't be used before the round starts" % title)
 		return
 	var type := str(ab.get("type", ""))
+	# Ultimate weapon already in the bag (Innate Hunter): the ultimate icon just takes it out again.
+	if type == "ult_weapon" and player.weapons.ult_weapon_id() == str(ab.get("params", {}).get("weapon", "?")):
+		if player.weapons.current != 3:
+			player.weapons.equip(3)
+		return
 	if type == "rendezvous" and world:
 		_pressed_rift(slot, ab)
+		return
+	if type == "teleport_short":
+		# Foresight: take it out (a purple ring shows where you will land), tap again to go.
+		if holding == slot:
+			release_held()
+			_activate(slot, {})
+		elif kit.can_use(slot):
+			_hold(slot, "rift")
+		else:
+			_deny("%s: no charges" % title)
 		return
 	# A placed trap can be picked back up even with no charges left.
 	var placed: Node3D = world.trap_of(player) if type == "trap" and world else null
@@ -193,7 +237,7 @@ func _pressed_rift(slot: String, ab: Dictionary) -> void:
 	var d := _flat_distance(anchor, player)
 	var reach := float(ab.get("params", {}).get("range", 20.0))
 	if d > AbilityWorld.ANCHOR_PICKUP_RANGE:
-		if d > reach:
+		if d > reach + AbilityWorld.ANCHOR_RANGE_SLACK:
 			_deny("Rift out of range (%d m, max %d m)" % [int(d), int(reach)])
 			return
 		if not player.kit.can_use(slot):
@@ -230,7 +274,7 @@ func _note_rift() -> void:
 				var d := _flat_distance(anchor, player)
 				if d <= AbilityWorld.ANCHOR_PICKUP_RANGE:
 					note = "PICK UP"
-				elif d > float(ab.get("params", {}).get("range", 20.0)):
+				elif d > float(ab.get("params", {}).get("range", 20.0)) + AbilityWorld.ANCHOR_RANGE_SLACK:
 					note = "TOO FAR"
 				else:
 					note = "TELEPORT"

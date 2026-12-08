@@ -151,7 +151,7 @@ func _build_choose() -> void:
 	_content.add_child(_button("BACK", func():
 		Net.leave()
 		Net.stop_discovery()
-		get_tree().change_scene_to_file("res://scenes/main.tscn")))
+		LoadingScreen.go(get_tree(), "res://scenes/main.tscn")))
 	_status = _label("", 18)
 	_content.add_child(_status)
 

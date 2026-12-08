@@ -428,7 +428,7 @@ func _phoenix_tests() -> void:
 
 
 func _breach_omen_tests() -> void:
-	section("Fault Spike & Cataclysm (Tremor)")
+	section("Fault Spike & Rolling Thunder (Tremor)")
 	await _reset_world()
 	rs.set_agent("tremor")
 	_place_player(bot.global_position + Vector3(0, 0, 15))
@@ -448,12 +448,11 @@ func _breach_omen_tests() -> void:
 		"targets outside the strip are untouched")
 	await _reset_world()
 	bot.health.reset(50)
-	check(w.activate(p, "X", {"targets": [bot.global_position + Vector3(3, 0, 0)]}), "Cataclysm cast on the map")
-	await _wait(_secs(1.5))
-	check(not bot.status.has("concuss") and bot.health.armor == 50, "nothing before the 2 s warning")
+	check(w.activate(p, "X", {"origin": p.eye_position(), "dir": p.aim_direction()}), "Rolling Thunder cast in front of you")
+	await _wait(_secs(0.6))
+	check(not bot.status.has("concuss"), "nothing before the 1 s delay")
 	await _wait(_secs(0.7))
-	check(bot.status.has("concuss") and bot.status.time_left("concuss") > 3.0, "Cataclysm dazes for 4 s")
-	check(bot.health.armor == 0, "and breaks all their shield armour")
+	check(bot.status.has("concuss") and bot.status.time_left("concuss") > 3.0, "Rolling Thunder dazes everyone in the cone")
 	await _wait(_secs(1.0))
 
 	section("Seismic Charge (Tremor)")

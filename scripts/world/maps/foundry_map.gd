@@ -70,6 +70,8 @@ const COVER := [
 ]
 
 # Plant zones in XZ: [x0, x1, z0, z1]
+const PERCHES := [[-37.0, -21.0], [37.0, -21.0], [-27.0, -26.5], [27.0, -26.5]]
+
 const PLANT_ZONES := {"A": [-40, -24, -26, -8], "B": [24, 40, -26, -8]}
 
 const WAYPOINTS := {
@@ -207,6 +209,9 @@ func build() -> void:
 	for c in COVER:
 		var mat: Material = _mats["crate"] if c[3] < 2.5 else _mats["wall_dark"]
 		proto_visuals.append(WorldStyle.static_box(self, Vector3(c[0], c[3] * 0.5, c[1]), Vector3(c[2], c[3], c[4]), mat))
+	# Ledges Vatic and Deon can teleport onto (one on each site's outer edge, one in each heaven path).
+	for pr in PERCHES:
+		Perch.make(self, Vector2(pr[0], pr[1]), Vector3(2.6, 2.8, 2.6))
 	_labels()
 	_build_graph()
 	set_barriers(true)

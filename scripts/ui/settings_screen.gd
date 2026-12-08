@@ -398,7 +398,7 @@ func _profile_tab() -> Control:
 	tut.pressed.connect(func():
 		GameData.start_tutorial = true
 		Net.leave()
-		get_tree().change_scene_to_file("res://scenes/range.tscn"))
+		LoadingScreen.go(get_tree(), "res://scenes/range.tscn"))
 	v.add_child(tut)
 	return v.get_parent()
 

@@ -571,7 +571,8 @@ func _close() -> void:
 
 
 ## Portrait tiles: each agent rendered once, head and shoulders, in a tiny off-screen viewport.
-func _render_portraits() -> void:
+## Renders any missing agent portraits under `host` (also used by the training menu). `tiles` = id -> Button to fill in.
+static func render_portraits(host: Node, tiles: Dictionary = {}) -> void:
 	var missing: Array = []
 	for id in GameData.agent_order:
 		if not _portraits.has(id):
@@ -582,7 +583,7 @@ func _render_portraits() -> void:
 	vp.size = Vector2i(160, 160)
 	vp.own_world_3d = true
 	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	add_child(vp)
+	host.add_child(vp)
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
@@ -606,7 +607,7 @@ func _render_portraits() -> void:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	for id in missing:
-		if not is_inside_tree():
+		if not host.is_inside_tree():
 			return
 		var def := GameData.agent(id)
 		var pal: Array = def.get("palette", {}).get("secondary", [0.3, 0.3, 0.4])
@@ -617,7 +618,7 @@ func _render_portraits() -> void:
 			anim.play("idle")
 			anim.seek(0.2, true)
 		vp.add_child(body)
-		await get_tree().process_frame     # let the idle pose apply before the shot
+		await host.get_tree().process_frame     # let the idle pose apply before the shot
 		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
@@ -625,6 +626,10 @@ func _render_portraits() -> void:
 		body.queue_free()
 		if img != null and not img.is_empty():
 			_portraits[id] = ImageTexture.create_from_image(img)
-			if _tiles.has(id) and is_instance_valid(_tiles[id]):
-				(_tiles[id] as Button).icon = _portraits[id]
+			if tiles.has(id) and is_instance_valid(tiles[id]):
+				(tiles[id] as Button).icon = _portraits[id]
 	vp.queue_free()
+
+
+func _render_portraits() -> void:
+	await AgentSelect.render_portraits(self, _tiles)

@@ -70,9 +70,9 @@ func _ready() -> void:
 	col.add_child(_choice("diff", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], _diff))
 	col.add_child(_section("MORE"))
 	col.add_child(_big_button("PLAY WITH FRIENDS", Color(0.85, 0.55, 0.2), func():
-		get_tree().change_scene_to_file("res://scenes/lobby.tscn")))
+		LoadingScreen.go(get_tree(), "res://scenes/lobby.tscn")))
 	col.add_child(_big_button("TRAINING", Color(0.25, 0.6, 0.7), func():
-		get_tree().change_scene_to_file("res://scenes/range.tscn")))
+		LoadingScreen.go(get_tree(), "res://scenes/range.tscn")))
 
 	# Top right: settings + credits
 	var tr := HBoxContainer.new()
@@ -263,7 +263,7 @@ func _show_credits() -> void:
 func open_tutorial() -> void:
 	Net.leave()
 	GameData.start_tutorial = true
-	get_tree().change_scene_to_file("res://scenes/range.tscn")
+	LoadingScreen.go(get_tree(), "res://scenes/range.tscn")
 
 
 ## First launch: offer the tutorial once.

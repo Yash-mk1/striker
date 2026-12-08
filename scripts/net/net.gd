@@ -197,7 +197,7 @@ func return_to_lobby() -> void:
 	in_match = false
 	cur_match = null
 	_rpc_to_lobby.rpc()
-	get_tree().change_scene_to_file("res://scenes/lobby.tscn")
+	LoadingScreen.go(get_tree(), "res://scenes/lobby.tscn")
 	_push_lobby.call_deferred()
 
 
@@ -293,7 +293,7 @@ func _end_session(reason: String) -> void:
 	session_ended.emit(reason)
 	if was_match:
 		Events.toast.emit(reason)
-		get_tree().change_scene_to_file("res://scenes/lobby.tscn")
+		LoadingScreen.go(get_tree(), "res://scenes/lobby.tscn")
 
 
 # --- Connection events -------------------------------------------------------------------------
@@ -549,7 +549,7 @@ func _rpc_start(cfg: Dictionary) -> void:
 func _rpc_to_lobby() -> void:
 	in_match = false
 	cur_match = null
-	get_tree().change_scene_to_file("res://scenes/lobby.tscn")
+	LoadingScreen.go(get_tree(), "res://scenes/lobby.tscn")
 
 
 @rpc("any_peer", "call_remote", "reliable")

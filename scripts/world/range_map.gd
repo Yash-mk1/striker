@@ -31,6 +31,9 @@ func build() -> void:
 		_box(w[0], w[1], "wall")
 
 	_spawn_area()
+	# Ledges to practise Foresight and Zap Rift on: you can only get up there by teleporting.
+	for pr in [[-12.0, -2.0], [12.0, -10.0], [-30.0, -28.0], [30.0, -40.0]]:
+		Perch.make(self, Vector2(pr[0], pr[1]), Vector3(3.0, 2.8, 3.0))
 	_spray_wall()
 	_lanes()
 	_penetration_section()

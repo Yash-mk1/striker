@@ -50,6 +50,12 @@ func _ready() -> void:
 	tactical.world = world
 	ui.add_child(tactical)
 	tactical.closed.connect(func(): touch.visible = Settings.use_touch_ui())
+	var mini := RangeMinimap.new()
+	mini.player = player
+	mini.world = world
+	mini.areas = tactical.areas
+	mini.bounds = tactical.bounds
+	ui.add_child(mini)
 	ability_input = AbilityInput.new()
 	ability_input.player = player
 	ability_input.world = world
@@ -98,7 +104,19 @@ func _process(_dt: float) -> void:
 
 ## Training: switch agent any time; every ability is free and refills, ultimate always ready.
 func set_agent(id: String) -> void:
+	# Everything the last agent had going dies with the switch: devices, zones, walls, held items, the ult.
+	if ability_input != null:
+		ability_input.release_held()
+	if world != null:
+		world.clear_all()
+	if player.drone != null and is_instance_valid(player.drone):
+		player.drone = null
+	player.status.clear()
 	player.set_agent(id, true)
+	# Back to the start of the range with the new agent.
+	if map != null and player.spawn_transform != Transform3D():
+		player.global_transform = map.player_spawn
+		player.velocity = Vector3.ZERO
 	Events.toast.emit("Agent: %s (%s)" % [GameData.agent(id).get("name", id), GameData.agent(id).get("role", "")])
 
 

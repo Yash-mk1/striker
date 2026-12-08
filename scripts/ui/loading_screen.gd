@@ -53,6 +53,8 @@ static func go(tree: SceneTree, scene_path: String) -> void:
 ## Everything worth having in memory before the first frame of a match.
 static func preload_list(scene_path: String) -> Array:
 	var out := [scene_path]
+	if not (scene_path.ends_with("match.tscn") or scene_path.ends_with("range.tscn")):
+		return out.filter(func(p): return ResourceLoader.exists(p))   # menus: nothing heavy to warm up
 	for id in GameData.agent_order:
 		out.append(AgentVisuals.model_path({"id": id}))
 	var dir := DirAccess.open("res://models/weapons")

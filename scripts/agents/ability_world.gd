@@ -135,7 +135,8 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 	match str(ab.get("type", "")):
 		"throw_smoke":
 			kit.consume(slot)
-			_throw(origin, dir, p, team, cid, {"kind": "smoke", "radius": p.radius, "duration": p.duration, "team": team})
+			_throw(origin, dir, p, team, cid, {"kind": "smoke", "radius": p.radius, "duration": p.duration, "team": team,
+				"color": p.get("color", [0.86, 0.91, 0.97])})
 		"molly":
 			kit.consume(slot)
 			_throw(origin, dir, p, team, cid, {"kind": "area", "style": "fire", "radius": p.radius,
@@ -261,7 +262,12 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 			# Stand next to it and press again to pick it up (then place it somewhere else).
 			var anchor := anchor_of(caster)
 			if anchor == null:
-				var a := spawn({"kind": "anchor", "pos": Vector3(caster.global_position.x, 0.0, caster.global_position.z),
+				# Placed where you aim (floor or the top of a ledge), within range.
+				var spot := _aim_ground(origin, dir, float(p.range)) if aim.has("dir") \
+					else caster.global_position + Vector3(0, 0.05, 0)     # no aim given (bots, scripts): at the feet
+				if spot == Vector3.INF:
+					return false
+				var a := spawn({"kind": "anchor", "pos": spot - Vector3(0, 0.05, 0),
 					"team": team, "caster": cid, "range": p.range})
 				caster.set_meta("anchor", a)
 				return true
@@ -273,7 +279,7 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 				anchor.finish()
 				Sfx.play_at("equip", caster.global_position, 0.0, 1.1)
 				return true
-			if dist > float(p.range):
+			if dist > float(p.range) + ANCHOR_RANGE_SLACK:
 				return false   # out of range: can't teleport
 			if not kit.can_use(slot):
 				return false
@@ -349,6 +355,7 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 			kit.consume(slot)
 			spawn({"kind": "projectile", "pos": origin + dir * 0.5, "vel": dir * float(p.speed), "gravity": float(p.gravity),
 				"bounces": int(p.get("bounces", 0)), "team": team, "caster": cid, "hp": p.health, "size": 0.2, "look": "recon",
+				"drive": float(p.get("drive", 0.0)),
 				"payload": {"kind": "pulse", "radius": p.radius, "pulses": p.pulses, "interval": p.interval,
 					"reveal": p.reveal, "team": team, "hp": p.health}})
 		"seeker":
@@ -585,15 +592,28 @@ static func _tele_color(style: String) -> Color:
 func _aim_ground(origin: Vector3, dir: Vector3, reach: float) -> Vector3:
 	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * reach, 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		var col: Object = hit.collider
+		# Aiming at the top of a ledge: land right there.
+		if col != null and col is Node and (col as Node).has_meta("perch") and (hit.normal as Vector3).y > 0.7:
+			return hit.position + Vector3(0, 0.05, 0)
 	var p: Vector3 = (hit.position - dir * 0.6) if not hit.is_empty() else origin + dir * reach
 	return _ground_at(p)
 
 
-## Floor height below `p` if it is open floor (not on top of a wall).
+## Where a teleport / placed rift would land for this aim (Vector3.INF = nowhere valid).
+func aim_spot(origin: Vector3, dir: Vector3, reach: float) -> Vector3:
+	return _aim_ground(origin, dir, reach)
+
+
+## Floor height below `p` if it is open floor or the top of a ledge (not on top of a wall).
 func _ground_at(p: Vector3) -> Vector3:
 	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 6.0, p.z), Vector3(p.x, -2.0, p.z), 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty() or hit.position.y > 1.3:
+	if hit.is_empty():
+		return Vector3.INF
+	var ledge: bool = hit.collider != null and hit.collider is Node and (hit.collider as Node).has_meta("perch")
+	if hit.position.y > 1.3 and not ledge:
 		return Vector3.INF
 	return hit.position + Vector3(0, 0.05, 0)
 
@@ -611,6 +631,8 @@ func pre_round_allowed(ab: Dictionary) -> bool:
 
 
 const TRAP_PICKUP_RANGE := 5.0
+## The rift reaches a little further than the number shown (20 m shown, 21.5 m real), so '20 / 20' never refuses.
+const ANCHOR_RANGE_SLACK := 1.5
 const ANCHOR_PICKUP_RANGE := 2.5
 
 
@@ -950,7 +972,7 @@ class SmokeCloud extends Effect:
 
 	func build() -> void:
 		radius = float(spec.radius)
-		hollow = bool(spec.get("hollow", false))
+		hollow = false
 		if hollow:
 			_build_hollow()
 			return
@@ -966,48 +988,32 @@ class SmokeCloud extends Effect:
 		var tint: Array = spec.get("color", [])
 		if tint.size() == 3:
 			color = Color(float(tint[0]), float(tint[1]), float(tint[2]))
-		mat.albedo_color = Color(color.darkened(0.3), 1.0)
-		mat.albedo_texture = Vfx.tex("smoke")
-		mat.uv1_triplanar = true
-		mat.uv1_scale = Vector3.ONE * (0.5 / maxf(radius * 0.25, 0.5))
+		# Valorant look: one clean, smooth sphere in a single flat colour, lit from inside so no side goes black,
+		# with only a soft wispy fringe drifting at the edge.
+		mat.albedo_color = Color(color, 1.0)
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mat.roughness = 1.0
+		mat.emission_enabled = true
+		mat.emission = color.lightened(0.05)
+		mat.emission_energy_multiplier = 0.55
 		mat.rim_enabled = true
-		mat.rim = 0.4 if color == GREY else 0.08     # a bright edge would wash out a dark smoke
+		mat.rim = 0.5
+		mat.rim_tint = 0.0 if color.v > 0.5 else 0.8
 		_mesh.material_override = mat
 		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_mesh.position.y = radius * 0.55
-		_mesh.scale = Vector3(1, 0.85, 1) * 0.1
-		(_mesh.mesh as SphereMesh).radius = radius * 0.8
-		(_mesh.mesh as SphereMesh).height = radius * 1.6
+		_mesh.position.y = radius * 0.5
+		_mesh.scale = Vector3.ONE * 0.1
+		(_mesh.mesh as SphereMesh).radius = radius
+		(_mesh.mesh as SphereMesh).height = radius * 2.0
 		add_child(_mesh)
-		# Billowy cumulus look: a ring of overlapping lobes around the core, each a touch different in size.
-		var rng := RandomNumberGenerator.new()
-		rng.seed = int(absf(global_position.x * 131.0 + global_position.z * 71.0)) + 7
-		for i in 14:
-			var lobe := MeshInstance3D.new()
-			var lm := SphereMesh.new()
-			var lr := radius * rng.randf_range(0.34, 0.52)
-			lm.radius = lr
-			lm.height = lr * 2.0
-			lm.radial_segments = 14
-			lm.rings = 7
-			lobe.mesh = lm
-			lobe.material_override = mat
-			lobe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var a := rng.randf() * TAU
-			var el := rng.randf_range(-0.55, 1.0)
-			var rr := radius * 0.62
-			lobe.position = Vector3(cos(a) * cos(el), sin(el) * 0.85, sin(a) * cos(el)) * rr
-			_mesh.add_child(lobe)
 		var tw := _mesh.create_tween()
-		tw.tween_property(_mesh, "scale", Vector3(1, 0.85, 1), 0.9).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		# Canister pop: a ground dust ring and a quick jet of grey puffs.
-		Vfx.shock_ring(self, radius * 1.1, Color(color.lightened(0.4), 0.55), 0.7, 0.08)
-		Vfx.emitter(self, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 18, "life": 1.2, "size": Vector2(1.4, 1.4), "one_shot": true,
+		tw.tween_property(_mesh, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		# Canister pop: a ground dust ring and a quick jet of puffs in the smoke's own colour.
+		Vfx.shock_ring(self, radius * 1.1, Color(color.lightened(0.3), 0.5), 0.5, 0.08)
+		Vfx.emitter(self, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 14, "life": 0.9, "size": Vector2(1.2, 1.2), "one_shot": true,
 			"burst": 0.9, "shape": "point", "dir": Vector3.UP, "spread": 85.0, "vel": Vector2(radius * 0.8, radius * 2.0),
 			"damping": 2.0, "scale": Vector2(0.7, 1.4), "spin": 40.0,
-			"colors": Vfx.ramp([[0.0, Color(color.lightened(0.4), 0.0)], [0.12, Color(color.lightened(0.4), 0.8)], [1.0, Color(color, 0.0)]]),
+			"colors": Vfx.ramp([[0.0, Color(color, 0.0)], [0.12, Color(color, 0.8)], [1.0, Color(color, 0.0)]]),
 			"pos": Vector3(0, 0.4, 0)})
 		# Vision blocker (bots' line-of-sight rays); bullets and movement pass through.
 		_body = StaticBody3D.new()
@@ -1017,7 +1023,7 @@ class SmokeCloud extends Effect:
 		var sh := SphereShape3D.new()
 		sh.radius = radius * 0.95
 		cs.shape = sh
-		cs.position.y = radius * 0.55
+		cs.position.y = radius * 0.5
 		_body.add_child(cs)
 		add_child(_body)
 		_billow = Vfx.smoke_billow(self, radius, color)
@@ -1301,9 +1307,20 @@ class Projectile extends Effect:
 	var health: HealthComponent
 	var _destroyed := false
 	var _bolt: Node3D = null
+	var _drive := 0.0               # seconds you can steer it (Recon Gun); your body stands still and can be shot
+	var _driver: Node = null
 
 	func build() -> void:
 		vel = spec.vel
+		_drive = float(spec.get("drive", 0.0))
+		if _drive > 0.0 and authority:
+			var c := caster()
+			if c is Player and c.health.alive:
+				_driver = c
+				c.drone = self
+				set_meta("guided", true)
+			else:
+				_drive = 0.0
 		bounces = int(spec.bounces)
 		team = int(spec.get("team", -1))
 		duration = 4.0
@@ -1350,14 +1367,32 @@ class Projectile extends Effect:
 	func _destroy() -> void:
 		if _destroyed:
 			return
+		_release_driver()
 		_destroyed = true
 		Effects.impact(world, global_position, Vector3.UP)
 		Sfx.play_at("hit_head", global_position, 0.0, 0.6)
 		super.finish()     # gone: no payload
 
+	func _release_driver() -> void:
+		if _driver != null and is_instance_valid(_driver) and _driver.drone == self:
+			_driver.drone = null
+		_driver = null
+
 	func step(dt: float) -> void:
 		var from := global_position
-		vel.y -= float(spec.gravity) * dt
+		if _drive > 0.0:
+			if _driver == null or not is_instance_valid(_driver) or not _driver.health.alive or t >= _drive:
+				_drive = 0.0
+				_release_driver()
+			else:
+				# Steer toward where you look, at a fixed speed, no gravity.
+				var spd := vel.length()
+				var want: Vector3 = _driver.aim_direction()
+				vel = vel.normalized().slerp(want, clampf(dt * 4.0, 0.0, 1.0)).normalized() * spd
+				if vel.length() > 0.5:
+					look_at(global_position + vel, Vector3.UP if absf(vel.normalized().y) < 0.98 else Vector3.RIGHT)
+		if _drive <= 0.0:
+			vel.y -= float(spec.gravity) * dt
 		var to := from + vel * dt
 		var q := PhysicsRayQueryParameters3D.create(from, to, 1)
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
@@ -1383,6 +1418,7 @@ class Projectile extends Effect:
 	func _land() -> void:
 		if is_queued_for_deletion() or _destroyed:
 			return
+		_release_driver()
 		if authority:
 			var payload: Dictionary = (spec.payload as Dictionary).duplicate(true)
 			payload["pos"] = Vector3(global_position.x, maxf(global_position.y - 0.05, 0.0), global_position.z)
@@ -2541,8 +2577,8 @@ class StunBurst extends Effect:
 		var stun := float(spec.stun)
 		var c := caster()
 		for b in bodies_in(r, 3.0):
-			if not enemy_of_team(b) or b == c:
-				continue
+			if not enemy_of_team(b) and b != c:
+				continue     # the blast catches you too, if you are close
 			var near := Vector2(b.global_position.x - global_position.x, b.global_position.z - global_position.z).length() < 2.5
 			if not near and not world._clear_line(global_position + Vector3(0, 0.4, 0), b.global_position + Vector3(0, 1.2, 0)) \
 					and not world._clear_line(global_position + Vector3(0, 0.4, 0), b.global_position + Vector3(0, 1.6, 0)):
