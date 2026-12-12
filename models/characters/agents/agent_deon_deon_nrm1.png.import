@@ -2,21 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cs1j0w3lbuqgr"
-path.s3tc="res://.godot/imported/gun_raptor_raptor_col9.jpg-3266b78b5e99a9edc9183f1685cc1d9c.s3tc.ctex"
-path.etc2="res://.godot/imported/gun_raptor_raptor_col9.jpg-3266b78b5e99a9edc9183f1685cc1d9c.etc2.ctex"
+uid="uid://dva8otvqt7ljf"
+path.s3tc="res://.godot/imported/agent_deon_deon_nrm1.png-01006dee270659071866a8f66692d2e4.s3tc.ctex"
+path.etc2="res://.godot/imported/agent_deon_deon_nrm1.png-01006dee270659071866a8f66692d2e4.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "ee93ca101e8b481e3c6919428c7c632a"
+"md5": "e7d087e7f36347a15817561a1d626250"
 }
 
 [deps]
 
-source_file="res://models/weapons/gun_raptor_raptor_col9.jpg"
-dest_files=["res://.godot/imported/gun_raptor_raptor_col9.jpg-3266b78b5e99a9edc9183f1685cc1d9c.s3tc.ctex", "res://.godot/imported/gun_raptor_raptor_col9.jpg-3266b78b5e99a9edc9183f1685cc1d9c.etc2.ctex"]
+source_file="res://models/characters/agents/agent_deon_deon_nrm1.png"
+dest_files=["res://.godot/imported/agent_deon_deon_nrm1.png-01006dee270659071866a8f66692d2e4.s3tc.ctex", "res://.godot/imported/agent_deon_deon_nrm1.png-01006dee270659071866a8f66692d2e4.etc2.ctex"]
 
 [params]
 
@@ -26,7 +26,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=2
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
@@ -41,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=512
 detect_3d/compress_to=0

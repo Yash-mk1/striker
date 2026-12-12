@@ -2,21 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b7tcmjdh1vmrb"
-path.s3tc="res://.godot/imported/agent_major_major_col0.png-e9b70afdbc7b0a3d331128d366141040.s3tc.ctex"
-path.etc2="res://.godot/imported/agent_major_major_col0.png-e9b70afdbc7b0a3d331128d366141040.etc2.ctex"
+uid="uid://bijpp43hp4mmo"
+path.s3tc="res://.godot/imported/agent_deon_deon_col0.jpg-1f76f84a81f769606408f3eac3bcf825.s3tc.ctex"
+path.etc2="res://.godot/imported/agent_deon_deon_col0.jpg-1f76f84a81f769606408f3eac3bcf825.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "46dfe2e25a304a58839fbb5b75359a06"
+"md5": "4f8ddd0e2072dff7a654e6bb514db4da"
 }
 
 [deps]
 
-source_file="res://models/characters/agents/agent_major_major_col0.png"
-dest_files=["res://.godot/imported/agent_major_major_col0.png-e9b70afdbc7b0a3d331128d366141040.s3tc.ctex", "res://.godot/imported/agent_major_major_col0.png-e9b70afdbc7b0a3d331128d366141040.etc2.ctex"]
+source_file="res://models/characters/agents/agent_deon_deon_col0.jpg"
+dest_files=["res://.godot/imported/agent_deon_deon_col0.jpg-1f76f84a81f769606408f3eac3bcf825.s3tc.ctex", "res://.godot/imported/agent_deon_deon_col0.jpg-1f76f84a81f769606408f3eac3bcf825.etc2.ctex"]
 
 [params]
 

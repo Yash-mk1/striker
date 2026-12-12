@@ -37,7 +37,7 @@ func _ready() -> void:
 	check(nrm_ok, "normal maps are compressed as normal maps")
 
 	print("-- agent models stay on the mobile budget")
-	for id in ["vatic", "tremor", "blaze", "shifa"]:
+	for id in ["vatic", "tremor", "blaze", "shifa", "major", "scout", "deon"]:
 		var inst: Node = load("res://models/characters/agents/agent_%s.glb" % id).instantiate()
 		var tris := 0
 		var draws := 0
@@ -50,6 +50,18 @@ func _ready() -> void:
 		check(tris <= 11000, "%s: %d triangles" % [id, tris])
 		check(draws <= 2, "%s: %d draw calls" % [id, draws])
 		inst.free()
+
+	var small := true
+	for f in DirAccess.get_files_at("res://models/characters/agents"):
+		if f.contains("_nrm") and f.ends_with(".import"):
+			small = small and FileAccess.get_file_as_string("res://models/characters/agents/" + f).contains("process/size_limit=512")
+	check(small, "agent normal maps are capped at 512 px")
+	var rifle: Node = load("res://models/weapons/gun_raptor.glb").instantiate()
+	var rifle_draws := 0
+	for mi in rifle.find_children("*", "MeshInstance3D", true, false):
+		rifle_draws += (mi as MeshInstance3D).mesh.get_surface_count()
+	check(rifle_draws == 1, "Raptor is one draw call (%d)" % rifle_draws)
+	rifle.free()
 
 	print("-- quality settings")
 	var vp := SubViewport.new()

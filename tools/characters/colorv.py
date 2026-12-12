@@ -15,6 +15,14 @@ col, ws = mv.sample(V, N)
 from scipy.spatial import cKDTree
 seen = ws > 1e-3
 tr = cKDTree(V[seen]); _, i = tr.query(V[~seen]); col[~seen] = col[seen][i]
+# then diffuse over the mesh so hidden areas (inner legs, flanks) blend instead of blotching
+from scipy import sparse
+e = np.vstack([m.edges_unique, m.edges_unique[:, ::-1]])
+A = sparse.csr_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(V), len(V)))
+hid = np.where(~seen)[0]
+Ah = A[hid]; deg = np.maximum(np.asarray(Ah.sum(1)), 1)
+for _ in range(400):
+    col[hid] = (Ah @ col) / deg
 print('seen', seen.mean())
 m.visual.vertex_colors = np.clip(col, 0, 255).astype(np.uint8)
 m.export(out)

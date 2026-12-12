@@ -2,21 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://by27ued7b7fsg"
-path.s3tc="res://.godot/imported/gun_raptor_raptor_orm4.jpg-bb8aed9535f3422826b8e8f2bea3338f.s3tc.ctex"
-path.etc2="res://.godot/imported/gun_raptor_raptor_orm4.jpg-bb8aed9535f3422826b8e8f2bea3338f.etc2.ctex"
+uid="uid://4ovorypogr87"
+path.s3tc="res://.godot/imported/gun_raptor_raptor_emi3.jpg-d4d4efbc66b0ea0adfa8f6469d46d2eb.s3tc.ctex"
+path.etc2="res://.godot/imported/gun_raptor_raptor_emi3.jpg-d4d4efbc66b0ea0adfa8f6469d46d2eb.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "f9067dfad7636c32036d00ac4cda48e4"
+"md5": "a6c7120c79b6f897fa9f431042fbc553"
 }
 
 [deps]
 
-source_file="res://models/weapons/gun_raptor_raptor_orm4.jpg"
-dest_files=["res://.godot/imported/gun_raptor_raptor_orm4.jpg-bb8aed9535f3422826b8e8f2bea3338f.s3tc.ctex", "res://.godot/imported/gun_raptor_raptor_orm4.jpg-bb8aed9535f3422826b8e8f2bea3338f.etc2.ctex"]
+source_file="res://models/weapons/gun_raptor_raptor_emi3.jpg"
+dest_files=["res://.godot/imported/gun_raptor_raptor_emi3.jpg-d4d4efbc66b0ea0adfa8f6469d46d2eb.s3tc.ctex", "res://.godot/imported/gun_raptor_raptor_emi3.jpg-d4d4efbc66b0ea0adfa8f6469d46d2eb.etc2.ctex"]
 
 [params]
 

@@ -11,3 +11,13 @@ two Godot scripts, run in a separate scratch project that holds the original dow
 They are saved as `.txt` so the game project doesn't try to compile them.
 To redo a gun: put the source in the scratch project, adjust its entry in `SPECS` / `MARKS`,
 run `godot --headless -s export.gd`.
+
+## Draw calls: one material per gun
+
+`gun_raptor.glb` came with 14 materials (14 draw calls for every Raptor on screen). `atlas_gun.py`
+packs them into one atlas without changing the look or the triangles. Run it again if the Raptor is
+ever re-exported:
+
+    python3 -I tools/guns/atlas_gun.py models/weapons/gun_raptor.glb
+
+It needs numpy, pillow and pygltflib. The material-to-atlas slots are listed at the top of the script.

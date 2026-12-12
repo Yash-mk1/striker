@@ -2,21 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dvd3wayl5xcua"
-path.s3tc="res://.godot/imported/gun_raptor_raptor_orm8.jpg-6609bb152635a24bad0f619d7d4e508a.s3tc.ctex"
-path.etc2="res://.godot/imported/gun_raptor_raptor_orm8.jpg-6609bb152635a24bad0f619d7d4e508a.etc2.ctex"
+uid="uid://tw7ax2mq8bxf"
+path.s3tc="res://.godot/imported/agent_scout_scout_col0.jpg-4c156c64c2b209d9fa5bddd6021b24aa.s3tc.ctex"
+path.etc2="res://.godot/imported/agent_scout_scout_col0.jpg-4c156c64c2b209d9fa5bddd6021b24aa.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "df95f6a0675a7619b06ac97f02dceeda"
+"md5": "207029958dbc64dff47a0ff179c27794"
 }
 
 [deps]
 
-source_file="res://models/weapons/gun_raptor_raptor_orm8.jpg"
-dest_files=["res://.godot/imported/gun_raptor_raptor_orm8.jpg-6609bb152635a24bad0f619d7d4e508a.s3tc.ctex", "res://.godot/imported/gun_raptor_raptor_orm8.jpg-6609bb152635a24bad0f619d7d4e508a.etc2.ctex"]
+source_file="res://models/characters/agents/agent_scout_scout_col0.jpg"
+dest_files=["res://.godot/imported/agent_scout_scout_col0.jpg-4c156c64c2b209d9fa5bddd6021b24aa.s3tc.ctex", "res://.godot/imported/agent_scout_scout_col0.jpg-4c156c64c2b209d9fa5bddd6021b24aa.etc2.ctex"]
 
 [params]
 

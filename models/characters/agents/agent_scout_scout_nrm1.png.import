@@ -2,21 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b16s607ow3uey"
-path.s3tc="res://.godot/imported/gun_raptor_raptor_emi15.jpg-3e9eb8837d71ca2e6357136f56bd4244.s3tc.ctex"
-path.etc2="res://.godot/imported/gun_raptor_raptor_emi15.jpg-3e9eb8837d71ca2e6357136f56bd4244.etc2.ctex"
+uid="uid://dslcnbe58dtop"
+path.s3tc="res://.godot/imported/agent_scout_scout_nrm1.png-2af06c5d54d418d682e13bc53d9c598c.s3tc.ctex"
+path.etc2="res://.godot/imported/agent_scout_scout_nrm1.png-2af06c5d54d418d682e13bc53d9c598c.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "56a29d6a7939c5a7577d25735f1edf46"
+"md5": "2d216fa85b7c8e045e3cfd210fa381a6"
 }
 
 [deps]
 
-source_file="res://models/weapons/gun_raptor_raptor_emi15.jpg"
-dest_files=["res://.godot/imported/gun_raptor_raptor_emi15.jpg-3e9eb8837d71ca2e6357136f56bd4244.s3tc.ctex", "res://.godot/imported/gun_raptor_raptor_emi15.jpg-3e9eb8837d71ca2e6357136f56bd4244.etc2.ctex"]
+source_file="res://models/characters/agents/agent_scout_scout_nrm1.png"
+dest_files=["res://.godot/imported/agent_scout_scout_nrm1.png-2af06c5d54d418d682e13bc53d9c598c.s3tc.ctex", "res://.godot/imported/agent_scout_scout_nrm1.png-2af06c5d54d418d682e13bc53d9c598c.etc2.ctex"]
 
 [params]
 
@@ -26,7 +26,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=2
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
@@ -41,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=512
 detect_3d/compress_to=0
