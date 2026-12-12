@@ -141,6 +141,7 @@ static func _furnace_hall(b: Dictionary, root: Node3D) -> void:
 
 static func _sparks(pos: Vector3) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # particles never need the shadow pass
 	p.position = pos
 	p.amount = 24 if Settings.quality >= 2 else 12
 	p.lifetime = 1.4

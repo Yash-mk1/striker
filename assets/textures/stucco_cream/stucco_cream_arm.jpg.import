@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cm5d7dco8rhpy"
-path="res://.godot/imported/stucco_cream_arm.jpg-3a54e51b776177edd32f14a6e4c1162d.ctex"
+path.s3tc="res://.godot/imported/stucco_cream_arm.jpg-3a54e51b776177edd32f14a6e4c1162d.s3tc.ctex"
+path.etc2="res://.godot/imported/stucco_cream_arm.jpg-3a54e51b776177edd32f14a6e4c1162d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/stucco_cream/stucco_cream_arm.jpg"
-dest_files=["res://.godot/imported/stucco_cream_arm.jpg-3a54e51b776177edd32f14a6e4c1162d.ctex"]
+dest_files=["res://.godot/imported/stucco_cream_arm.jpg-3a54e51b776177edd32f14a6e4c1162d.s3tc.ctex", "res://.godot/imported/stucco_cream_arm.jpg-3a54e51b776177edd32f14a6e4c1162d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

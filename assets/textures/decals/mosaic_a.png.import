@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bf7lu17l5s6qi"
-path="res://.godot/imported/mosaic_a.png-2f45ded558bae37260980071226f97a2.ctex"
+path.s3tc="res://.godot/imported/mosaic_a.png-2f45ded558bae37260980071226f97a2.s3tc.ctex"
+path.etc2="res://.godot/imported/mosaic_a.png-2f45ded558bae37260980071226f97a2.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/decals/mosaic_a.png"
-dest_files=["res://.godot/imported/mosaic_a.png-2f45ded558bae37260980071226f97a2.ctex"]
+dest_files=["res://.godot/imported/mosaic_a.png-2f45ded558bae37260980071226f97a2.s3tc.ctex", "res://.godot/imported/mosaic_a.png-2f45ded558bae37260980071226f97a2.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

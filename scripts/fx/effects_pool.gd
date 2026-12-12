@@ -257,6 +257,7 @@ func sparks(pos: Vector3, normal: Vector3) -> void:
 	var p: CPUParticles3D
 	if _sparks.size() < SPARKS:
 		p = CPUParticles3D.new()
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # particles never need the shadow pass
 		p.emitting = false
 		p.one_shot = true
 		p.amount = 8
@@ -285,6 +286,7 @@ func puff(pos: Vector3, normal: Vector3) -> void:
 	var p: CPUParticles3D
 	if _puffs.size() < PUFFS:
 		p = CPUParticles3D.new()
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # particles never need the shadow pass
 		p.emitting = false
 		p.one_shot = true
 		p.amount = 10
@@ -381,6 +383,7 @@ func dust(pos: Vector3, normal: Vector3) -> void:
 func _soft_burst(amount: int, life: float, spread: float, v_min: float, v_max: float, mat: Material, size: float,
 		grow: float, tint: Color) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # particles never need the shadow pass
 	p.emitting = false
 	p.one_shot = true
 	p.amount = amount

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://pt3p152aklxq"
-path="res://.godot/imported/stucco_terracotta_arm.jpg-8b5dc8a58ed26209ef38246d556aadea.ctex"
+path.s3tc="res://.godot/imported/stucco_terracotta_arm.jpg-8b5dc8a58ed26209ef38246d556aadea.s3tc.ctex"
+path.etc2="res://.godot/imported/stucco_terracotta_arm.jpg-8b5dc8a58ed26209ef38246d556aadea.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/stucco_terracotta/stucco_terracotta_arm.jpg"
-dest_files=["res://.godot/imported/stucco_terracotta_arm.jpg-8b5dc8a58ed26209ef38246d556aadea.ctex"]
+dest_files=["res://.godot/imported/stucco_terracotta_arm.jpg-8b5dc8a58ed26209ef38246d556aadea.s3tc.ctex", "res://.godot/imported/stucco_terracotta_arm.jpg-8b5dc8a58ed26209ef38246d556aadea.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

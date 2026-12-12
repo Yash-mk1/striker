@@ -96,6 +96,7 @@ func _ready() -> void:
 	_reveal.rotation_degrees.z = 180
 	_reveal.position.y = 2.25
 	_reveal.visible = false
+	_reveal.ignore_occlusion_culling = true
 	add_child(_reveal)
 
 	_numbers = Node3D.new()

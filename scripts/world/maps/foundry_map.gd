@@ -215,8 +215,42 @@ func build() -> void:
 	_labels()
 	_build_graph()
 	set_barriers(true)
+	_build_occluders()
 	if not plain:
 		dressing_stats = FoundryDressing.apply(self)
+
+
+## Occlusion culling: an invisible box inside every wall block (and every tall cover box), so the
+## renderer skips whatever is completely hidden behind them (bots, props, effects, whole rooms).
+## The Mobile renderer has no depth prepass, so anything not culled is fully shaded even when a
+## wall is in front of it. Things that must show through walls (reveal arrows, ally pins) set
+## ignore_occlusion_culling. Boxes are shrunk a little so a wall never hides what touches it.
+const OCCLUDER_INSET := 0.06
+
+
+func _build_occluders() -> void:
+	var root := Node3D.new()
+	root.name = "Occluders"
+	add_child(root)
+	for r in wall_rects:
+		var rr: Rect2 = r
+		_occluder_box(root, Vector3(rr.position.x + rr.size.x * 0.5, WALL_HEIGHT * 0.5, rr.position.y + rr.size.y * 0.5),
+			Vector3(rr.size.x, WALL_HEIGHT, rr.size.y))
+	for c in COVER:
+		if float(c[3]) >= 2.5 and not is_statue_cover(c):
+			_occluder_box(root, Vector3(c[0], float(c[3]) * 0.5, c[1]), Vector3(c[2], c[3], c[4]))
+
+
+func _occluder_box(parent: Node3D, center: Vector3, size: Vector3) -> void:
+	var s := size - Vector3.ONE * OCCLUDER_INSET * 2.0
+	if s.x <= 0.2 or s.y <= 0.2 or s.z <= 0.2:
+		return
+	var occ := OccluderInstance3D.new()
+	var box := BoxOccluder3D.new()
+	box.size = s
+	occ.occluder = box
+	occ.position = center
+	parent.add_child(occ)
 
 
 func _tint(area: String, mat_key: String) -> void:

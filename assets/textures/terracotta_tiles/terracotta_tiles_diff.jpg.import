@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b52yavfdxmplb"
-path="res://.godot/imported/terracotta_tiles_diff.jpg-0c225980ab641d1c2b3fc065ce3ba430.ctex"
+path.s3tc="res://.godot/imported/terracotta_tiles_diff.jpg-0c225980ab641d1c2b3fc065ce3ba430.s3tc.ctex"
+path.etc2="res://.godot/imported/terracotta_tiles_diff.jpg-0c225980ab641d1c2b3fc065ce3ba430.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terracotta_tiles/terracotta_tiles_diff.jpg"
-dest_files=["res://.godot/imported/terracotta_tiles_diff.jpg-0c225980ab641d1c2b3fc065ce3ba430.ctex"]
+dest_files=["res://.godot/imported/terracotta_tiles_diff.jpg-0c225980ab641d1c2b3fc065ce3ba430.s3tc.ctex", "res://.godot/imported/terracotta_tiles_diff.jpg-0c225980ab641d1c2b3fc065ce3ba430.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

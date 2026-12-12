@@ -87,6 +87,11 @@ func _ready() -> void:
 	collision_layer = 8
 	collision_mask = 1
 	rng.randomize()
+	# Spread the bots' periodic work over different frames: with every bot looking for enemies on the
+	# same tick, all their vision raycasts landed in one frame (a CPU spike every 0.12 s on phones).
+	var phase := float(get_instance_id() % 16) / 16.0
+	_scan_t = 0.12 * phase
+	_abil_t = 0.5 * phase
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.35
 	cap.height = 1.85
@@ -136,6 +141,7 @@ func _ready() -> void:
 	_reveal.rotation_degrees.z = 180
 	_reveal.position.y = 2.25
 	_reveal.visible = false
+	_reveal.ignore_occlusion_culling = true    # drawn through walls: must not be culled by them
 	add_child(_reveal)
 
 	_tag = Label3D.new()
@@ -162,6 +168,7 @@ func _ready() -> void:
 	_ally_pin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ally_pin.position.y = 2.12
 	_ally_pin.visible = false
+	_ally_pin.ignore_occlusion_culling = true
 	add_child(_ally_pin)
 
 

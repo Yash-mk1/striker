@@ -223,6 +223,19 @@ their names and agents.
 - Characters (updated): agents are now built from Quaternius "Universal Base Characters [Standard]" (CC0). The old soldier body is gone; its idle / walk / run / crouch / death animations are retargeted onto the new bodies.
 - Credits: Quaternius guns CC0; Poly Haven textures CC0 (older assets under `assets/textures`).
 
+## Mobile performance pass (v0.2.5)
+
+Based on how PUBG Mobile, Fortnite mobile and Valorant stay smooth on phones (draw less, load less, tick smoothly, per-tier quality). Same picture; measured on the swiftplay benchmark (`tests/perf_bench.tscn`, Medium): **draw calls 482 -> 358, triangles 215k -> 159k**.
+
+- **New agent models.** Vatic, Tremor and Blaze are the new 10k-triangle builds (2 draw calls each instead of 4, half the triangles).
+- **GPU-compressed textures.** Agent skins, gun textures and the sunny-town map/sky textures were stored uncompressed on the GPU. They are now VRAM-compressed (ETC2/ASTC on phones): about 320 MB -> 80 MB of texture memory if everything is loaded, and much less memory bandwidth (heat). The embedded GLB images now get stable names (`<model>_<part><n>`) so their `.import` settings can live in the repo; the APK gets a bit bigger in exchange.
+- **Occlusion culling.** Every wall block and tall cover box has an invisible occluder, so bots, props and effects fully hidden behind walls are not drawn (the Mobile renderer has no depth prepass, so hidden things were shaded for nothing). Reveal arrows, ally pins and other through-wall markers are exempt.
+- **Mesh LOD per quality.** Low / Medium / High use LOD thresholds of 4 / 2 / 1 px, so simplified meshes take over sooner on weaker settings.
+- **Particles cast no shadows.** Sparks, smoke puffs, dust and ability particles skip the shadow pass.
+- **Bots think on different frames.** Their 0.12 s enemy scan and 0.5 s ability check used to land on the same physics tick for all nine bots; each bot now has its own phase.
+- **Menus at 30 FPS on phones.** Intro, main menu and lobby are capped at 30 FPS (or your cap if lower) so 90/120 Hz phones don't heat up before the match. The match and range use your FPS setting as before.
+- **Tests:** `tests/perf_opt_tests.tscn`.
+
 ## Smoother frame rate (v0.2.2)
 
 Frame-drop pass. Everything below keeps the picture the same; nothing was measured on a real phone yet, so turn on **Settings > Graphics > Show FPS** and send a screenshot of a bad moment (it now shows FPS, frame ms, worst frame, hitches, draw calls, triangles and the quality / auto-quality level).
@@ -312,6 +325,7 @@ godot --headless --fixed-fps 60 --path . res://tests/batch2_tests.tscn          
 godot --headless --fixed-fps 60 --path . res://tests/fix_tests.tscn                   # buy menu, map taps, crosshair, bot paths
 godot --headless --fixed-fps 60 --path . res://tests/rules_tests.tscn                 # pre-round, signatures, trap pickup, swipe flash, Zap Rift
 godot --headless --fixed-fps 60 --path . res://tests/ux_tests.tscn                    # settings, layout, tap pickup, hands, lobby, aim, quick buy, assist
+godot --headless --fixed-fps 60 --path . res://tests/perf_opt_tests.tscn              # compressed textures, occluders, LOD, particle shadows, bot phases
 # multiplayer: run both at once on one machine
 godot --headless --path . res://tests/net_test.tscn -- --role=host
 godot --headless --path . res://tests/net_test.tscn -- --role=client

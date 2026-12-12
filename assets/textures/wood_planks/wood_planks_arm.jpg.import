@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dlb080ih1q7os"
-path="res://.godot/imported/wood_planks_arm.jpg-c2d4b501e49ae3ca1e41a446a929ff2c.ctex"
+path.s3tc="res://.godot/imported/wood_planks_arm.jpg-c2d4b501e49ae3ca1e41a446a929ff2c.s3tc.ctex"
+path.etc2="res://.godot/imported/wood_planks_arm.jpg-c2d4b501e49ae3ca1e41a446a929ff2c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/wood_planks/wood_planks_arm.jpg"
-dest_files=["res://.godot/imported/wood_planks_arm.jpg-c2d4b501e49ae3ca1e41a446a929ff2c.ctex"]
+dest_files=["res://.godot/imported/wood_planks_arm.jpg-c2d4b501e49ae3ca1e41a446a929ff2c.s3tc.ctex", "res://.godot/imported/wood_planks_arm.jpg-c2d4b501e49ae3ca1e41a446a929ff2c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

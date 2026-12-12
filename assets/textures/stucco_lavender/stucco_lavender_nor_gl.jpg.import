@@ -3,25 +3,27 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dc1ff4yfepayr"
-path="res://.godot/imported/stucco_lavender_nor_gl.jpg-74414d478ac6d29b37bb38ac55ce1ebc.ctex"
+path.s3tc="res://.godot/imported/stucco_lavender_nor_gl.jpg-74414d478ac6d29b37bb38ac55ce1ebc.s3tc.ctex"
+path.etc2="res://.godot/imported/stucco_lavender_nor_gl.jpg-74414d478ac6d29b37bb38ac55ce1ebc.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/stucco_lavender/stucco_lavender_nor_gl.jpg"
-dest_files=["res://.godot/imported/stucco_lavender_nor_gl.jpg-74414d478ac6d29b37bb38ac55ce1ebc.ctex"]
+dest_files=["res://.godot/imported/stucco_lavender_nor_gl.jpg-74414d478ac6d29b37bb38ac55ce1ebc.s3tc.ctex", "res://.godot/imported/stucco_lavender_nor_gl.jpg-74414d478ac6d29b37bb38ac55ce1ebc.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=false
 mipmaps/limit=-1

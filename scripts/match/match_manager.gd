@@ -641,6 +641,7 @@ static func _add_pickup_hint(holder: Node3D, weapon_id: String) -> void:
 	lbl.text = "%s\nTAP TO PICK UP" % str(GameData.weapon(weapon_id).get("name", weapon_id)).to_upper()
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.no_depth_test = true
+	lbl.ignore_occlusion_culling = true
 	lbl.font_size = 28
 	lbl.pixel_size = 0.0028
 	lbl.outline_size = 8

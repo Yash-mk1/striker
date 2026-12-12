@@ -7,7 +7,7 @@ config_version=5
 
 config/name="IRONX"
 config/description="Private 5v5 tactical FPS for Android, played with friends over Wi-Fi"
-config/version="0.2.4"
+config/version="0.2.5"
 run/main_scene="res://scenes/intro.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 boot_splash/bg_color=Color(0.023529, 0.011765, 0.047059, 1)
@@ -76,6 +76,8 @@ common/max_physics_steps_per_frame=3
 3d/physics_engine="Jolt Physics"
 
 [rendering]
+
+occlusion_culling/use_occlusion_culling=true
 
 renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="mobile"

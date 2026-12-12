@@ -38,6 +38,30 @@ func _ready() -> void:
 	load_settings()
 	last_session_crashed = FileAccess.file_exists(RUN_FLAG)
 	_set_run_flag(true)
+	get_tree().scene_changed.connect(_on_scene_changed)
+	_on_scene_changed.call_deferred()
+
+
+## Menus (intro, main menu, lobby) don't need the match frame rate. Phones with 90/120 Hz screens
+## would otherwise run the 3D lobby at full refresh and warm up before the match even starts
+## (mobile shooters cap their lobbies the same way). The match and range set their own cap.
+const MENU_FPS := 30
+
+
+func menu_fps() -> int:
+	if not OS.has_feature("mobile"):
+		return fps_cap
+	return mini(MENU_FPS, fps_cap) if fps_cap > 0 else MENU_FPS
+
+
+func _on_scene_changed() -> void:
+	var sc := get_tree().current_scene
+	if sc == null:
+		return
+	var p := sc.scene_file_path
+	if p.ends_with("match.tscn") or p.ends_with("range.tscn"):
+		return
+	Engine.max_fps = menu_fps()
 
 
 ## A flag file exists while the game is in the foreground; a clean exit or going to the background
@@ -154,6 +178,7 @@ func apply_quality(vp: Viewport, sun: DirectionalLight3D) -> void:
 	Engine.max_fps = fps_cap
 	vp.scaling_3d_scale = base_render_scale()
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.mesh_lod_threshold = lod_threshold()
 	# One anti-aliasing method only: MSAA on Medium/High. (FXAA on top of MSAA was an extra full-screen
 	# pass for a barely visible gain, and Low has no AA at all; the render-scale upscale already softens edges.)
 	vp.msaa_3d = Viewport.MSAA_DISABLED if quality == 0 else Viewport.MSAA_2X
@@ -165,6 +190,13 @@ func apply_quality(vp: Viewport, sun: DirectionalLight3D) -> void:
 		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if quality >= 2 else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	apply_sun(sun)
 	apply_environment(vp.find_world_3d().environment if vp.find_world_3d() else null)
+
+
+## Mesh LOD: how many pixels of error a simplified mesh may show before the full one is used.
+## Higher = the auto-generated LODs (characters, guns, props) kick in closer. Like the mobile
+## shooters' per-tier LOD bias: Low swaps to simple meshes early, High keeps detail.
+func lod_threshold() -> float:
+	return [4.0, 2.0, 1.0][clampi(quality, 0, 2)]
 
 
 ## Shadow settings per quality: Low none, Medium one cascade, High two.

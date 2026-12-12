@@ -429,6 +429,7 @@ static func _crates(vp: Node) -> void:
 
 static func _dust(vp: Node) -> void:
 	var p := CPUParticles3D.new()
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # particles never need the shadow pass
 	p.amount = 46 if Settings.quality >= 1 else 24
 	p.lifetime = 9.0
 	p.preprocess = 9.0

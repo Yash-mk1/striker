@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bl63u1tmog8tw"
-path="res://.godot/imported/skyline_town.png-5a7fe82bf655e384e66f966bb9bbcfda.ctex"
+path.s3tc="res://.godot/imported/skyline_town.png-5a7fe82bf655e384e66f966bb9bbcfda.s3tc.ctex"
+path.etc2="res://.godot/imported/skyline_town.png-5a7fe82bf655e384e66f966bb9bbcfda.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/sky/skyline_town.png"
-dest_files=["res://.godot/imported/skyline_town.png-5a7fe82bf655e384e66f966bb9bbcfda.ctex"]
+dest_files=["res://.godot/imported/skyline_town.png-5a7fe82bf655e384e66f966bb9bbcfda.s3tc.ctex", "res://.godot/imported/skyline_town.png-5a7fe82bf655e384e66f966bb9bbcfda.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

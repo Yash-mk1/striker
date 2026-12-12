@@ -32,6 +32,7 @@ func _make_ring(inner: float, outer: float) -> MeshInstance3D:
 	mat.no_depth_test = true
 	m.material_override = mat
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.ignore_occlusion_culling = true    # seen through walls
 	add_child(m)
 	return m
 

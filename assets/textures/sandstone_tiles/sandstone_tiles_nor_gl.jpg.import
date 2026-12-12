@@ -3,25 +3,27 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cjdxuc3g2kd61"
-path="res://.godot/imported/sandstone_tiles_nor_gl.jpg-b804e72268c6bcf7a1cce74ee882a20e.ctex"
+path.s3tc="res://.godot/imported/sandstone_tiles_nor_gl.jpg-b804e72268c6bcf7a1cce74ee882a20e.s3tc.ctex"
+path.etc2="res://.godot/imported/sandstone_tiles_nor_gl.jpg-b804e72268c6bcf7a1cce74ee882a20e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/sandstone_tiles/sandstone_tiles_nor_gl.jpg"
-dest_files=["res://.godot/imported/sandstone_tiles_nor_gl.jpg-b804e72268c6bcf7a1cce74ee882a20e.ctex"]
+dest_files=["res://.godot/imported/sandstone_tiles_nor_gl.jpg-b804e72268c6bcf7a1cce74ee882a20e.s3tc.ctex", "res://.godot/imported/sandstone_tiles_nor_gl.jpg-b804e72268c6bcf7a1cce74ee882a20e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=false
 mipmaps/limit=-1

@@ -2435,6 +2435,7 @@ static func ring_fx(parent: Node3D, radius: float, col: Color, time := 0.6, y :=
 
 static func particles(parent: Node3D, col: Color, amount: int, radius: float, up: float, life := 0.9, size := 0.25) -> CPUParticles3D:
 	var pt := CPUParticles3D.new()
+	pt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # particles never need the shadow pass
 	pt.amount = amount
 	pt.lifetime = life
 	pt.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
@@ -2885,6 +2886,7 @@ class Zombie extends Effect:
 		tag.modulate = Color(0.6, 1.0, 0.45)
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		tag.no_depth_test = true
+		tag.ignore_occlusion_culling = true
 		tag.position.y = 2.15
 		add_child(tag)
 		health = HealthComponent.new()
