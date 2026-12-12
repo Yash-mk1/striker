@@ -18,3 +18,41 @@ textures to GPU-compressed with mipmaps.
 - Both bodies are scaled so the eyes sit at the shared head hitbox: every agent is the same size.
 - idle / walk / run / crouch / death are retargeted from `tools/art/source/soldier_anims.glb`
   (the previous body's skeleton and animations, nothing else).
+
+> **Careful:** `build_agents.py` writes every agent in `data/agents.json`, so running it
+> overwrites the custom pipeline models (Shifa, Vatic, Tremor, Blaze). Restore those from git
+> afterwards. See the character pipeline below.
+
+## IRONX character pipeline (turnaround sheet -> 10k-tri rigged game GLB)
+
+The scripts live in `tools/characters/`; run them from that folder.
+
+render_pose.py needs make_game_agent.py (v1, helper functions) next to it.
+Python 3 + numpy scipy trimesh xatlas pillow pygltflib opencv-python (+ matplotlib for render_pose).
+
+1. prep_views.py <sheet.png> <outdir> front,right,back,left [bg_threshold]
+   Cuts the 4 figures from a turnaround sheet (grey bg), same scale, 1024px, feet at y~961.
+   Use "skip" order names as needed; threshold 6 if light hair matches the background.
+2. Kaggle (T4, Hunyuan3D-2mv, notebook "notebookaabd8cf3fe", account yashjohn47):
+   upload views as a dataset, then:
+   pipe = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained('tencent/Hunyuan3D-2mv', subfolder='hunyuan3d-dit-v2-mv', variant='fp16')
+   m = pipe(image={'front':..,'left':..,'back':..,'right':..}, num_inference_steps=50, octree_resolution=400,
+            num_chunks=8000, generator=torch.manual_seed(7), output_type='trimesh')[0]
+   (dict keyed by view name, each loaded from the file of the same name; a missing view can be left out).
+   The download from Kaggle's output panel often lands as a .tmp in Downloads: it is the complete GLB.
+3. Put views as <dir>/view_{front,right,back,left}_hi.png (missing views are skipped), then
+   colorv.py sculpt.glb <dir> sc_b.glb [flip]   -> vertex-coloured sculpt + preview png
+4. buildt.sh <name> <sc_b.glb> <dir> <template.glb> <tag>
+   template = the agent's current GLB from models/characters/agents (Quaternius 53-joint skeleton).
+   Env knobs (make_game_agent2.py): HAND_FIX HAND_DROP DROP_ISLANDS THIGH_NOCUT REGION BOOST SIGMA TAUBIN TEX
+   always on in buildt.sh; per character:
+     CAP_SPLIT=1 (recommended), ARM_RAD=1.5..1.9 (bulky arms), SHOULDER_DX=0.10 (wide shoulders, Tremor),
+     ARM_MINY=0.78 (arm cluster can't reach below this height), HAND_LEN=1.1 (long hands, Blaze),
+     ARM_DEG, ARM_STRETCH, ARM_FIT (arm angle/length overrides). Don't use ARM_NOCUT.
+   clus.sh <sculpt> <dir> <template> <name> -> /tmp/clusters.png (colour = limb weight cluster) to debug arms.
+   Output: <dir>/out/<name>_<tag>_c.glb (compacted) + <dir>/r_<tag>.png (T-pose, 3/4, side, idle, run).
+5. rename_glb_images.py <repo>: gives embedded images stable names so the extracted textures'
+   .import files (compress/mode=2, normal_map=1 for *_nrm*) can be committed.
+
+Settings used: Vatic v2: default + HAND_FIX/HAND_DROP. Tremor: CAP_SPLIT ARM_MINY=0.78 ARM_RAD=1.9 SHOULDER_DX=0.10.
+Blaze: CAP_SPLIT ARM_RAD=1.5 HAND_LEN=1.1 (pants grey patches cleaned on the vertex colours first).
