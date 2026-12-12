@@ -2,7 +2,7 @@ class_name PerfGovernor
 extends Node
 ## Keeps the game smooth on a phone: if the frame rate stays well under the cap for a few seconds
 ## (a busy fight, or the phone getting hot and throttling), it lowers the 3D resolution step by step,
-## then turns shadows off. When things are smooth again for a while it slowly gives the quality back,
+## then turns shadows off, then anti-aliasing (and simplifies far meshes sooner). When things are smooth again for a while it slowly gives the quality back,
 ## never above what the player picked in Settings.
 
 const SAMPLE := 0.5          # seconds per FPS sample
@@ -118,7 +118,7 @@ func status_line() -> String:
 
 func max_level() -> int:
 	var steps := int(round((Settings.base_render_scale() - MIN_SCALE) / STEP))
-	return steps + (1 if Settings.quality > 0 else 0)
+	return steps + (2 if Settings.quality > 0 else 0)
 
 
 func current_scale() -> float:
@@ -131,8 +131,17 @@ func shadows_on() -> bool:
 	return Settings.quality > 0 and level <= steps
 
 
+## Last resort (after resolution and shadows): no MSAA, and LODs kick in twice as early.
+func lean_mode() -> bool:
+	var steps := int(round((Settings.base_render_scale() - MIN_SCALE) / STEP))
+	return Settings.quality > 0 and level > steps + 1
+
+
 func _apply() -> void:
 	if viewport:
 		viewport.scaling_3d_scale = current_scale()
+		var lean := lean_mode()
+		viewport.msaa_3d = Viewport.MSAA_DISABLED if (lean or Settings.quality == 0) else Viewport.MSAA_2X
+		viewport.mesh_lod_threshold = Settings.lod_threshold() * (2.0 if lean else 1.0)
 	if sun:
 		sun.shadow_enabled = shadows_on()

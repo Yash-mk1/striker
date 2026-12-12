@@ -525,4 +525,8 @@ static func apply(map: FoundryMap) -> Dictionary:
 	var det := FoundryDetail.build(map, root)
 	stats["detail_quads"] = det.quads
 	FoundryProps.lighting(map)
+	# Same material, same part of the map -> one mesh (fewer draw calls, same picture).
+	var sb := StaticBatch.batch(root)
+	stats["draws_before_batch"] = sb.before
+	stats["draws_after_batch"] = sb.after
 	return stats

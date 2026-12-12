@@ -179,6 +179,9 @@ func apply_quality(vp: Viewport, sun: DirectionalLight3D) -> void:
 	vp.scaling_3d_scale = base_render_scale()
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.mesh_lod_threshold = lod_threshold()
+	# Anisotropic filtering samples a texture several times per pixel at grazing angles (floors):
+	# off on Low, 2x on Medium, 4x on High.
+	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_DISABLED, Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X][clampi(quality, 0, 2)]
 	# One anti-aliasing method only: MSAA on Medium/High. (FXAA on top of MSAA was an extra full-screen
 	# pass for a barely visible gain, and Low has no AA at all; the render-scale upscale already softens edges.)
 	vp.msaa_3d = Viewport.MSAA_DISABLED if quality == 0 else Viewport.MSAA_2X

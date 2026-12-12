@@ -62,6 +62,58 @@ func _ready() -> void:
 	check(Settings.menu_fps() == Settings.fps_cap, "desktop: menus keep the normal frame cap")
 	check(ProjectSettings.get_setting("rendering/occlusion_culling/use_occlusion_culling"), "occlusion culling is on")
 
+	print("-- merged meshes get LODs back")
+	var sph := SphereMesh.new()
+	sph.radial_segments = 64
+	sph.rings = 32
+	var sam := ArrayMesh.new()
+	sam.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sph.get_mesh_arrays())
+	var lod_mesh := MeshMerge.with_lods(sam)
+	check(lod_mesh != sam and int(lod_mesh.get_meta("lods", 0)) > 0, "a 4k-triangle merged mesh gets %d LOD levels" % int(lod_mesh.get_meta("lods", 0)))
+	var tiny := ArrayMesh.new()
+	tiny.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, BoxMesh.new().get_mesh_arrays())
+	check(MeshMerge.with_lods(tiny) == tiny, "small meshes are left alone")
+
+	print("-- static batching")
+	var broot := Node3D.new()
+	add_child(broot)
+	var mat := StandardMaterial3D.new()
+	var tris_in := 0
+	for i in 5:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1, 2, 1)
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, bm.get_mesh_arrays())
+		mi.mesh = am
+		mi.material_override = mat
+		mi.position = Vector3(i * 2.0, 0, 0) if i < 4 else Vector3(100, 0, 0)
+		broot.add_child(mi)
+		tris_in += (bm.get_mesh_arrays()[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	var keep := MeshInstance3D.new()
+	keep.mesh = BoxMesh.new()
+	var glass := StandardMaterial3D.new()
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	keep.material_override = glass
+	broot.add_child(keep)
+	var res := StaticBatch.batch(broot)
+	var meshes := broot.find_children("*", "MeshInstance3D", true, false)
+	var tris_out := 0
+	var aabb := AABB()
+	for m in meshes:
+		if m != keep:
+			var a := (m as MeshInstance3D).mesh.surface_get_arrays(0)
+			tris_out += (a[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	check(res.before == 5 and res.after == 2, "5 boxes in two chunks -> 2 draw calls (%s)" % [res])
+	check(tris_out == tris_in, "same triangles (%d)" % tris_out)
+	check(is_instance_valid(keep) and keep.get_parent() == broot, "transparent meshes are left alone")
+	var far_ok := false
+	for m in meshes:
+		if m != keep and ((m as MeshInstance3D).transform * (m as MeshInstance3D).get_aabb()).position.x > 90.0:
+			far_ok = true
+	check(far_ok, "a far box stays in its own chunk")
+	broot.queue_free()
+
 	print("-- in a match")
 	get_tree().root.get_node("Settings").force_touch_ui = true
 	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true}
@@ -71,6 +123,8 @@ func _ready() -> void:
 		await get_tree().process_frame
 	var m: MatchManager = scene.manager
 	m.time_left = 9999.0
+	var ds: Dictionary = m.map.dressing_stats
+	check(int(ds.get("draws_after_batch", 999)) < int(ds.get("draws_before_batch", 0)), "map batching: %s -> %s draw calls" % [ds.get("draws_before_batch"), ds.get("draws_after_batch")])
 	var occ := m.map.find_children("*", "OccluderInstance3D", true, false)
 	check(occ.size() > 20, "the map has wall occluders (%d)" % occ.size())
 	var inside := true

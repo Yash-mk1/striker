@@ -66,10 +66,36 @@ static func merge(root: Node3D) -> int:
 		mi.free()
 	var merged := MeshInstance3D.new()
 	merged.name = "Merged"
-	merged.mesh = am
+	merged.mesh = with_lods(am)
 	merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(merged)
 	return before - am.get_surface_count()
+
+
+## The merged mesh is new geometry, so it lost the LODs Godot generated for the imported parts. Build
+## them again (same simplifier the importer uses), so a gun in a bot's hands 20 m away isn't drawn
+## with its full 5-6k triangles. Small meshes, or a build without the simplifier, keep the plain mesh.
+const LOD_MIN_TRIS := 1200
+
+
+static func with_lods(am: ArrayMesh) -> ArrayMesh:
+	var tris := 0
+	for s in am.get_surface_count():
+		var idx: Variant = am.surface_get_arrays(s)[Mesh.ARRAY_INDEX]
+		tris += (idx as PackedInt32Array).size() / 3 if idx != null else 0
+	if tris < LOD_MIN_TRIS:
+		return am
+	var im := ImporterMesh.new()
+	for s in am.get_surface_count():
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, am.surface_get_arrays(s), [], {}, am.surface_get_material(s))
+	im.generate_lods(25.0, 60.0, [])
+	if im.get_surface_count() == 0 or im.get_surface_lod_count(0) == 0:
+		return am
+	var out := im.get_mesh()
+	if out == null or out.get_surface_count() != am.get_surface_count():
+		return am
+	out.set_meta("lods", im.get_surface_lod_count(0))
+	return out
 
 
 static func _collect(n: Node, xf: Transform3D, out: Array) -> void:

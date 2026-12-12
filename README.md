@@ -225,7 +225,7 @@ their names and agents.
 
 ## Mobile performance pass (v0.2.5)
 
-Based on how PUBG Mobile, Fortnite mobile and Valorant stay smooth on phones (draw less, load less, tick smoothly, per-tier quality). Same picture; measured on the swiftplay benchmark (`tests/perf_bench.tscn`, Medium): **draw calls 482 -> 358, triangles 215k -> 159k**.
+Based on how PUBG Mobile, Fortnite mobile and Valorant stay smooth on phones (draw less, load less, tick smoothly, per-tier quality). Same picture; measured on the swiftplay benchmark (`tests/perf_bench.tscn`, Medium): **draw calls 482 -> 313, triangles 215k -> 149k**.
 
 - **New agent models.** Vatic, Tremor and Blaze are the new 10k-triangle builds (2 draw calls each instead of 4, half the triangles).
 - **GPU-compressed textures.** Agent skins, gun textures and the sunny-town map/sky textures were stored uncompressed on the GPU. They are now VRAM-compressed (ETC2/ASTC on phones): about 320 MB -> 80 MB of texture memory if everything is loaded, and much less memory bandwidth (heat). The embedded GLB images now get stable names (`<model>_<part><n>`) so their `.import` settings can live in the repo; the APK gets a bit bigger in exchange.
@@ -233,6 +233,10 @@ Based on how PUBG Mobile, Fortnite mobile and Valorant stay smooth on phones (dr
 - **Mesh LOD per quality.** Low / Medium / High use LOD thresholds of 4 / 2 / 1 px, so simplified meshes take over sooner on weaker settings.
 - **Particles cast no shadows.** Sparks, smoke puffs, dust and ability particles skip the shadow pass.
 - **Bots think on different frames.** Their 0.12 s enemy scan and 0.5 s ability check used to land on the same physics tick for all nine bots; each bot now has its own phase.
+- **Map batching.** After the map is dressed, plain opaque meshes that share a material are merged per 24 m chunk of the map (124 -> 85 map draw calls, same triangles; `scripts/fx/static_batch.gd`). Chunks keep far rooms cullable; transparent, scripted or range-limited meshes are left alone.
+- **Auto quality has one more step.** After the lowest resolution and shadows off, it turns MSAA off and makes far meshes switch to their simple LODs twice as early. It gives these back first when the game is smooth again.
+- **Texture filtering per quality.** Anisotropic filtering: off on Low, 2x on Medium, 4x on High.
+- **Merged meshes keep LODs.** `MeshMerge` rebuilds LODs for big merged meshes (the merge used to drop them).
 - **Menus at 30 FPS on phones.** Intro, main menu and lobby are capped at 30 FPS (or your cap if lower) so 90/120 Hz phones don't heat up before the match. The match and range use your FPS setting as before.
 - **Tests:** `tests/perf_opt_tests.tscn`.
 
