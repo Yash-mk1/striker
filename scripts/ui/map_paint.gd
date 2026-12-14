@@ -31,7 +31,7 @@ static func to_world(s: Vector2, rect: Rect2, flip: bool, bounds: Rect2 = Foundr
 	return Vector3(bounds.position.x + k.x * bounds.size.x, 0.0, bounds.position.y + k.y * bounds.size.y)
 
 
-static func text(ci: CanvasItem, pos: Vector2, s: String, size: int, col: Color,
+static func text(ci, pos: Vector2, s: String, size: int, col: Color,
 		align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
 	var font := ThemeDB.fallback_font
 	ci.draw_string_outline(font, pos, s, align, width, size, maxi(size / 5, 3), Color(0, 0, 0, 0.85 * col.a))
@@ -39,7 +39,7 @@ static func text(ci: CanvasItem, pos: Vector2, s: String, size: int, col: Color,
 
 
 ## Floor plan: every area in its colour.
-static func areas(ci: CanvasItem, rect: Rect2, flip: bool) -> void:
+static func areas(ci, rect: Rect2, flip: bool) -> void:
 	ci.draw_rect(rect, Color(0.1, 0.11, 0.14))
 	ci.draw_rect(rect, Color(1, 1, 1, 0.25), false, 2.0)
 	for k in FoundryMap.AREAS:
@@ -60,7 +60,7 @@ static func areas(ci: CanvasItem, rect: Rect2, flip: bool) -> void:
 
 
 ## Area names and the big site letters. Smokes go on top of these, with their own name tags.
-static func labels(ci: CanvasItem, manager: MatchManager, rect: Rect2, flip: bool, u: float) -> void:
+static func labels(ci, manager: MatchManager, rect: Rect2, flip: bool, u: float) -> void:
 	var scale := rect.size.x / FoundryMap.BOUNDS.size.x
 	for k in FoundryMap.CALLOUTS:
 		var r: Array = FoundryMap.AREAS[k]
@@ -79,7 +79,7 @@ static func labels(ci: CanvasItem, manager: MatchManager, rect: Rect2, flip: boo
 
 
 ## The planted or dropped Core, your team, and enemies your team has spotted.
-static func people(ci: CanvasItem, manager: MatchManager, rect: Rect2, flip: bool, u: float, names := true) -> void:
+static func people(ci, manager: MatchManager, rect: Rect2, flip: bool, u: float, names := true) -> void:
 	if manager == null:
 		return
 	if manager.spike.visible or manager.spike.state in [Spike.State.PLANTED, Spike.State.DROPPED]:
@@ -107,7 +107,7 @@ static func people(ci: CanvasItem, manager: MatchManager, rect: Rect2, flip: boo
 
 
 ## The marker pin: a teardrop with its tip on `at`, and a ring that pulses outwards from the spot.
-static func pin(ci: CanvasItem, at: Vector2, u: float, label := "") -> void:
+static func pin(ci, at: Vector2, u: float, label := "") -> void:
 	var col := MapMarker.COLOR
 	var pulse := fmod(Time.get_ticks_msec() / 1000.0, 1.4) / 1.4
 	ci.draw_arc(at, (7.0 + 20.0 * pulse) * u, 0, TAU, 32, Color(col, 0.8 * (1.0 - pulse)), 2.5 * u, true)
@@ -124,7 +124,7 @@ static func pin(ci: CanvasItem, at: Vector2, u: float, label := "") -> void:
 
 
 ## One smoke: a solid disc at its true size, with a name tag under it (`tag` "" = no tag).
-static func smoke(ci: CanvasItem, at: Vector2, radius_px: float, u: float, tag := "", picked := false) -> void:
+static func smoke(ci, at: Vector2, radius_px: float, u: float, tag := "", picked := false) -> void:
 	ci.draw_circle(at, radius_px, SMOKE_FILL)
 	ci.draw_arc(at, radius_px, 0, TAU, 40, SMOKE_EDGE, (3.5 if picked else 2.0) * u, true)
 	if tag != "":
@@ -132,7 +132,7 @@ static func smoke(ci: CanvasItem, at: Vector2, radius_px: float, u: float, tag :
 
 
 ## A dark label with its own background, so it reads on top of any part of the map.
-static func name_tag(ci: CanvasItem, top: Vector2, s: String, u: float, picked := false) -> void:
+static func name_tag(ci, top: Vector2, s: String, u: float, picked := false) -> void:
 	var font := ThemeDB.fallback_font
 	var fs := int((16.0 if picked else 13.0) * u)
 	var size := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs) + Vector2(12, 4) * u
@@ -144,7 +144,7 @@ static func name_tag(ci: CanvasItem, top: Vector2, s: String, u: float, picked :
 
 
 ## Your team's smokes that are up right now.
-static func live_smokes(ci: CanvasItem, world: AbilityWorld, team: int, rect: Rect2, flip: bool, u: float,
+static func live_smokes(ci, world: AbilityWorld, team: int, rect: Rect2, flip: bool, u: float,
 		labelled: bool, bounds: Rect2 = FoundryMap.BOUNDS) -> void:
 	if world == null:
 		return
@@ -155,7 +155,7 @@ static func live_smokes(ci: CanvasItem, world: AbilityWorld, team: int, rect: Re
 
 
 ## The core on the map: a pulsing diamond with a tag, so a dropped or planted core is easy to find.
-static func spike_at(ci: CanvasItem, at: Vector2, u: float, planted: bool, tag := true) -> void:
+static func spike_at(ci, at: Vector2, u: float, planted: bool, tag := true) -> void:
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 6.0)
 	var col := Color(1.0, 0.3, 0.25) if planted else Color(1.0, 0.8, 0.3)
 	ci.draw_arc(at, (9.0 + pulse * 5.0) * u, 0, TAU, 24, Color(col, 0.7 - pulse * 0.4), 2.0 * u, true)
@@ -168,7 +168,7 @@ static func spike_at(ci: CanvasItem, at: Vector2, u: float, planted: bool, tag :
 
 
 ## Live ability zones (molly fire, Blight, quakes, recon pings, strikes) as coloured discs at their true size.
-static func zones(ci: CanvasItem, world: AbilityWorld, rect: Rect2, flip: bool, bounds: Rect2 = FoundryMap.BOUNDS) -> void:
+static func zones(ci, world: AbilityWorld, rect: Rect2, flip: bool, bounds: Rect2 = FoundryMap.BOUNDS) -> void:
 	if world == null:
 		return
 	var scale := rect.size.x / bounds.size.x

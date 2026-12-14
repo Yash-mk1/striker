@@ -21,8 +21,8 @@ static func kind_of(def: Dictionary) -> String:
 	return "rifle"
 
 
-## Draws the icon for `kind` inside rect `r`.
-static func draw(ci: CanvasItem, r: Rect2, kind: String, col: Color) -> void:
+## Draws the icon for `kind` inside rect `r`. `ci` is a CanvasItem or a ShapeBatch.
+static func draw(ci, r: Rect2, kind: String, col: Color) -> void:
 	var o := r.position
 	var w := r.size.x
 	var h := r.size.y

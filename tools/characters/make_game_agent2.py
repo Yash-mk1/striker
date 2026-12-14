@@ -608,10 +608,32 @@ def main(styled, skel_glb, out, name, tris, tex_size=2048):
             frgb, fvis, fnz = mf.sample_view(Po, Nt, "front")
             ss = lambda x, a, b: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
             fx = 1 - ss(np.abs(q[:, 0]), .075, .105)
-            fy = ss(q[:, 1], 1.485, 1.515) * (1 - ss(q[:, 1], 1.665, 1.69))
-            fm = fx * fy * ss(fnz, .0, .3) * (fvis | (fnz > .05))
+            ftop = float(os.environ.get("FACE_TOP", 1.69))
+            fy = ss(q[:, 1], 1.485, 1.515) * (1 - ss(q[:, 1], ftop - .025, ftop))
+            seen_f = fvis if os.environ.get("FACE_STRICT") else (fvis | (fnz > .05))
+            fm = fx * fy * ss(fnz, .0, .3) * seen_f
             img[M] = img[M] * (1 - fm[:, None]) + frgb * fm[:, None]
             print(name, "face override texels", int((fm > .5).sum()))
+        if os.environ.get("CHEEK_CLEAN"):
+            # loose hair strands and outline strokes painted across the cheeks read as cracks in game
+            y0c, y1c = [float(v) for v in os.environ["CHEEK_CLEAN"].split(",")]
+            cur = img[M]; lum = cur @ np.array([.299, .587, .114])
+            ax_ = np.abs(q[:, 0])
+            ref_ = (ax_ > .02) & (ax_ < .05) & (q[:, 1] > y0c + .03) & (q[:, 1] < y1c) & (q[:, 2] > .02) & (lum > 80) & (lum < 200) & (cur[:, 0] > cur[:, 2] + 20)
+            skin_c = np.median(cur[ref_], 0); sl = skin_c @ np.array([.299, .587, .114])
+            ss = lambda x, a, b: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
+            reg = ss(ax_, .027, .037) * (1 - ss(ax_, .085, .1)) * ss(q[:, 1], y0c, y0c + .012) * (1 - ss(q[:, 1], y1c - .008, y1c)) * ss(q[:, 2], -.035, -.015)
+            off = 1 - ss(lum, sl * .72, sl * .92)          # darker than skin
+            off = np.maximum(off, ss(cur[:, 2] - cur[:, 0], -18, -4))   # or grey/blue
+            if os.environ.get("CHIN_CLEAN"):
+                c0, c1 = [float(v) for v in os.environ["CHIN_CLEAN"].split(",")]
+                chin = (1 - ss(ax_, .03, .045)) * ss(q[:, 1], c0, c0 + .006) * (1 - ss(q[:, 1], c1 - .006, c1)) * ss(q[:, 2], .0, .02)
+                reg = np.maximum(reg, chin)
+                fm = np.maximum(fm, chin)
+            w_ = (reg * off)[:, None]
+            img[M] = cur * (1 - w_) + skin_c * w_
+            fm = np.maximum(fm, reg)
+            print(name, "cheek clean skin", skin_c.round(), "texels", int((reg * off > .5).sum()))
         # normal map from the high-detail sculpt
         hn = np.array(trimesh.Trimesh(hi_pos, t.faces, process=False).vertex_normals, np.float32)
         d8, i8 = tr.query(q, k=10)

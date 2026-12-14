@@ -380,6 +380,8 @@ func reset_touches() -> void:
 var _redraw_acc := 0.0
 const REDRAW_EVERY := 0.03     # s: the overlay repaints ~30 times a second (touches repaint at once)
 var _slot_box: StyleBoxFlat
+const ShapeBatch := preload("res://scripts/ui/shape_batch.gd")
+var _b := ShapeBatch.new()   # the whole overlay goes out in a few draw calls
 
 
 func _process(_dt: float) -> void:
@@ -430,19 +432,19 @@ func _draw_slot(b: TButton, a: float, unit: float) -> void:
 	sb.bg_color = Color(1.0, 0.82, 0.35, 0.3 * a / 0.55) if equipped else Color(0, 0, 0, 0.32 * a / 0.55)
 	sb.border_color = Color(1.0, 0.82, 0.35, 0.95 * a / 0.55) if equipped else Color(1, 1, 1, 0.4 * a / 0.55)
 	sb.set_border_width_all(int(maxf(2.5 * unit, 1.0)) if equipped else int(maxf(1.5 * unit, 1.0)))
-	draw_style_box(sb, rect)
+	_b.draw_style_box(sb, rect)
 	if edit_mode and b.id == selected_id:
-		draw_rect(rect.grow(5 * unit), Color(1.0, 0.8, 0.3), false, 3.0 * unit)
+		_b.draw_rect(rect.grow(5 * unit), Color(1.0, 0.8, 0.3), false, 3.0 * unit)
 	var fs := int(maxf(h * 0.24, 9.0))
-	draw_string(_font, rect.position + Vector2(5 * unit, fs + 2 * unit), b.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+	_b.draw_string(_font, rect.position + Vector2(5 * unit, fs + 2 * unit), b.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
 		Color(1, 1, 1, 0.75 * a / 0.55))
 	if def.is_empty():
-		draw_string(_font, rect.position + Vector2(0, h * 0.62), "EMPTY", HORIZONTAL_ALIGNMENT_CENTER, w, fs,
+		_b.draw_string(_font, rect.position + Vector2(0, h * 0.62), "EMPTY", HORIZONTAL_ALIGNMENT_CENTER, w, fs,
 			Color(1, 1, 1, 0.35 * a / 0.55))
 		return
 	var col := Color(1, 1, 1, (1.0 if equipped else 0.7) * a / 0.55)
-	WeaponIcons.draw(self, Rect2(rect.position + Vector2(w * 0.2, h * 0.1), Vector2(w * 0.72, h * 0.55)), WeaponIcons.kind_of(def), col)
-	draw_string(_font, rect.position + Vector2(0, h * 0.93), str(def.get("name", "")).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, w,
+	WeaponIcons.draw(_b, Rect2(rect.position + Vector2(w * 0.2, h * 0.1), Vector2(w * 0.72, h * 0.55)), WeaponIcons.kind_of(def), col)
+	_b.draw_string(_font, rect.position + Vector2(0, h * 0.93), str(def.get("name", "")).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, w,
 		int(maxf(h * 0.2, 8.0)), col)
 
 
@@ -453,15 +455,15 @@ func _draw() -> void:
 	# Joystick
 	if _joy_touch != -1:
 		var max_r := 90.0 * unit
-		draw_circle(_joy_origin, max_r, Color(1, 1, 1, 0.08 * a / 0.55))
-		draw_arc(_joy_origin, max_r, 0, TAU, 48, Color(1, 1, 1, 0.35 * a / 0.55), 2.0 * unit, true)
-		draw_arc(_joy_origin, max_r * 0.6, 0, TAU, 40, Color(1, 1, 1, 0.12 * a / 0.55), 1.5 * unit, true)
+		_b.draw_circle(_joy_origin, max_r, Color(1, 1, 1, 0.08 * a / 0.55))
+		_b.draw_arc(_joy_origin, max_r, 0, TAU, 48, Color(1, 1, 1, 0.35 * a / 0.55), 2.0 * unit, true)
+		_b.draw_arc(_joy_origin, max_r * 0.6, 0, TAU, 40, Color(1, 1, 1, 0.12 * a / 0.55), 1.5 * unit, true)
 		var knob := _joy_origin + (_joy_pos - _joy_origin).limit_length(max_r)
-		draw_circle(knob, 34.0 * unit, Color(1, 1, 1, 0.55 * a / 0.55))
+		_b.draw_circle(knob, 34.0 * unit, Color(1, 1, 1, 0.55 * a / 0.55))
 	else:
 		var hint := Vector2(sz.x * 0.16, sz.y * 0.72)
-		draw_arc(hint, 70.0 * unit, 0, TAU, 48, Color(1, 1, 1, 0.12 * a / 0.55), 2.0 * unit, true)
-		draw_circle(hint, 26.0 * unit, Color(1, 1, 1, 0.12 * a / 0.55))
+		_b.draw_arc(hint, 70.0 * unit, 0, TAU, 48, Color(1, 1, 1, 0.12 * a / 0.55), 2.0 * unit, true)
+		_b.draw_circle(hint, 26.0 * unit, Color(1, 1, 1, 0.12 * a / 0.55))
 
 	for b in buttons:
 		if not b.shown:
@@ -471,9 +473,10 @@ func _draw() -> void:
 			continue
 		if b.id == KillBanner.ID:
 			# Layout editor preview of the kill banner (headshot version).
+			_b.flush(self)
 			KillBanner.draw_badge(self, b.center, b.r, true, 1.0, 2)
 			if b.id == selected_id:
-				draw_arc(b.center, b.r + 6.0 * unit, 0, TAU, 48, Color(1.0, 0.8, 0.3), 3.0 * unit, true)
+				_b.draw_arc(b.center, b.r + 6.0 * unit, 0, TAU, 48, Color(1.0, 0.8, 0.3), 3.0 * unit, true)
 			continue
 		var pressed := b.touch != -1 or (b.toggle and _is_toggled(b))
 		var fill := Color(1, 1, 1, (0.32 if pressed else 0.14) * a / 0.55)
@@ -484,10 +487,10 @@ func _draw() -> void:
 		elif b.id == "use":
 			fill = Color(1.0, 0.8, 0.25, (0.6 if pressed else 0.32) * a / 0.55)
 			ring = Color(1.0, 0.85, 0.4, 0.95 * a / 0.55)
-		draw_circle(b.center, b.r, fill)
-		draw_arc(b.center, b.r, 0, TAU, 48, ring, 2.5 * unit, true)
+		_b.draw_circle(b.center, b.r, fill)
+		_b.draw_arc(b.center, b.r, 0, TAU, 48, ring, 2.5 * unit, true)
 		if edit_mode and b.id == selected_id:
-			draw_arc(b.center, b.r + 6.0 * unit, 0, TAU, 48, Color(1.0, 0.8, 0.3), 3.0 * unit, true)
+			_b.draw_arc(b.center, b.r + 6.0 * unit, 0, TAU, 48, Color(1.0, 0.8, 0.3), 3.0 * unit, true)
 		if edit_mode and b.id.begins_with("ab_"):
 			# The layout editor shows the icons of the agent you played last.
 			var last := str(GameData.match_setup.get("agent", ""))
@@ -500,8 +503,9 @@ func _draw() -> void:
 			continue
 		var fs := int(maxf(b.r * (0.42 if b.label.length() <= 4 else 0.3), 10))
 		var tsize := _font.get_string_size(b.label, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
-		draw_string(_font, b.center + Vector2(-tsize.x * 0.5, fs * 0.35), b.label,
+		_b.draw_string(_font, b.center + Vector2(-tsize.x * 0.5, fs * 0.35), b.label,
 			HORIZONTAL_ALIGNMENT_CENTER, -1, fs, Color(1, 1, 1, minf(1.0, a * 1.6)))
+	_b.flush(self)
 
 
 func _is_toggled(b: TButton) -> bool:
@@ -516,7 +520,7 @@ func _draw_icon(tex: Texture2D, center: Vector2, r: float, tint: Color) -> void:
 	if tex == null:
 		return
 	var side := r * 1.34
-	draw_texture_rect(tex, Rect2(center - Vector2(side, side) * 0.5, Vector2(side, side)), false, tint)
+	_b.draw_texture_rect(tex, Rect2(center - Vector2(side, side) * 0.5, Vector2(side, side)), false, tint)
 
 
 func _draw_ability(b: TButton, a: float, unit: float) -> void:
@@ -528,37 +532,37 @@ func _draw_ability(b: TButton, a: float, unit: float) -> void:
 	# A placed Watcher you're standing near lights its button up again, even with no charges left.
 	var ready := kit.can_use(slot) or (kind == "trap" and PlayerInput.trap_note == "PICK UP")
 	var col := Color(0.45, 0.85, 1.0) if slot != "X" else Color(1.0, 0.8, 0.3)
-	draw_circle(b.center, b.r, Color(col, (0.4 if b.touch != -1 else 0.22) * a / 0.55) if ready else Color(0.2, 0.2, 0.22, 0.4 * a / 0.55))
-	draw_arc(b.center, b.r, 0, TAU, 40, Color(col, (0.95 if ready else 0.35) * a / 0.55), 2.2 * unit, true)
+	_b.draw_circle(b.center, b.r, Color(col, (0.4 if b.touch != -1 else 0.22) * a / 0.55) if ready else Color(0.2, 0.2, 0.22, 0.4 * a / 0.55))
+	_b.draw_arc(b.center, b.r, 0, TAU, 40, Color(col, (0.95 if ready else 0.35) * a / 0.55), 2.2 * unit, true)
 	var recharging := float(kit.recharge_left.get(slot, 0.0)) if slot != "X" else 0.0
 	var counting := recharging > 0.0 and int(kit.charges.get(slot, 0)) <= 0
 	_draw_icon(GameData.ability_icon(str(kit.agent.get("id", "")), slot), b.center, b.r,
 		Color(1, 1, 1, 0.96 if ready else (0.22 if counting else 0.4)))
 	if slot == "X":
 		var k := float(kit.ult_points) / float(maxi(kit.ult_needed(), 1)) if not kit.unlimited else 1.0
-		draw_arc(b.center, b.r + 4 * unit, -PI * 0.5, -PI * 0.5 + TAU * k, 40, Color(1, 0.8, 0.3, 0.95), 3 * unit, true)
+		_b.draw_arc(b.center, b.r + 4 * unit, -PI * 0.5, -PI * 0.5 + TAU * k, 40, Color(1, 0.8, 0.3, 0.95), 3 * unit, true)
 		var txt := "%d/%d" % [kit.ult_points, kit.ult_needed()] if not kit.unlimited else "READY"
-		draw_string(_font, b.center + Vector2(-b.r, b.r + 16 * unit), txt, HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, int(12 * unit), Color(1, 0.85, 0.4))
+		_b.draw_string(_font, b.center + Vector2(-b.r, b.r + 16 * unit), txt, HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, int(12 * unit), Color(1, 0.85, 0.4))
 	else:
 		var n := int(kit.charges.get(slot, 0))
 		var cap := kit.max_charges(slot)
 		for i in cap:
 			var px := b.center + Vector2((i - (cap - 1) * 0.5) * 9 * unit, b.r + 8 * unit)
-			draw_circle(px, 3 * unit, Color(col, 0.95) if i < n else Color(1, 1, 1, 0.25))
+			_b.draw_circle(px, 3 * unit, Color(col, 0.95) if i < n else Color(1, 1, 1, 0.25))
 		if counting:
 			# Nothing left until it recharges: the seconds sit big on the dimmed icon.
 			var big := int(b.r * 0.72)
 			var at := b.center + Vector2(-b.r, big * 0.36)
-			draw_string_outline(_font, at, "%d" % ceili(recharging), HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, big, int(maxf(5 * unit, 2)), Color(0, 0, 0, 0.8))
-			draw_string(_font, at, "%d" % ceili(recharging), HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, big, Color.WHITE)
+			_b.draw_string_outline(_font, at, "%d" % ceili(recharging), HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, big, int(maxf(5 * unit, 2)), Color(0, 0, 0, 0.8))
+			_b.draw_string(_font, at, "%d" % ceili(recharging), HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, big, Color.WHITE)
 		elif recharging > 0.0 and n < cap:
-			draw_string(_font, b.center + Vector2(-b.r, -b.r - 4 * unit), "%ds" % ceili(recharging), HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, int(12 * unit), Color(1, 1, 1, 0.8))
+			_b.draw_string(_font, b.center + Vector2(-b.r, -b.r - 4 * unit), "%ds" % ceili(recharging), HORIZONTAL_ALIGNMENT_CENTER, b.r * 2, int(12 * unit), Color(1, 1, 1, 0.8))
 		# Zap Rift and a placed Watcher say what a tap will do right now.
 		var note := PlayerInput.rift_note if kind == "rendezvous" else (PlayerInput.trap_note if kind == "trap" else "")
 		if note != "":
 			var note_at := b.center + Vector2(-b.r * 2, b.r + 27 * unit)
 			var note_col := Color(1.0, 0.5, 0.45) if note == "TOO FAR" else (Color(1, 1, 1, 0.75) if note == "PLACED" else Color(1.0, 0.86, 0.45))
-			draw_string_outline(_font, note_at, note, HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(14 * unit), int(maxf(4 * unit, 2)), Color(0, 0, 0, 0.85))
-			draw_string(_font, note_at, note, HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(14 * unit), note_col)
+			_b.draw_string_outline(_font, note_at, note, HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(14 * unit), int(maxf(4 * unit, 2)), Color(0, 0, 0, 0.85))
+			_b.draw_string(_font, note_at, note, HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(14 * unit), note_col)
 			if kind == "rendezvous" and note in ["TELEPORT", "TOO FAR"]:
-				draw_string(_font, note_at + Vector2(0, 15 * unit), "HOLD: RECALL", HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(11 * unit), Color(1, 1, 1, 0.7))
+				_b.draw_string(_font, note_at + Vector2(0, 15 * unit), "HOLD: RECALL", HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(11 * unit), Color(1, 1, 1, 0.7))

@@ -37,7 +37,7 @@ func _ready() -> void:
 	check(nrm_ok, "normal maps are compressed as normal maps")
 
 	print("-- agent models stay on the mobile budget")
-	for id in ["vatic", "tremor", "blaze", "shifa", "major", "scout", "deon"]:
+	for id in ["vatic", "tremor", "blaze", "shifa", "major", "scout", "deon", "aria"]:
 		var inst: Node = load("res://models/characters/agents/agent_%s.glb" % id).instantiate()
 		var tris := 0
 		var draws := 0
