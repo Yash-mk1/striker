@@ -442,7 +442,9 @@ func _draw() -> void:
 	if Settings.show_fps:
 		# FPS, frame time, slowest recent frame, hitches and what the GPU is drawing: screenshot this when reporting lag.
 		var line := PerfGovernor.current.status_line() if PerfGovernor.current else "%d FPS" % Engine.get_frames_per_second()
-		_text(Vector2(12 * u, 22 * u), line, int(14 * u), Color(0.6, 1, 0.6, 0.85))
+		# Drag it anywhere in Settings > Edit button layout.
+		var fp: Array = FpsLine.placement()
+		FpsLine.draw(self, _font, (fp[0] as Vector2) * sz, FpsLine.RADIUS * float(fp[1]) * u, line)
 	if Net.is_client():
 		# Your connection to the host: green under 80 ms, yellow under 150, red above.
 		var ping := Net.my_ping

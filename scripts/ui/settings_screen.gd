@@ -237,8 +237,22 @@ func _video_tab() -> Control:
 	aq.add_theme_font_size_override("font_size", 20)
 	aq.toggled.connect(func(on): Settings.auto_quality = on)
 	v.add_child(aq)
+	var oc := CheckButton.new()
+	oc.text = "Test: occlusion culling (skips what walls hide; costs CPU)"
+	oc.button_pressed = Settings.occlusion_culling
+	oc.add_theme_font_size_override("font_size", 20)
+	oc.toggled.connect(func(on):
+		Settings.occlusion_culling = on
+		get_viewport().use_occlusion_culling = on)
+	v.add_child(oc)
+	var mb := CheckButton.new()
+	mb.text = "Test: map batching (fewer draw calls; from the next match)"
+	mb.button_pressed = Settings.map_batching
+	mb.add_theme_font_size_override("font_size", 20)
+	mb.toggled.connect(func(on): Settings.map_batching = on)
+	v.add_child(mb)
 	var fps := CheckButton.new()
-	fps.text = "Show FPS counter"
+	fps.text = "Show FPS counter (move it in Edit button layout)"
 	fps.button_pressed = Settings.show_fps
 	fps.add_theme_font_size_override("font_size", 22)
 	fps.toggled.connect(func(on): Settings.show_fps = on)

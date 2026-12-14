@@ -128,6 +128,9 @@ func _ready() -> void:
 
 	print("-- in a match")
 	get_tree().root.get_node("Settings").force_touch_ui = true
+	check(not Settings.occlusion_culling and not Settings.map_batching, "occlusion culling and map batching are off unless switched on")
+	Settings.map_batching = true
+	Settings.occlusion_culling = true
 	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true}
 	var scene = load("res://scenes/match.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(scene)
@@ -135,6 +138,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	var m: MatchManager = scene.manager
 	m.time_left = 9999.0
+	check(get_viewport().use_occlusion_culling, "the occlusion switch reaches the viewport")
 	var ds: Dictionary = m.map.dressing_stats
 	check(int(ds.get("draws_after_batch", 999)) < int(ds.get("draws_before_batch", 0)), "map batching: %s -> %s draw calls" % [ds.get("draws_before_batch"), ds.get("draws_after_batch")])
 	var occ := m.map.find_children("*", "OccluderInstance3D", true, false)
@@ -157,5 +161,7 @@ func _ready() -> void:
 	check(phases.size() >= 3, "bots look for enemies on different frames (%d phases)" % phases.size())
 	check(pins_ok, "reveal arrows and ally pins still show through walls")
 
+	Settings.map_batching = false
+	Settings.occlusion_culling = false
 	print("==== %d passed, %d failed ====" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)

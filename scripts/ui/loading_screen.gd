@@ -9,6 +9,8 @@ extends CanvasLayer
 ## Use LoadingScreen.go(get_tree(), "res://scenes/match.tscn") instead of change_scene_to_file.
 
 const MIN_SECONDS := 1.4          # never a flash: long enough to read the tip
+const STARTUP_MIN_SECONDS := 3.0  # the opening screen: long enough to see the artwork with the theme
+const STARTUP_ART := preload("res://assets/brand/intro_art.png")
 const SETTLE_FRAMES := 24         # frames the new scene draws behind the screen before it lifts
 const TIPS := [
 	"Crouch to plant and defuse the spike.",
@@ -27,7 +29,10 @@ const BG_TOP := Color(0.028, 0.032, 0.06)
 const BG_BOTTOM := Color(0.09, 0.035, 0.07)
 
 static var _busy := false
+## Resources loaded by the opening screen, kept so the first match doesn't load them again.
+static var warm: Array = []
 var _target := ""
+var _startup := false             # the opening screen at app start (artwork background, warms the match files)
 var _bar: ColorRect
 var _bar_glow: ColorRect
 var _status: Label
@@ -40,13 +45,14 @@ var _shown_progress := 0.0
 
 
 ## Starts a load. Does nothing if one is already running (a double tap on PLAY).
-static func go(tree: SceneTree, scene_path: String) -> void:
+static func go(tree: SceneTree, scene_path: String, startup := false) -> void:
 	if _busy:
 		return
 	_busy = true
 	var s := LoadingScreen.new()
 	s.name = "LoadingScreen"
 	s._target = scene_path
+	s._startup = startup
 	tree.root.add_child.call_deferred(s)
 
 
@@ -90,6 +96,44 @@ func _build() -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(bg)
+	if _startup:
+		_build_startup_art()
+	else:
+		_build_title()
+	_build_progress()
+
+
+## Opening screen: the boot artwork, with a dark band at the bottom so the bar and text stay readable.
+func _build_startup_art() -> void:
+	var edge := ColorRect.new()
+	edge.color = Intro.BG
+	edge.set_anchors_preset(Control.PRESET_FULL_RECT)
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(edge)
+	var art := TextureRect.new()
+	art.texture = STARTUP_ART
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.set_anchors_preset(Control.PRESET_FULL_RECT)
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(art)
+	var shade := Gradient.new()
+	shade.set_color(0, Color(0, 0, 0, 0))
+	shade.set_color(1, Color(0, 0, 0, 0.8))
+	var st := GradientTexture2D.new()
+	st.gradient = shade
+	st.fill_from = Vector2(0.5, 0.0)
+	st.fill_to = Vector2(0.5, 1.0)
+	var band := TextureRect.new()
+	band.texture = st
+	band.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	band.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	band.offset_top = -170
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(band)
+
+
+func _build_title() -> void:
 	# Diagonal slashes, the same angle as the game's logo.
 	var slashes := _Slashes.new()
 	slashes.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -128,6 +172,8 @@ func _build() -> void:
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(line)
 
+
+func _build_progress() -> void:
 	# Progress bar along the bottom, with a soft glow under it.
 	var track := ColorRect.new()
 	track.color = Color(1, 1, 1, 0.1)
@@ -214,6 +260,11 @@ func _run() -> void:
 	await tree.process_frame        # let the screen draw once before any work
 	await tree.process_frame
 	var list := preload_list(_target)
+	if _startup:
+		# Also warm the agents and guns now, so PLAY gets to the map sooner.
+		for p in preload_list("res://scenes/match.tscn"):
+			if p.ends_with(".glb") and not p in list:
+				list.append(p)
 	for p in list:
 		ResourceLoader.load_threaded_request(p)
 	var total := list.size()
@@ -236,7 +287,11 @@ func _run() -> void:
 	var packed := ResourceLoader.load_threaded_get(_target) as PackedScene
 	if packed == null:
 		packed = load(_target) as PackedScene
-	_set_stage("BUILDING THE MAP", 0.75)
+	if _startup:
+		for p in list:
+			if p != _target and ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_LOADED:
+				warm.append(ResourceLoader.load_threaded_get(p))
+	_set_stage("OPENING THE MENU" if _startup else "BUILDING THE MAP", 0.75)
 	await tree.process_frame        # draw the new label before the scene builds (that call blocks)
 	await tree.process_frame
 	tree.change_scene_to_packed(packed)
@@ -251,7 +306,7 @@ func _run() -> void:
 	for i in SETTLE_FRAMES:
 		await tree.process_frame
 		_progress = 0.9 + 0.1 * float(i + 1) / float(SETTLE_FRAMES)
-	while _shown < MIN_SECONDS:
+	while _shown < (STARTUP_MIN_SECONDS if _startup else MIN_SECONDS):
 		await tree.process_frame
 	_set_stage("READY", 1.0)
 	_shown_progress = 1.0

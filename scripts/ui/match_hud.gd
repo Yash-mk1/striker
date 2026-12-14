@@ -6,8 +6,6 @@ extends Control
 
 var manager: MatchManager
 var _font: Font
-const ShapeBatch := preload("res://scripts/ui/shape_batch.gd")
-var _b := ShapeBatch.new()   # shapes merged into one draw call; text goes on top
 var _banner := ""
 var _banner_color := Color.WHITE
 var _banner_t := 0.0
@@ -65,9 +63,9 @@ func _draw_round_heading(sz: Vector2, u: float) -> void:
 	var h := round_heading()
 	var col := SWITCH_AMBER if h.important else Color(1, 1, 1, 0.85)
 	var w := 620.0 * u
-	_b.draw_rect(Rect2(sz.x * 0.5 - w * 0.5, 82 * u, w, 70 * u), Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(sz.x * 0.5 - w * 0.5, 82 * u, w, 70 * u), Color(0, 0, 0, 0.5))
 	if h.important:
-		_b.draw_rect(Rect2(sz.x * 0.5 - w * 0.5, 150 * u, w, 3 * u), SWITCH_AMBER)
+		draw_rect(Rect2(sz.x * 0.5 - w * 0.5, 150 * u, w, 3 * u), SWITCH_AMBER)
 	_text(Vector2(0, 117 * u), h.title, int(36 * u), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 	_text(Vector2(0, 142 * u), h.note, int(18 * u), col, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 
@@ -113,8 +111,8 @@ func _process(dt: float) -> void:
 
 
 func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
-	_b.draw_string_outline(_font, pos, s, align, width, size, maxi(size / 6, 2), Color(0, 0, 0, 0.7 * col.a))
-	_b.draw_string(_font, pos, s, align, width, size, col)
+	draw_string_outline(_font, pos, s, align, width, size, maxi(size / 6, 2), Color(0, 0, 0, 0.7 * col.a))
+	draw_string(_font, pos, s, align, width, size, col)
 
 
 func _draw() -> void:
@@ -127,7 +125,6 @@ func _draw() -> void:
 
 	if not _end_info.is_empty():
 		_draw_end(sz, u)
-		_b.flush(self)
 		return
 
 	_draw_top_bar(sz, u, my_team)
@@ -160,10 +157,10 @@ func _draw() -> void:
 		if prog >= 0.0:
 			var w := 300.0 * u
 			var r := Rect2(c.x - w * 0.5, c.y + 70 * u, w, 12 * u)
-			_b.draw_rect(r, Color(0, 0, 0, 0.6))
-			_b.draw_rect(Rect2(r.position, Vector2(w * clampf(prog, 0, 1), r.size.y)), Color(1, 0.8, 0.3))
+			draw_rect(r, Color(0, 0, 0, 0.6))
+			draw_rect(Rect2(r.position, Vector2(w * clampf(prog, 0, 1), r.size.y)), Color(1, 0.8, 0.3))
 			if label == "DEFUSING":
-				_b.draw_line(Vector2(c.x, r.position.y - 3 * u), Vector2(c.x, r.end.y + 3 * u), Color.WHITE, 2 * u)
+				draw_line(Vector2(c.x, r.position.y - 3 * u), Vector2(c.x, r.end.y + 3 * u), Color.WHITE, 2 * u)
 			_text(Vector2(0, c.y + 64 * u), label, int(16 * u), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 		elif hs.has_spike and manager.phase == MatchManager.Phase.COMBAT:
 			var on_site := FoundryMap.plant_site_at(manager.human.global_position) != ""
@@ -175,15 +172,15 @@ func _draw() -> void:
 		var k: Dictionary = manager.human_killer
 		var w2 := 330.0 * u
 		var kr := Rect2(c.x - w2 * 0.5, sz.y * 0.34, w2, 62 * u)
-		_b.draw_rect(kr, Color(0, 0, 0, 0.55))
-		_b.draw_rect(Rect2(kr.position, Vector2(4 * u, kr.size.y)), Color(1, 0.35, 0.3))
+		draw_rect(kr, Color(0, 0, 0, 0.55))
+		draw_rect(Rect2(kr.position, Vector2(4 * u, kr.size.y)), Color(1, 0.35, 0.3))
 		_text(Vector2(kr.position.x + 16 * u, kr.position.y + 24 * u), "KILLED BY  %s" % str(k.name).to_upper(), int(19 * u), Color.WHITE)
 		var hp := clampi(int(k.hp), 0, 100)
 		_text(Vector2(kr.position.x + 16 * u, kr.position.y + 50 * u), "%d HP left%s" % [hp, "  •  HEADSHOT" if k.headshot else ""],
 			int(15 * u), Color(1, 0.8, 0.4))
 		var bar := Rect2(kr.end.x - 120 * u, kr.position.y + 38 * u, 100 * u, 8 * u)
-		_b.draw_rect(bar, Color(1, 1, 1, 0.15))
-		_b.draw_rect(Rect2(bar.position, Vector2(bar.size.x * hp / 100.0, bar.size.y)), Color(0.45, 1.0, 0.55) if hp > 40 else Color(1, 0.4, 0.3))
+		draw_rect(bar, Color(1, 1, 1, 0.15))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * hp / 100.0, bar.size.y)), Color(0.45, 1.0, 0.55) if hp > 40 else Color(1, 0.4, 0.3))
 
 	# Spectating
 	if manager.human and not manager.human_stats.alive and manager.spectating:
@@ -194,13 +191,11 @@ func _draw() -> void:
 	if _banner_t > 0.0:
 		var a := clampf(_banner_t, 0.0, 1.0)
 		var bh := 56 * u
-		_b.draw_rect(Rect2(0, sz.y * 0.3 - bh * 0.75, sz.x, bh), Color(0, 0, 0, 0.45 * a))
+		draw_rect(Rect2(0, sz.y * 0.3 - bh * 0.75, sz.x, bh), Color(0, 0, 0, 0.45 * a))
 		_text(Vector2(0, sz.y * 0.3), _banner, int(30 * u), Color(_banner_color, a), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 
 	if PlayerInput.scoreboard_held or manager.phase == MatchManager.Phase.ROUND_END and manager._match_over:
-		_b.flush(self)   # the scoreboard covers everything drawn so far, text included
 		_draw_scoreboard(sz, u, my_team)
-	_b.flush(self)
 
 
 ## Footstep markers: a small chevron on a ring round the crosshair points to every enemy that is
@@ -236,19 +231,19 @@ func _draw_footsteps(sz: Vector2, u: float, my_team: int) -> void:
 		var tip := p + dir * 11 * k
 		var col := Color(1, 1, 1, a)
 		var shade := Color(0, 0, 0, a * 0.55)
-		_b.draw_colored_polygon(PackedVector2Array([tip, p + perp * 10 * k - dir * 5 * k, p - perp * 10 * k - dir * 5 * k]), shade)
-		_b.draw_line(p + perp * 9 * k, tip, shade, 6.0 * u, true)
-		_b.draw_line(p - perp * 9 * k, tip, shade, 6.0 * u, true)
-		_b.draw_line(p + perp * 9 * k, tip, col, 3.5 * u, true)
-		_b.draw_line(p - perp * 9 * k, tip, col, 3.5 * u, true)
-		_b.draw_line(p + perp * 5 * k - dir * 6 * k, tip - dir * 6 * k, Color(col, a * 0.7), 2.5 * u, true)
+		draw_colored_polygon(PackedVector2Array([tip, p + perp * 10 * k - dir * 5 * k, p - perp * 10 * k - dir * 5 * k]), shade)
+		draw_line(p + perp * 9 * k, tip, shade, 6.0 * u, true)
+		draw_line(p - perp * 9 * k, tip, shade, 6.0 * u, true)
+		draw_line(p + perp * 9 * k, tip, col, 3.5 * u, true)
+		draw_line(p - perp * 9 * k, tip, col, 3.5 * u, true)
+		draw_line(p + perp * 5 * k - dir * 6 * k, tip - dir * 6 * k, Color(col, a * 0.7), 2.5 * u, true)
 
 
 func _draw_dm_top_bar(sz: Vector2, u: float) -> void:
 	var cx := sz.x * 0.5
 	var y := 46 * u
 	var t := maxf(manager.time_left, 0.0)
-	_b.draw_rect(Rect2(cx - 70 * u, y - 30 * u, 140 * u, 40 * u), Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(cx - 70 * u, y - 30 * u, 140 * u, 40 * u), Color(0, 0, 0, 0.5))
 	_text(Vector2(cx - 70 * u, y), "%d:%02d" % [int(t) / 60, int(t) % 60], int(26 * u), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 140 * u)
 	var rank: Array = (manager as DeathmatchManager).ranking()
 	var me := manager.human_stats
@@ -283,7 +278,7 @@ func _draw_top_bar(sz: Vector2, u: float, my_team: int) -> void:
 	elif manager.phase == MatchManager.Phase.COMBAT:
 		var t := maxf(manager.time_left, 0.0)
 		tstr = "%d:%02d" % [int(t) / 60, int(t) % 60]
-	_b.draw_rect(Rect2(cx - 70 * u, y - 30 * u, 140 * u, 40 * u), Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(cx - 70 * u, y - 30 * u, 140 * u, 40 * u), Color(0, 0, 0, 0.5))
 	_text(Vector2(cx - 70 * u, y), tstr, int(26 * u), tcol, HORIZONTAL_ALIGNMENT_CENTER, 140 * u)
 	# Scores
 	var my_score: int = manager.score[my_team]
@@ -301,11 +296,11 @@ func _draw_top_bar(sz: Vector2, u: float, my_team: int) -> void:
 			var x := (cx - 170 * u - i * 18 * u) if t == 0 else (cx + 170 * u + i * 18 * u)
 			var p := Vector2(x, y - 10 * u)
 			if s.alive:
-				_b.draw_circle(p, 6 * u, col)
+				draw_circle(p, 6 * u, col)
 				if s.has_spike and t == 0:
-					_b.draw_arc(p, 9 * u, 0, TAU, 16, Color(1, 0.8, 0.3), 2 * u)
+					draw_arc(p, 9 * u, 0, TAU, 16, Color(1, 0.8, 0.3), 2 * u)
 			else:
-				_b.draw_arc(p, 6 * u, 0, TAU, 16, Color(col, 0.4), 1.5 * u)
+				draw_arc(p, 6 * u, 0, TAU, 16, Color(col, 0.4), 1.5 * u)
 			i += 1
 	var side := "ATTACK" if manager.side_of_team(my_team) == MatchRules.Side.ATTACK else "DEFEND"
 	var last := MatchRules.is_last_before_switch(manager.mode, manager.round_no)
@@ -319,9 +314,9 @@ func _draw_location(sz: Vector2, u: float) -> void:
 		return
 	var name: String = str(FoundryMap.CALLOUTS[_loc_key]).to_upper()
 	var tag := Vector2(14 * u, 34 * u + 170 * u + 8 * u)
-	_b.draw_rect(Rect2(tag, Vector2(170 * u, 22 * u)), Color(0, 0, 0, 0.45))
+	draw_rect(Rect2(tag, Vector2(170 * u, 22 * u)), Color(0, 0, 0, 0.45))
 	var m := tag + Vector2(12 * u, 11 * u)
-	_b.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -5) * u, m + Vector2(5, 0) * u, m + Vector2(0, 5) * u, m + Vector2(-5, 0) * u]), Color(1, 0.85, 0.4))
+	draw_colored_polygon(PackedVector2Array([m + Vector2(0, -5) * u, m + Vector2(5, 0) * u, m + Vector2(0, 5) * u, m + Vector2(-5, 0) * u]), Color(1, 0.85, 0.4))
 	_text(tag + Vector2(24 * u, 16 * u), name, int(14 * u), Color(1, 1, 1, 0.95))
 	if _ack_t > 0.0:
 		_text(tag + Vector2(0, 40 * u), _ack, int(12 * u), Color(MapMarker.COLOR, clampf(_ack_t, 0.0, 1.0)))
@@ -329,7 +324,7 @@ func _draw_location(sz: Vector2, u: float) -> void:
 		var a := clampf(_loc_t / 0.6, 0.0, 1.0)
 		var w := 360.0 * u
 		var y := sz.y * 0.27
-		_b.draw_rect(Rect2(sz.x * 0.5 - w * 0.5, y, w, 3 * u), Color(1, 0.85, 0.4, 0.8 * a))
+		draw_rect(Rect2(sz.x * 0.5 - w * 0.5, y, w, 3 * u), Color(1, 0.85, 0.4, 0.8 * a))
 		_text(Vector2(0, y + 34 * u), name, int(30 * u), Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 
 
@@ -360,16 +355,16 @@ func _draw_marker_beacon(sz: Vector2, u: float) -> void:
 		arrow = dir
 	var r := 16.0 * u
 	var d := PackedVector2Array([sp + Vector2(0, -r * 1.3), sp + Vector2(r, 0), sp + Vector2(0, r * 1.3), sp + Vector2(-r, 0)])
-	_b.draw_colored_polygon(d, Color(0, 0, 0, 0.5))
+	draw_colored_polygon(d, Color(0, 0, 0, 0.5))
 	var inner := PackedVector2Array([sp + Vector2(0, -r), sp + Vector2(r * 0.76, 0), sp + Vector2(0, r), sp + Vector2(-r * 0.76, 0)])
-	_b.draw_colored_polygon(inner, col)
-	_b.draw_circle(sp, r * 0.28, Color(0.05, 0.1, 0.08))
+	draw_colored_polygon(inner, col)
+	draw_circle(sp, r * 0.28, Color(0.05, 0.1, 0.08))
 	if not off:
-		_b.draw_line(sp + Vector2(0, r * 1.3), sp + Vector2(0, r * 1.3 + 14 * u), Color(col, 0.7), 2.0 * u)
+		draw_line(sp + Vector2(0, r * 1.3), sp + Vector2(0, r * 1.3 + 14 * u), Color(col, 0.7), 2.0 * u)
 	if off:
 		var tip := sp + arrow * (r * 2.1)
 		var side := Vector2(-arrow.y, arrow.x) * r * 0.55
-		_b.draw_colored_polygon(PackedVector2Array([tip, sp + arrow * (r * 1.3) + side, sp + arrow * (r * 1.3) - side]), col)
+		draw_colored_polygon(PackedVector2Array([tip, sp + arrow * (r * 1.3) + side, sp + arrow * (r * 1.3) - side]), col)
 	var dist := Vector2(cam.global_position.x - MapMarker.pos.x, cam.global_position.z - MapMarker.pos.z).length()
 	var label := "%dm" % int(round(dist))
 	if not off:
@@ -397,11 +392,11 @@ func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 			x = size - x
 			y = size - y
 		return origin + Vector2(x, y)
-	_b.draw_rect(Rect2(origin, Vector2(size, size)), Color(0, 0, 0, 0.45))
+	draw_rect(Rect2(origin, Vector2(size, size)), Color(0, 0, 0, 0.45))
 	# Small "expand" corner mark: the minimap is tappable.
 	var ex := origin + Vector2(size, size) - Vector2(16, 16) * u
-	_b.draw_rect(Rect2(ex, Vector2(12, 12) * u), Color(1, 1, 1, 0.55), false, 1.5 * u)
-	_b.draw_line(ex + Vector2(3, 9) * u, ex + Vector2(9, 3) * u, Color(1, 1, 1, 0.55), 1.5 * u)
+	draw_rect(Rect2(ex, Vector2(12, 12) * u), Color(1, 1, 1, 0.55), false, 1.5 * u)
+	draw_line(ex + Vector2(3, 9) * u, ex + Vector2(9, 3) * u, Color(1, 1, 1, 0.55), 1.5 * u)
 	for k in FoundryMap.AREAS:
 		var r: Array = FoundryMap.AREAS[k]
 		var a: Vector2 = to_map.call(Vector3(r[0], 0, r[2]))
@@ -410,19 +405,19 @@ func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 		var col := Color(0.75, 0.78, 0.82, 0.35)
 		if k == "site_a" or k == "site_b":
 			col = Color(1, 0.75, 0.35, 0.35)
-		_b.draw_rect(rect, col)
+		draw_rect(rect, col)
 	if manager.world:
 		for sm in manager.world.smokes_of(-1 if manager.is_ffa() else my_team):
-			MapPaint.smoke(_b, to_map.call(sm.pos), float(sm.radius) * scale, u * 0.6, "")
+			MapPaint.smoke(self, to_map.call(sm.pos), float(sm.radius) * scale, u * 0.6, "")
 	for site in ["A", "B"]:
 		var pt: Vector3 = manager.map.wp(FoundryMap.SITE_WAYPOINT[site])
 		var p: Vector2 = to_map.call(pt)
 		_text(p - Vector2(6 * u, -6 * u), site, int(16 * u), Color(1, 0.85, 0.4))
 	# Spike
 	if manager.spike.visible or manager.spike.state in [Spike.State.PLANTED, Spike.State.DROPPED]:
-		MapPaint.spike_at(_b, to_map.call(manager.spike.global_position), u * 0.6, manager.spike.state == Spike.State.PLANTED, false)
+		MapPaint.spike_at(self, to_map.call(manager.spike.global_position), u * 0.6, manager.spike.state == Spike.State.PLANTED, false)
 	if MapMarker.active:
-		MapPaint.pin(_b, to_map.call(MapMarker.pos), u * 0.55)
+		MapPaint.pin(self, to_map.call(MapMarker.pos), u * 0.55)
 	# Combatants
 	for s in manager.stats:
 		if not s.alive:
@@ -435,12 +430,12 @@ func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 				col = Color(1, 1, 0.6)
 				var fwd := -body.global_transform.basis.z
 				var dir := Vector2(fwd.x, fwd.z) * (1.0 if flip else -1.0)
-				_b.draw_line(p, p + dir.normalized() * 10 * u, col, 2 * u)
-			_b.draw_circle(p, 4 * u, col)
+				draw_line(p, p + dir.normalized() * 10 * u, col, 2 * u)
+			draw_circle(p, 4 * u, col)
 			if s.has_spike:
-				_b.draw_arc(p, 6 * u, 0, TAU, 12, Color(1, 0.8, 0.3), 1.5 * u)
+				draw_arc(p, 6 * u, 0, TAU, 12, Color(1, 0.8, 0.3), 1.5 * u)
 		elif manager.is_spotted(s):
-			_b.draw_circle(p, 4 * u, Color(1, 0.35, 0.3))
+			draw_circle(p, 4 * u, Color(1, 0.35, 0.3))
 
 
 func _draw_ffa_scoreboard(sz: Vector2, u: float) -> void:
@@ -448,7 +443,7 @@ func _draw_ffa_scoreboard(sz: Vector2, u: float) -> void:
 	var x := sz.x * 0.5 - w * 0.5
 	var y := 160 * u
 	var rows: Array = (manager as DeathmatchManager).ranking()
-	_b.draw_rect(Rect2(x - 12 * u, y - 34 * u, w + 24 * u, (rows.size() * 30 + 60) * u), Color(0.04, 0.05, 0.07, 0.88))
+	draw_rect(Rect2(x - 12 * u, y - 34 * u, w + 24 * u, (rows.size() * 30 + 60) * u), Color(0.04, 0.05, 0.07, 0.88))
 	_text(Vector2(x, y), "#   PLAYER", int(15 * u), Color(1, 1, 1, 0.6))
 	for h in [["K / D / A", 380], ["SCORE", 520]]:
 		_text(Vector2(x + h[1] * u, y), h[0], int(15 * u), Color(1, 1, 1, 0.6))
@@ -473,7 +468,7 @@ func _draw_scoreboard(sz: Vector2, u: float, my_team: int) -> void:
 	var w := 720 * u
 	var x := sz.x * 0.5 - w * 0.5
 	var y := 160 * u
-	_b.draw_rect(Rect2(x - 12 * u, y - 34 * u, w + 24 * u, 420 * u), Color(0.04, 0.05, 0.07, 0.88))
+	draw_rect(Rect2(x - 12 * u, y - 34 * u, w + 24 * u, 420 * u), Color(0.04, 0.05, 0.07, 0.88))
 	_text(Vector2(x, y), "PLAYER", int(15 * u), Color(1, 1, 1, 0.6))
 	for h in [["K / D / A", 380], ["SCORE", 520], ["CREDITS", 620]]:
 		_text(Vector2(x + h[1] * u, y), h[0], int(15 * u), Color(1, 1, 1, 0.6))
@@ -500,7 +495,7 @@ func _draw_scoreboard(sz: Vector2, u: float, my_team: int) -> void:
 
 ## Results: title, score and scoreboard. The way out is a real button (match_main.gd).
 func _draw_end(sz: Vector2, u: float) -> void:
-	_b.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.03, 0.04, 0.06, 0.96))
+	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.03, 0.04, 0.06, 0.96))
 	var my_team := manager.human_stats.team if manager.human_stats else 0
 	if manager.is_ffa():
 		var rank: Array = (manager as DeathmatchManager).ranking()

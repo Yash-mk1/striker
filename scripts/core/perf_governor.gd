@@ -2,7 +2,7 @@ class_name PerfGovernor
 extends Node
 ## Keeps the game smooth on a phone: if the frame rate stays well under the cap for a few seconds
 ## (a busy fight, or the phone getting hot and throttling), it lowers the 3D resolution step by step,
-## then turns shadows off, then anti-aliasing (and simplifies far meshes sooner). When things are smooth again for a while it slowly gives the quality back,
+## then turns shadows off. When things are smooth again for a while it slowly gives the quality back,
 ## never above what the player picked in Settings.
 
 const SAMPLE := 0.5          # seconds per FPS sample
@@ -109,16 +109,16 @@ func feed(fps: float, span: float) -> void:
 
 ## One line for the on-screen readout.
 func status_line() -> String:
-	return "%d FPS  %.1f ms  worst %.0f  hitches %d  •  %d draws  %dk tris  •  Q%d L%d %d%%" % [
+	return "%d FPS  %.1f ms  worst %.0f  hitches %d  •  %d draws  %dk tris  •  Q%d L%d %d%%  OC%d MB%d" % [
 		Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), worst_ms, hitches,
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0),
-		Settings.quality, level, int(round(current_scale() * 100.0))]
+		Settings.quality, level, int(round(current_scale() * 100.0)), int(Settings.occlusion_culling), int(Settings.map_batching)]
 
 
 func max_level() -> int:
 	var steps := int(round((Settings.base_render_scale() - MIN_SCALE) / STEP))
-	return steps + (2 if Settings.quality > 0 else 0)
+	return steps + (1 if Settings.quality > 0 else 0)
 
 
 func current_scale() -> float:
@@ -131,17 +131,10 @@ func shadows_on() -> bool:
 	return Settings.quality > 0 and level <= steps
 
 
-## Last resort (after resolution and shadows): no MSAA, and LODs kick in twice as early.
-func lean_mode() -> bool:
-	var steps := int(round((Settings.base_render_scale() - MIN_SCALE) / STEP))
-	return Settings.quality > 0 and level > steps + 1
-
-
+## Anti-aliasing and mesh LOD are never changed mid-match: on a phone, switching MSAA rebuilds the render
+## targets and recompiles pipelines, a freeze of up to a few hundred ms each time the governor stepped.
 func _apply() -> void:
 	if viewport:
 		viewport.scaling_3d_scale = current_scale()
-		var lean := lean_mode()
-		viewport.msaa_3d = Viewport.MSAA_DISABLED if (lean or Settings.quality == 0) else Viewport.MSAA_2X
-		viewport.mesh_lod_threshold = Settings.lod_threshold() * (2.0 if lean else 1.0)
 	if sun:
 		sun.shadow_enabled = shadows_on()

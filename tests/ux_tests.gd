@@ -334,7 +334,19 @@ func _banner_tests() -> void:
 	tc.edit_mode = true
 	tc._process(0.0)
 	check(kb.shown, "it shows up in the layout editor so it can be dragged")
+	var fl: TouchControls.TButton = null
+	for b in tc.buttons:
+		if b.id == FpsLine.ID:
+			fl = b
+	check(fl != null and fl.shown, "the FPS counter is in the layout editor too")
+	check(tc._button_at(fl.center) == fl, "and can be grabbed there")
+	tc.edit_mode = false
+	tc._process(0.0)
+	check(not fl.shown and tc._button_at(fl.center) != fl, "in play it doesn't catch touches")
 	tc.queue_free()
+	Settings.button_layout = {FpsLine.ID: [0.2, 0.9, 1.3]}
+	var fp: Array = FpsLine.placement()
+	check((fp[0] as Vector2).is_equal_approx(Vector2(0.2, 0.9)) and is_equal_approx(float(fp[1]), 1.3), "the FPS counter goes where you dragged it")
 	Settings.button_layout = {}
 	check(GameData.weapon("leech").has("reflex"), "Leech has the reflex sight")
 	var hh := ModelFactory.weapon_for(GameData.weapon("leech"))
@@ -596,27 +608,23 @@ func _intro_tests() -> void:
 	await _wait(20)
 	var intro := get_tree().current_scene as Intro
 	check(intro != null and Sfx.theme_playing(), "the theme plays on the opening screen")
-	var release := InputEventScreenTouch.new()
-	release.pressed = false
-	intro._input(release)
-	await _wait(5)
-	check(get_tree().current_scene == intro, "a stray finger lift doesn't skip it")
-	var press := InputEventScreenTouch.new()
-	press.pressed = true
-	intro._input(press)
-	intro._input(release)
-	await _wait(20)
-	check(get_tree().current_scene != intro and get_tree().current_scene.has_method("open_agent_select"), "a tap skips to the main menu")
+	var ls := get_tree().root.get_node_or_null("LoadingScreen") as LoadingScreen
+	check(ls != null and ls._startup, "the opening screen is a loading screen with a progress bar")
+	var t0 := Time.get_ticks_msec()
+	var in_menu := func() -> bool:
+		var cs := get_tree().current_scene
+		return cs != null and cs.has_method("open_agent_select")
+	while not in_menu.call() and Time.get_ticks_msec() - t0 < 30000:
+		await get_tree().process_frame
+	check(in_menu.call(), "it opens the main menu by itself once loaded")
+	check(LoadingScreen.warm.size() >= GameData.agent_order.size(), "agents and guns are loaded for the first match (%d files)" % LoadingScreen.warm.size())
+	while get_tree().root.get_node_or_null("LoadingScreen") != null and Time.get_ticks_msec() - t0 < 40000:
+		await get_tree().process_frame
+	check(get_tree().root.get_node_or_null("LoadingScreen") == null, "and lifts after the menu has drawn")
 	check(Sfx.theme_playing(), "the theme carries on in the menu")
 	get_tree().change_scene_to_file("res://scenes/range.tscn")
 	await _wait(60)
 	check(not Sfx.theme_playing(), "and stops when you leave the menu")
-	get_tree().change_scene_to_file("res://scenes/intro.tscn")
-	await _wait(20)
-	intro = get_tree().current_scene as Intro
-	intro._t = Intro.SHOW_SECONDS - 0.05
-	await _wait(30)
-	check(get_tree().current_scene.has_method("open_agent_select"), "left alone, it moves to the menu by itself")
 	Sfx.fade_theme(0.05)
 
 

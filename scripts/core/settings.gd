@@ -13,6 +13,9 @@ var show_fps: bool = false
 var fps_cap: int = 60                  # 30 / 60 / 90 / 120 (0 = no cap)
 var render_scale: float = 0.0          # 0 = from quality; else 0.5..1.0 of the screen resolution
 var auto_quality: bool = true
+# Test switches for the two map optimisations whose cost differs from phone to phone (both off = as before the perf pass).
+var occlusion_culling: bool = false    # skip what is hidden behind walls (saves GPU work, costs CPU every frame)
+var map_batching: bool = false         # merge map props into fewer meshes (fewer draw calls; takes effect next match)
 var enemy_outline: int = 1             # 0 off, 1 red, 2 yellow, 3 purple (see AgentVisuals.OUTLINE_COLORS)
 var tutorial_done: bool = false          # drop resolution/shadows when the FPS dips (heat, busy fights)
 var buy_presets: Dictionary = {}       # tier -> preset, see BuyPresets (empty until the player defines them)
@@ -121,6 +124,8 @@ func load_settings() -> void:
 	fps_cap = cfg.get_value("video", "fps_cap", fps_cap)
 	render_scale = cfg.get_value("video", "render_scale", render_scale)
 	auto_quality = cfg.get_value("video", "auto_quality", auto_quality)
+	occlusion_culling = bool(cfg.get_value("video", "occlusion_culling", occlusion_culling))
+	map_batching = bool(cfg.get_value("video", "map_batching", map_batching))
 	enemy_outline = clampi(int(cfg.get_value("video", "enemy_outline", enemy_outline)), 0, 3)
 	tutorial_done = cfg.get_value("profile", "tutorial_done", tutorial_done)
 	show_fps = cfg.get_value("video", "show_fps", show_fps)
@@ -148,6 +153,8 @@ func save_settings() -> void:
 	cfg.set_value("video", "fps_cap", fps_cap)
 	cfg.set_value("video", "render_scale", render_scale)
 	cfg.set_value("video", "auto_quality", auto_quality)
+	cfg.set_value("video", "occlusion_culling", occlusion_culling)
+	cfg.set_value("video", "map_batching", map_batching)
 	cfg.set_value("video", "enemy_outline", enemy_outline)
 	cfg.set_value("profile", "tutorial_done", tutorial_done)
 	cfg.set_value("video", "show_fps", show_fps)
@@ -179,6 +186,7 @@ func apply_quality(vp: Viewport, sun: DirectionalLight3D) -> void:
 	vp.scaling_3d_scale = base_render_scale()
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.mesh_lod_threshold = lod_threshold()
+	vp.use_occlusion_culling = occlusion_culling
 	# Anisotropic filtering samples a texture several times per pixel at grazing angles (floors):
 	# off on Low, 2x on Medium, 4x on High.
 	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_DISABLED, Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X][clampi(quality, 0, 2)]

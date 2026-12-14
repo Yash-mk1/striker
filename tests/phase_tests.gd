@@ -136,12 +136,11 @@ func _perf_tests() -> void:
 		g.feed(40.0, 0.5)
 	check(g.level == 4 and not sun.shadow_enabled, "then shadows go off")
 	check(vp.msaa_3d == Viewport.MSAA_2X, "anti-aliasing still on")
+	var lod := vp.mesh_lod_threshold
 	for i in 8:
 		g.feed(40.0, 0.5)
-	check(g.level == 5 and vp.msaa_3d == Viewport.MSAA_DISABLED and vp.mesh_lod_threshold > Settings.lod_threshold(), "last step: no anti-aliasing, simpler far meshes")
-	for i in 60:
-		g.feed(60.0, 0.5)
-	check(g.level == 4 and vp.msaa_3d == Viewport.MSAA_2X, "smooth again: anti-aliasing comes back first")
+	check(g.level == 4 and vp.msaa_3d == Viewport.MSAA_2X and vp.mesh_lod_threshold == lod,
+		"that is the last step: anti-aliasing and LODs never switch mid-match (each switch is a freeze on phones)")
 	for i in 60:
 		g.feed(60.0, 0.5)
 	check(g.level == 3 and sun.shadow_enabled, "smooth again for 25 s: quality comes back a step")
