@@ -4,14 +4,19 @@ extends CanvasLayer
 ## the tap answers at once instead of freezing on the menu. While it is up it loads the heavy files
 ## (agent models, guns, the match scene) on a background thread with a real progress bar, switches
 ## scenes, then stays until the match has drawn a few frames (the first frames compile shaders and
-## upload textures, which is where phones used to hitch) and fades out.
+## upload textures, which is where phones used to hitch) and fades out. Files load one after another,
+## never all at once (that froze phones at 51%: see _run).
 ##
 ## Use LoadingScreen.go(get_tree(), "res://scenes/match.tscn") instead of change_scene_to_file.
 
 const MIN_SECONDS := 1.4          # never a flash: long enough to read the tip
 const STARTUP_MIN_SECONDS := 3.0  # the opening screen: long enough to see the artwork with the theme
 const STARTUP_ART := preload("res://assets/brand/intro_art.png")
+const VIDEO_PATH := "res://assets/video/loading_loop.ogv"   # gameplay loop behind the bar (muted)
+const VIDEO_DIM := 0.38           # dark veil over the video so the text stays readable
 const SETTLE_FRAMES := 24         # frames the new scene draws behind the screen before it lifts
+const ITEM_STALL_MS := 12000      # a warm-up file that makes no progress this long is left for later
+const SLOW_NOTE_MS := 6000        # after this long on one file, the status names it
 const TIPS := [
 	"Crouch to plant and defuse the spike.",
 	"Smokes block sight, not bullets. Spray the edges.",
@@ -31,6 +36,9 @@ const BG_BOTTOM := Color(0.09, 0.035, 0.07)
 static var _busy := false
 ## Resources loaded by the opening screen, kept so the first match doesn't load them again.
 static var warm: Array = []
+## Every file the last screen asked the loader for, in order (tests check they went one at a time).
+static var requested: Array = []
+static var most_at_once := 0
 var _target := ""
 var _startup := false             # the opening screen at app start (artwork background, warms the match files)
 var _bar: ColorRect
@@ -42,6 +50,9 @@ var _root: Control
 var _shown := 0.0
 var _progress := 0.0
 var _shown_progress := 0.0
+var _video: VideoStreamPlayer
+var _art: Control
+var _skipped: Array = []          # warm-up files given up on (left to load when the match needs them)
 
 
 ## Starts a load. Does nothing if one is already running (a double tap on PLAY).
@@ -96,11 +107,51 @@ func _build() -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(bg)
+	_build_video()
 	if _startup:
 		_build_startup_art()
 	else:
 		_build_title()
 	_build_progress()
+
+
+## A muted loop of real gameplay filling the screen (cropped to cover it), under a dark veil.
+func _build_video() -> void:
+	if not ResourceLoader.exists(VIDEO_PATH):
+		return
+	var stream := load(VIDEO_PATH) as VideoStream
+	if stream == null:
+		return
+	_video = VideoStreamPlayer.new()
+	_video.stream = stream
+	_video.loop = true
+	_video.expand = true
+	_video.volume_db = -80.0
+	_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_video)
+	_fit_video()
+	_video.play()
+	var veil := ColorRect.new()
+	veil.color = Color(0.02, 0.02, 0.05, VIDEO_DIM)
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(veil)
+
+
+## Fill the screen keeping the video's shape: crop the overflow instead of stretching.
+func _fit_video() -> void:
+	if _video == null:
+		return
+	var vs := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
+	var aspect := 16.0 / 9.0
+	var tex := _video.get_video_texture()
+	if tex and tex.get_height() > 0:
+		aspect = float(tex.get_width()) / float(tex.get_height())
+	var sz := Vector2(vs.x, vs.x / aspect)
+	if sz.y < vs.y:
+		sz = Vector2(vs.y * aspect, vs.y)
+	_video.size = sz
+	_video.position = (vs - sz) * 0.5
 
 
 ## Opening screen: the boot artwork, with a dark band at the bottom so the bar and text stay readable.
@@ -110,7 +161,10 @@ func _build_startup_art() -> void:
 	edge.set_anchors_preset(Control.PRESET_FULL_RECT)
 	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(edge)
+	if _video != null:
+		edge.visible = false      # the video shows round the artwork instead
 	var art := TextureRect.new()
+	_art = art
 	art.texture = STARTUP_ART
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -243,6 +297,11 @@ func _build_progress() -> void:
 
 func _process(dt: float) -> void:
 	_shown += dt
+	if _video != null:
+		_fit_video()
+		if _art != null and _shown > 1.6:
+			# The opening artwork gives way to the gameplay loop.
+			_art.modulate.a = move_toward(_art.modulate.a, 0.0, dt * 1.5)
 	_shown_progress = move_toward(_shown_progress, _progress, dt * 1.4)   # eases, never jumps
 	var track_w: float = (_bar.get_parent() as Control).size.x
 	_bar.size.x = track_w * _shown_progress
@@ -259,37 +318,65 @@ func _run() -> void:
 	var tree := get_tree()
 	await tree.process_frame        # let the screen draw once before any work
 	await tree.process_frame
+	requested.clear()
+	most_at_once = 0
 	var list := preload_list(_target)
 	if _startup:
 		# Also warm the agents and guns now, so PLAY gets to the map sooner.
 		for p in preload_list("res://scenes/match.tscn"):
 			if p.ends_with(".glb") and not p in list:
 				list.append(p)
-	for p in list:
-		ResourceLoader.load_threaded_request(p)
+	# One file at a time. Asking for all of them at once filled every loader thread on a phone; the
+	# loaders then waited on the renderer while the renderer waited for a free thread to compile its
+	# shaders, and the game froze for good (the "stuck at 51%" screen). One at a time always leaves
+	# threads free, and a file already in memory is skipped.
 	var total := list.size()
-	var done := 0
 	_set_stage("LOADING AGENTS AND WEAPONS", 0.0)
-	while done < total:
-		done = 0
-		var part := 0.0
-		for p in list:
+	for n in total:
+		var p: String = list[n]
+		if p != _target and ResourceLoader.has_cached(p):
+			if _startup:
+				warm.append(ResourceLoader.load(p))      # already in memory: this returns at once
+			_set_stage("LOADING AGENTS AND WEAPONS", 0.7 * (n + 1) / float(total))
+			continue
+		if ResourceLoader.load_threaded_request(p) != OK:
+			continue
+		requested.append(p)
+		var busy := 0
+		for q in requested:
+			if ResourceLoader.load_threaded_get_status(q) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				busy += 1
+		most_at_once = maxi(most_at_once, busy)
+		var started := Time.get_ticks_msec()
+		var last_move := started
+		var last_f := -1.0
+		while true:
 			var prog := []
 			var st := ResourceLoader.load_threaded_get_status(p, prog)
-			if st == ResourceLoader.THREAD_LOAD_LOADED or st == ResourceLoader.THREAD_LOAD_FAILED \
-					or st == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-				done += 1
-				part += 1.0
-			elif not prog.is_empty():
-				part += float(prog[0])
-		_set_stage("LOADING AGENTS AND WEAPONS", 0.7 * part / float(total))
-		await tree.process_frame
+			if st != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				break
+			var f: float = float(prog[0]) if not prog.is_empty() else 0.0
+			var now := Time.get_ticks_msec()
+			if f > last_f + 0.001:
+				last_f = f
+				last_move = now
+			_set_stage("LOADING AGENTS AND WEAPONS", 0.7 * (n + f) / float(total))
+			if p != _target and now - last_move > ITEM_STALL_MS:
+				# A warm-up file that stopped moving: don't wait on it, the match loads what it needs.
+				_skipped.append(p)
+				break
+			if now - started > SLOW_NOTE_MS:
+				_status.text = "STILL LOADING — %s" % p.get_file().get_basename().replace("_", " ").to_upper()
+			await tree.process_frame
+		_set_stage("LOADING AGENTS AND WEAPONS", 0.7 * (n + 1) / float(total))
+		if not _skipped.is_empty():
+			break
 	var packed := ResourceLoader.load_threaded_get(_target) as PackedScene
 	if packed == null:
 		packed = load(_target) as PackedScene
 	if _startup:
 		for p in list:
-			if p != _target and ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_LOADED:
+			if p != _target and not p in _skipped and ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_LOADED:
 				warm.append(ResourceLoader.load_threaded_get(p))
 	_set_stage("OPENING THE MENU" if _startup else "BUILDING THE MAP", 0.75)
 	await tree.process_frame        # draw the new label before the scene builds (that call blocks)

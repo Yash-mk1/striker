@@ -617,6 +617,10 @@ func _intro_tests() -> void:
 	check(intro != null and Sfx.theme_playing(), "the theme plays on the opening screen")
 	var ls := get_tree().root.get_node_or_null("LoadingScreen") as LoadingScreen
 	check(ls != null and ls._startup, "the opening screen is a loading screen with a progress bar")
+	check(ls != null and ls._video != null and ls._video.is_playing(), "a gameplay video plays behind it")
+	check(ResourceLoader.exists("res://audio/sfx/agent_lock.wav") and ResourceLoader.exists("res://audio/sfx/agent_pick.wav") \
+		and "agent_lock" in Sfx.ALL, "agent select has its own pick and LOCK IN sounds")
+	check(not "round_win" in FileAccess.get_file_as_string("res://scripts/ui/agent_select.gd"), "LOCK IN no longer plays the round-win jingle")
 	var t0 := Time.get_ticks_msec()
 	var in_menu := func() -> bool:
 		var cs := get_tree().current_scene
@@ -625,6 +629,7 @@ func _intro_tests() -> void:
 		await get_tree().process_frame
 	check(in_menu.call(), "it opens the main menu by itself once loaded")
 	check(LoadingScreen.warm.size() >= GameData.agent_order.size(), "agents and guns are loaded for the first match (%d files)" % LoadingScreen.warm.size())
+	check(LoadingScreen.most_at_once <= 1, "files load one at a time, never all at once (that froze phones at 51%%): %d at once" % LoadingScreen.most_at_once)
 	while get_tree().root.get_node_or_null("LoadingScreen") != null and Time.get_ticks_msec() - t0 < 40000:
 		await get_tree().process_frame
 	check(get_tree().root.get_node_or_null("LoadingScreen") == null, "and lifts after the menu has drawn")

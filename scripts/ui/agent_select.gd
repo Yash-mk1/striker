@@ -239,7 +239,10 @@ func _build_left() -> void:
 		b.add_theme_stylebox_override("pressed", sbp)
 		b.add_theme_stylebox_override("disabled", sb)
 		var aid: String = id
-		b.pressed.connect(func(): select(aid))
+		b.pressed.connect(func():
+			if aid != _sel:
+				Sfx.play("agent_pick", -8.0)
+			select(aid))
 		_grid.add_child(b)
 		_tiles[id] = b
 	_refresh_tiles()
@@ -534,8 +537,8 @@ func _animate_lock() -> void:
 	var pal: Array = a.get("palette", {}).get("secondary", [1, 1, 1])
 	var accent := Color(float(pal[0]), float(pal[1]), float(pal[2]))
 	_stage.play_lock(accent, _sel)
-	Sfx.play("round_win", -6.0)
-	AgentVoice.play(self, _sel, 0.2)
+	Sfx.play("agent_lock", -3.0)        # its own slam, not the round-win jingle
+	AgentVoice.play(self, _sel, 0.35)
 	var flash := ColorRect.new()
 	flash.color = Color(1, 1, 1, 0.55)
 	flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
