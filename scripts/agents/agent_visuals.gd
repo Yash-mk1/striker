@@ -107,6 +107,20 @@ static func set_outline(model: Node3D, mat: Material) -> void:
 			mi.material_overlay = mat
 
 
+## Shadow curling round a nearsighted agent's head (Vatic's Dread Vision).
+static func nearsight_haze() -> Node3D:
+	var n := Node3D.new()
+	n.name = "NearsightHaze"
+	n.position = Vector3(0, 1.62, 0)
+	Vfx.emitter(n, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 14, "life": 0.9, "size": Vector2(0.35, 0.35),
+		"shape": "sphere", "radius": 0.18, "vel": Vector2(0.05, 0.25), "spin": 50.0, "scale": Vector2(0.7, 1.3),
+		"colors": Vfx.ramp([[0.0, Color(0.1, 0.02, 0.16, 0.0)], [0.3, Color(0.12, 0.03, 0.2, 0.75)], [1.0, Color(0.05, 0.0, 0.08, 0.0)]])})
+	Vfx.emitter(n, {"tex": Vfx.tex("soft"), "amount": 6, "life": 0.5, "size": Vector2(0.12, 0.12), "shape": "sphere",
+		"radius": 0.16, "vel": Vector2(0.0, 0.1),
+		"colors": Vfx.ramp([[0.0, Color(0.6, 0.25, 1.0, 0.0)], [0.4, Color(0.65, 0.3, 1.0, 0.8)], [1.0, Color(0.4, 0.1, 0.8, 0.0)]])})
+	return n
+
+
 static func update_blind_mask(model: Node3D, mask: MeshInstance3D, blinded: bool) -> void:
 	if mask == null:
 		return

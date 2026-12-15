@@ -159,23 +159,63 @@ static func fireball(radius := 0.14) -> Node3D:
 	return root
 
 
-## Fire held in the hand (Blaze's Flames): a cupped flame that flickers above the palm.
-## Particles stay in the item's space so the flame moves with the hand.
-static func hand_fire() -> Node3D:
+## Blaze's fire held in an open palm: licking flames over a bright core, embers and a wisp of smoke,
+## all particles (no solid ball). hot = Flashorb: a whiter, fiercer ball of fire that throbs.
+static func hand_fire(hot := false) -> Node3D:
 	var root := Node3D.new()
-	part(root, ball(0.03, 10), glow_mat(Color(1.0, 0.95, 0.7)), Vector3(0, 0.0, 0))
-	part(root, ball(0.052, 10), glow_mat(Color(1.0, 0.5, 0.12), 0.6, true), Vector3(0, 0.0, 0))
-	var flame := Vfx.ramp([[0.0, Color(1, 1, 1, 0.0)], [0.15, Color(1.0, 0.92, 0.65, 0.95)], [0.5, Color(1.0, 0.5, 0.15, 0.85)],
-		[1.0, Color(0.45, 0.07, 0.01, 0.0)]])
-	var up := Vfx.emitter(root, {"tex": Vfx.tex("flame"), "amount": 18, "life": 0.55, "size": Vector2(0.2, 0.32), "shape": "sphere",
-		"radius": 0.025, "dir": Vector3.UP, "spread": 14.0, "vel": Vector2(0.06, 0.2), "gravity": Vector3(0, 0.25, 0),
-		"scale": Vector2(0.8, 1.4), "scale_curve": Vfx.curve([[0, 0.7], [0.3, 1.0], [1, 0.15]]), "colors": flame,
-		"local": true, "pos": Vector3(0, 0.01, 0)})
-	up.position = Vector3(0, 0.01, 0)
-	Vfx.emitter(root, {"tex": Vfx.tex("spark"), "amount": 10, "life": 0.9, "size": Vector2(0.03, 0.03), "shape": "sphere",
-		"radius": 0.03, "dir": Vector3.UP, "spread": 30.0, "vel": Vector2(0.05, 0.22), "gravity": Vector3(0, 0.1, 0),
-		"scale": Vector2(0.5, 1.3), "local": true,
-		"colors": Vfx.ramp([[0.0, Color(1.0, 0.9, 0.5, 1.0)], [0.6, Color(1.0, 0.5, 0.15, 0.8)], [1.0, Color(1.0, 0.2, 0.05, 0.0)]])})
-	var light := Vfx.glow(root, Color(1.0, 0.55, 0.22), 0.9, 2.2, 0.04, 0.35)
+	root.set_meta("open_hand", true)
+	var base := Vector3(0, -0.075, 0.0)     # just above the palm (the hand sits under GripR)
+	if hot:
+		# Flashorb: a small white-hot heart inside the flames.
+		Vfx.emitter(root, {"tex": Vfx.tex("soft"), "amount": 5, "life": 0.22, "size": Vector2(0.045, 0.045), "shape": "sphere",
+			"radius": 0.008, "vel": Vector2(0.0, 0.02), "scale": Vector2(0.8, 1.2), "local": true, "pos": base + Vector3(0, 0.03, 0),
+			"colors": Vfx.ramp([[0.0, Color(1, 1, 1, 0.0)], [0.3, Color(1.0, 0.95, 0.8, 0.75)], [1.0, Color(1.0, 0.7, 0.3, 0.0)]])})
+	var flame := Vfx.ramp([[0.0, Color(1.0, 0.8, 0.4, 0.0)], [0.15, Color(1.0, 0.72, 0.28, 0.7)], [0.45, Color(1.0, 0.42, 0.08, 0.65)],
+		[0.8, Color(0.75, 0.15, 0.02, 0.4)], [1.0, Color(0.3, 0.04, 0.0, 0.0)]])
+	if hot:
+		flame = Vfx.ramp([[0.0, Color(1.0, 0.9, 0.6, 0.0)], [0.15, Color(1.0, 0.85, 0.5, 0.75)], [0.45, Color(1.0, 0.55, 0.15, 0.7)],
+			[0.8, Color(0.9, 0.25, 0.03, 0.45)], [1.0, Color(0.4, 0.05, 0.0, 0.0)]])
+	Vfx.emitter(root, {"tex": Vfx.tex("flame"), "amount": 26 if hot else 22, "life": 0.5, "size": Vector2(0.075, 0.12),
+		"shape": "sphere", "radius": 0.03 if hot else 0.022, "dir": Vector3.UP, "spread": 20.0 if hot else 12.0,
+		"vel": Vector2(0.08, 0.22), "gravity": Vector3(0, 0.35, 0), "scale": Vector2(0.7, 1.3),
+		"scale_curve": Vfx.curve([[0, 0.5], [0.25, 1.0], [1, 0.1]]), "colors": flame, "local": true, "spin": 40.0, "pos": base})
+	Vfx.emitter(root, {"tex": Vfx.tex("spark"), "amount": 10, "life": 0.8, "size": Vector2(0.012, 0.012), "shape": "sphere",
+		"radius": 0.03, "dir": Vector3.UP, "spread": 35.0, "vel": Vector2(0.06, 0.24), "gravity": Vector3(0, 0.12, 0),
+		"scale": Vector2(0.6, 1.4), "local": true, "pos": base,
+		"colors": Vfx.ramp([[0.0, Color(1.0, 0.85, 0.45, 1.0)], [0.6, Color(1.0, 0.45, 0.12, 0.8)], [1.0, Color(1.0, 0.2, 0.05, 0.0)]])})
+	Vfx.emitter(root, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 4, "life": 0.8, "size": Vector2(0.07, 0.07),
+		"shape": "sphere", "radius": 0.015, "dir": Vector3.UP, "spread": 10.0, "vel": Vector2(0.06, 0.12), "scale": Vector2(0.8, 1.6),
+		"local": true, "pos": base + Vector3(0, 0.08, 0),
+		"colors": Vfx.ramp([[0.0, Color(0.2, 0.15, 0.12, 0.0)], [0.3, Color(0.2, 0.15, 0.12, 0.3)], [1.0, Color(0.2, 0.18, 0.16, 0.0)]])})
+	var light := Vfx.glow(root, Color(1.0, 0.55, 0.2) if not hot else Color(1.0, 0.7, 0.4), 1.0 if hot else 0.8, 2.0, -0.05, 0.45)
 	light.fade_in = 0.1
+	return root
+
+
+## Vatic's teleport hand: a clenched fist wrapped in creeping purple shadow (no device).
+static func shadow_fist() -> Node3D:
+	var root := Node3D.new()
+	Vfx.emitter(root, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 22, "life": 0.8, "size": Vector2(0.12, 0.12),
+		"shape": "sphere", "radius": 0.055, "dir": Vector3.UP, "spread": 60.0, "vel": Vector2(0.02, 0.1), "spin": 60.0,
+		"scale": Vector2(0.7, 1.5), "scale_curve": Vfx.curve([[0, 0.5], [0.3, 1.0], [1, 0.3]]), "local": true,
+		"colors": Vfx.ramp([[0.0, Color(0.1, 0.02, 0.16, 0.0)], [0.25, Color(0.13, 0.03, 0.2, 0.75)], [1.0, Color(0.05, 0.0, 0.08, 0.0)]])})
+	Vfx.emitter(root, {"tex": Vfx.tex("soft"), "amount": 10, "life": 0.6, "size": Vector2(0.05, 0.05), "shape": "sphere",
+		"radius": 0.06, "vel": Vector2(0.0, 0.05), "scale": Vector2(0.6, 1.2), "local": true,
+		"colors": Vfx.ramp([[0.0, Color(0.6, 0.25, 1.0, 0.0)], [0.4, Color(0.65, 0.3, 1.0, 0.8)], [1.0, Color(0.4, 0.1, 0.8, 0.0)]])})
+	Vfx.glow(root, Color(0.55, 0.25, 1.0), 0.6, 1.4, 0.0, 0.25)
+	return root
+
+
+## Aria's smoke, Jett style: a small swirl of cloud cupped in the palm, thrown with a flick.
+static func cloud_wisp() -> Node3D:
+	var root := Node3D.new()
+	root.set_meta("open_hand", true)
+	Vfx.emitter(root, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 20, "life": 0.9, "size": Vector2(0.08, 0.08),
+		"shape": "sphere", "radius": 0.04, "dir": Vector3.UP, "spread": 70.0, "vel": Vector2(0.02, 0.08), "spin": 90.0,
+		"scale": Vector2(0.8, 1.5), "scale_curve": Vfx.curve([[0, 0.4], [0.3, 1.0], [1, 0.5]]), "local": true,
+		"pos": Vector3(0, -0.06, 0),
+		"colors": Vfx.ramp([[0.0, Color(0.92, 0.95, 1.0, 0.0)], [0.25, Color(0.92, 0.95, 1.0, 0.85)], [1.0, Color(0.85, 0.9, 1.0, 0.0)]])})
+	Vfx.emitter(root, {"tex": Vfx.tex("soft"), "amount": 6, "life": 0.5, "size": Vector2(0.06, 0.06), "shape": "sphere",
+		"radius": 0.03, "local": true, "pos": Vector3(0, -0.06, 0), "vel": Vector2(0.0, 0.03),
+		"colors": Vfx.ramp([[0.0, Color(0.7, 0.9, 1.0, 0.0)], [0.4, Color(0.75, 0.92, 1.0, 0.6)], [1.0, Color(0.7, 0.9, 1.0, 0.0)]])})
 	return root

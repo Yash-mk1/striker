@@ -106,13 +106,78 @@ func smokes_of(team: int) -> Array:
 	return out
 
 
+## One ultimate at a time: a new one only once the last has finished (Training refills it at once,
+## so without this Rolling Thunder or Holyfire could be stacked over and over).
+var _ult_until := {}   # caster instance id -> [Time msec when its running ultimate ends, the kit that cast it]
+
+
+## Seconds until this caster's running ultimate has finished (0 = free to use another).
+func ult_busy(caster: Node) -> float:
+	if caster == null:
+		return 0.0
+	if "health" in caster and caster.health != null and not caster.health.alive:
+		_ult_until.erase(caster.get_instance_id())   # dying ends it
+		return 0.0
+	var e: Array = _ult_until.get(caster.get_instance_id(), [0, null])
+	if e[1] != caster.get("kit"):
+		_ult_until.erase(caster.get_instance_id())   # a different agent now (Training switch)
+		return 0.0
+	var left := float(int(e[0]) - Time.get_ticks_msec()) / 1000.0
+	if left <= 0.0:
+		return 0.0
+	# Innate Hunter is "running" until its weapon is used up or dropped.
+	if caster.has_meta("ult_weapon_running") and caster.has_method("ult_weapon_id") \
+			and caster.ult_weapon_id() != str(caster.get_meta("ult_weapon_running")):
+		_ult_until.erase(caster.get_instance_id())
+		caster.remove_meta("ult_weapon_running")
+		return 0.0
+	return left
+
+
+## How long each ultimate keeps going once cast.
+static func ult_length(ab: Dictionary) -> float:
+	var p: Dictionary = ab.get("params", {})
+	match str(ab.get("type", "")):
+		"gust":
+			return float(p.get("float_time", 4.0)) + 0.5
+		"orbital":
+			return float(p.get("delay", 1.0)) + float(p.get("duration", 3.0))
+		"total_lock":
+			return float(p.get("duration", 6.0))
+		"holyfire":
+			return float(p.get("duration", 15.0))
+		"teleport_global":
+			return float(p.get("windup", 1.0)) + float(p.get("transit", 0.5)) + float(p.get("recover", 0.5))
+		"rolling_thunder":
+			return float(p.get("delay", 1.0)) + float(p.get("concuss", 5.0))
+		"revive":
+			return float(p.get("cast", 1.0)) + 0.5
+		"ult_weapon":
+			return 600.0   # until the weapon is gone (checked in ult_busy)
+	return 1.0
+
+
 ## aim: {origin: Vector3, dir: Vector3, targets: Array[Vector3] (map abilities)}
 func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 	var kit: AbilityKit = caster.kit
 	if kit == null or not caster.health.alive or caster.interacting or not caster.status.can_act():
 		return false
+	if slot == "X" and ult_busy(caster) > 0.0:
+		return false
+	if _activate(caster, slot, aim):
+		if slot == "X":
+			var ab := kit.ability("X")
+			_ult_until[caster.get_instance_id()] = [Time.get_ticks_msec() + int(ult_length(ab) * 1000.0), kit]
+			if str(ab.get("type", "")) == "ult_weapon":
+				caster.set_meta("ult_weapon_running", str(ab.get("params", {}).get("weapon", "")))
+		return true
+	return false
+
+
+func _activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
+	var kit: AbilityKit = caster.kit
 	# Recon Drone: pressing the ability again while flying fires the dart.
-	if slot == "C" and caster.get("drone") != null and is_instance_valid(caster.drone):
+	if slot == "C" and caster.get("drone") != null and is_instance_valid(caster.drone) and caster.drone.has_method("fire_dart"):
 		caster.drone.fire_dart()
 		return true
 	var ab := kit.ability(slot)
@@ -136,12 +201,12 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 		"throw_smoke":
 			kit.consume(slot)
 			_throw(origin, dir, p, team, cid, {"kind": "smoke", "radius": p.radius, "duration": p.duration, "team": team,
-				"color": p.get("color", [0.86, 0.91, 0.97])})
+				"color": p.get("color", [0.86, 0.91, 0.97])}, "cloud" if ab.get("held", "") == "cloud" else "")
 		"molly":
 			kit.consume(slot)
 			_throw(origin, dir, p, team, cid, {"kind": "area", "style": "fire", "radius": p.radius,
 				"duration": p.duration, "dps": p.dps, "team": team, "caster": cid, "label": ab.name,
-				"heal_caster": p.get("heal_caster", 0.0)})
+				"heal_caster": p.get("heal_caster", 0.0)}, "fire" if ab.get("held", "") == "fire" else "")
 		"map_smoke":
 			var targets: Array = aim.get("targets", [])
 			if targets.is_empty():
@@ -250,10 +315,16 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 				"length": p.length, "width": p.get("width", 0.0), "angle": p.get("angle", 0.0), "delay": p.delay,
 				"concuss": p.concuss, "knockup": p.get("knockup", 0.0), "team": team, "caster": cid})
 		"trap":
-			kit.consume(slot)
 			var tdir := Vector3(dir.x, 0, dir.z).normalized()
 			var tp2 := caster.global_position + tdir * 1.0
-			var trap_node := spawn({"kind": "trap", "pos": Vector3(tp2.x, 0.0, tp2.z), "detect": p.detect_radius, "arm": p.arm_time,
+			if aim.get("place", false):
+				# A player sets it down where they aim (like the Zap Rift), within reach.
+				var spot := _aim_ground(origin, dir, float(p.get("range", TRAP_PLACE_RANGE)))
+				if spot == Vector3.INF:
+					return false
+				tp2 = spot
+			kit.consume(slot)
+			var trap_node := spawn({"kind": "trap", "pos": Vector3(tp2.x, tp2.y if aim.get("place", false) else 0.0, tp2.z), "detect": p.detect_radius, "arm": p.arm_time,
 				"slow": p.slow, "slow_radius": p.slow_radius, "slow_duration": p.slow_duration, "health": p.health,
 				"reveal": p.reveal, "team": team, "caster": cid})
 			caster.set_meta("trap", trap_node)
@@ -631,6 +702,7 @@ func pre_round_allowed(ab: Dictionary) -> bool:
 
 
 const TRAP_PICKUP_RANGE := 5.0
+const TRAP_PLACE_RANGE := 10.0   # m: how far a player can set the Watcher down (aimed, like the Zap Rift)
 ## The rift reaches a little further than the number shown (20 m shown, 21.5 m real), so '20 / 20' never refuses.
 const ANCHOR_RANGE_SLACK := 1.5
 const ANCHOR_PICKUP_RANGE := 2.5
@@ -810,6 +882,7 @@ var _epoch := 0   # bumped every round so in-flight teleports/Blessing of the Ho
 
 
 func clear_all() -> void:
+	_ult_until.clear()
 	_epoch += 1
 	for b in _bodies():
 		if not is_instance_valid(b):
@@ -1339,6 +1412,12 @@ class Projectile extends Effect:
 		if look == "fire":
 			add_child(AbilityModels.fireball(0.15))
 			return
+		if look == "cloud":
+			# Aria's smoke flies as a puff of cloud, like Jett's.
+			Vfx.emitter(self, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 18, "life": 0.5, "size": Vector2(0.4, 0.4),
+				"shape": "sphere", "radius": 0.1, "vel": Vector2(0.0, 0.2), "spin": 60.0, "scale": Vector2(0.7, 1.3),
+				"colors": Vfx.ramp([[0.0, Color(0.92, 0.95, 1.0, 0.0)], [0.2, Color(0.92, 0.95, 1.0, 0.8)], [1.0, Color(0.9, 0.93, 1.0, 0.0)]])})
+			return
 		var m := MeshInstance3D.new()
 		var sm := SphereMesh.new()
 		sm.radius = size
@@ -1812,18 +1891,12 @@ class FireWall extends Effect:
 
 class Curveball extends Effect:
 	var vel := Vector3.ZERO
-	var _orb: MeshInstance3D
 
 	func build() -> void:
 		vel = spec.vel
 		duration = float(spec.pop) + 0.05
-		_orb = MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.09
-		sm.height = 0.18
-		_orb.mesh = sm
-		_orb.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.8, 0.4))
-		add_child(_orb)
+		# Blaze's Flashorb flies as a ball of fire (like Phoenix's Curveball), trailing flames.
+		add_child(AbilityModels.fireball(0.12))
 
 	func step(dt: float) -> void:
 		# Curve sideways over its short flight, then pop.
@@ -1975,17 +2048,19 @@ class FlashCharge extends Effect:
 class Paranoia extends Effect:
 	var _hit := {}
 	var _dir := Vector3.FORWARD
-	var _mesh: MeshInstance3D
 
 	func build() -> void:
 		_dir = (spec.dir as Vector3).normalized()
 		duration = float(spec.range) / maxf(float(spec.speed), 1.0)
-		_mesh = MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(float(spec.width), 2.0, 0.4)
-		_mesh.mesh = bm
-		_mesh.material_override = AbilityWorld.mat_unshaded(Color(0.15, 0.1, 0.2), 0.55)
-		add_child(_mesh)
+		# A rolling wave of shadow (Omen's Paranoia): dark purple smoke with violet glints, no solid shape.
+		var w := float(spec.width)
+		Vfx.emitter(self, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 46, "life": 0.7, "size": Vector2(1.1, 1.1),
+			"shape": "box", "extents": Vector3(w * 0.5, 0.9, 0.25), "dir": Vector3.BACK, "spread": 30.0, "vel": Vector2(0.5, 1.6),
+			"spin": 50.0, "scale": Vector2(0.8, 1.5), "scale_curve": Vfx.curve([[0, 0.5], [0.3, 1.0], [1, 0.7]]),
+			"colors": Vfx.ramp([[0.0, Color(0.08, 0.02, 0.13, 0.0)], [0.2, Color(0.1, 0.03, 0.16, 0.8)], [1.0, Color(0.05, 0.0, 0.08, 0.0)]])})
+		Vfx.emitter(self, {"tex": Vfx.tex("soft"), "amount": 18, "life": 0.45, "size": Vector2(0.25, 0.25), "shape": "box",
+			"extents": Vector3(w * 0.5, 0.9, 0.2), "vel": Vector2(0.0, 0.4), "scale": Vector2(0.6, 1.3),
+			"colors": Vfx.ramp([[0.0, Color(0.55, 0.2, 1.0, 0.0)], [0.4, Color(0.6, 0.25, 1.0, 0.7)], [1.0, Color(0.4, 0.1, 0.8, 0.0)]])})
 		look_at(global_position + Vector3(_dir.x, 0.0001, _dir.z), Vector3.UP)
 		Sfx.play_at("death", global_position, -4.0, 1.4)
 
@@ -2140,7 +2215,8 @@ class Quake extends Effect:
 				continue
 			b.status.apply("concuss", float(spec.concuss))
 			world._notify_status(b, "concuss", float(spec.concuss), 1.0)
-			if float(spec.knockup) > 0.0:
+			# A short hop off the floor (Valorant's Rolling Thunder): never a second launch in the air.
+			if float(spec.knockup) > 0.0 and (not b.has_method("is_on_floor") or b.is_on_floor()):
 				b.apply_impulse("up", Vector3.UP * float(spec.knockup), 0.0)
 
 

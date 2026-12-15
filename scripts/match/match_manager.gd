@@ -379,19 +379,25 @@ func start_round() -> void:
 		var body: Node3D = bodies[s.id]
 		body.match_spawn(xform, s.primary, s.sidearm, s.armor)
 
-	# Spike goes to a random attacking bot (humans can pick it up if it drops).
+	# The Core lies on the floor just in front of the attackers' spawn, so any player on the team can
+	# walk over it and take it. A team of only bots just hands it to one of them.
 	var atk := attacking_team()
 	var candidates := []
+	var team_has_human := false
 	for s in stats:
-		if s.team == atk and s.is_bot:
+		if s.team == atk:
 			candidates.append(s)
-	if candidates.is_empty():
-		for s in stats:
-			if s.team == atk:
-				candidates.append(s)
-	var carrier: CombatantStats = candidates[rng.randi() % candidates.size()]
-	carrier.has_spike = true
-	spike.set_carried(bodies[carrier.id])
+			team_has_human = team_has_human or not s.is_bot
+	if team_has_human:
+		spike.drop_at(spike_start_spot())
+		spike_on_start_spot = true
+		if human_stats and human_stats.team == atk:
+			Events.toast.emit("The Core is on the floor in front of you: walk over it to carry it")
+	else:
+		var carrier: CombatantStats = candidates[rng.randi() % candidates.size()]
+		carrier.has_spike = true
+		spike.set_carried(bodies[carrier.id])
+		spike_on_start_spot = false
 
 	map.set_barriers(true)
 	for a in ai:
@@ -402,6 +408,17 @@ func start_round() -> void:
 	if net_mode == "host":
 		Net.send_round_start(round_no, _spawn_list())
 	round_started.emit(round_no)   # every phone writes its own heading (match_hud.gd)
+
+
+## Where the Core waits at the start of a round: on the floor in front of the attacking team.
+func spike_start_spot() -> Vector3:
+	var side := "attack"
+	var xf := map.spawn_transform(side, 2)
+	return xf.origin - xf.basis.z * SPIKE_START_AHEAD
+
+
+const SPIKE_START_AHEAD := 3.5   # m in front of the middle spawn spot
+var spike_on_start_spot := false  # nobody has picked it up yet this round (bots leave it to you for a few s)
 
 
 func _set_phase(p: Phase, duration: float) -> void:
@@ -451,6 +468,7 @@ func _physics_process(dt: float) -> void:
 	match phase:
 		Phase.BUY:
 			time_left -= dt
+			_tick_spike_pickup(true)
 			for s in stats:
 				s.kit.tick(dt)   # only abilities usable before the round can be recharging here
 			if time_left <= 0.0:
@@ -498,16 +516,17 @@ func _tick_spike_visual(dt: float) -> void:
 
 # --- Spike & pickups -------------------------------------------------------------------
 
-func _tick_spike_pickup() -> void:
+func _tick_spike_pickup(humans_only := false) -> void:
 	if spike.state != Spike.State.DROPPED:
 		return
 	var atk := attacking_team()
 	for s in stats:
-		if s.team != atk or not s.alive:
+		if s.team != atk or not s.alive or (humans_only and s.is_bot):
 			continue
 		var body: Node3D = bodies[s.id]
 		if body.global_position.distance_to(spike.global_position) < 1.4:
 			s.has_spike = true
+			spike_on_start_spot = false
 			spike.set_carried(body)
 			if body == human:
 				announce.emit("YOU HAVE THE CORE — hold USE on a site to plant", Color(1, 0.8, 0.3))
@@ -926,11 +945,24 @@ func human_buy(kind: String, item_id: String) -> bool:
 	if net_mode == "client":
 		Net.request_buy(kind, item_id, false)
 		return true
-	if not BuyLogic.buy(human_stats, kind, item_id):
+	if not BuyLogic.buy(human_stats, kind, item_id, true):
 		return false
+	_drop_spare(human_stats, human, item_id)
 	_apply_human_loadout()
 	Sfx.play("buy", -4.0)
 	return true
+
+
+## After buying a spare of the gun you carry, the old one goes on the floor in front of you.
+func _drop_spare(s: CombatantStats, body: Node3D, item_id: String) -> void:
+	if s.rebought == "" or body == null:
+		return
+	s.rebought = ""
+	var fwd := -body.global_transform.basis.z
+	if body is BotCombatant:
+		fwd = -fwd     # bot models face +Z
+	fwd.y = 0.0
+	_spawn_pickup(item_id, body.global_position + fwd.normalized() * 1.0)
 
 
 func human_sell(kind: String, slot_or_id: String) -> bool:
@@ -1203,9 +1235,10 @@ func remote_buy(peer: int, kind: String, item_id: String, sell: bool) -> void:
 	var s := stats_for_peer(peer)
 	if s == null or phase != Phase.BUY or not s.alive or not guard.rate_ok(peer, "buy", 60):
 		return
-	var ok := BuyLogic.sell(s, kind, item_id) if sell else BuyLogic.buy(s, kind, item_id)
+	var ok := BuyLogic.sell(s, kind, item_id) if sell else BuyLogic.buy(s, kind, item_id, true)
 	var body: BotCombatant = bodies[s.id]
 	if ok:
+		_drop_spare(s, body, item_id)
 		body.set_loadout(s.primary, s.sidearm, s.armor)
 	Net.send_loadout(peer, _loadout_msg(s, body, "buy"))
 
@@ -1341,6 +1374,12 @@ func _apply_pickups(pk: Array) -> void:
 			n.queue_free()
 	_client_pickups.clear()
 	for e in pk:
+		if str(e[2]) == DeathmatchManager.HEAL_ORB:
+			var orb := DeathmatchManager.orb_node()
+			add_child(orb)
+			orb.global_position = Vector3(float(e[0]), 0.0, float(e[1]))
+			_client_pickups.append(orb)
+			continue
 		var m := ModelFactory.weapon_model(GameData.weapon(str(e[2])).get("model", ""))
 		var holder := Node3D.new()
 		holder.add_child(m)

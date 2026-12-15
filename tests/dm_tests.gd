@@ -146,7 +146,51 @@ func _human_tests() -> void:
 		"overrides": {"respawn_time": 2.0}})
 	check(m.human != null and m.human_stats.display_name == "Piyush" and m.human_stats.agent_id == "scout", "you are in, as Scout")
 	check(m.stats.size() == 8 and m.human_stats.team == 0, "you + 7 bots")
-	check(m.human_can_buy() == false, "no buying in deathmatch")
+	# Valorant Deathmatch: 50 shield, a free shop until your first shot.
+	check(m.human.health.armor == 50, "you spawn with 50 shield (%d)" % m.human.health.armor)
+	check(m.human_can_buy(), "the shop is open when you spawn")
+	check(m.human_buy("weapon", "longbow") and m.human_stats.primary == "longbow", "any gun is free (Longbow)")
+	check(not m.human_buy("armor", "heavy"), "but no shields or abilities in it")
+	PlayerInput.fire_held = true
+	await get_tree().physics_frame
+	PlayerInput.fire_held = false
+	check(not m.human_can_buy(), "your first shot closes the shop")
+	# Spawns: tucked away, out of the open middle.
+	var spots: Array = m._spots()
+	var open_mid := 0
+	for e in spots:
+		if Vector2((e[0] as Vector3).x, (e[0] as Vector3).z).length() < 6.0:
+			open_mid += 1
+	check(spots.size() >= 16, "plenty of covered spawn spots (%d)" % spots.size())
+	check(open_mid == 0, "none in the open middle of the courtyard")
+	var space := m.map.get_world_3d().direct_space_state
+	var enclosed := 0
+	for e in spots:
+		if int(m._cover(space, e[0]).blocked) >= DeathmatchManager.COVER_NEED - 3:
+			enclosed += 1
+	check(enclosed == spots.size(), "every spawn spot has walls round most of it")
+	var xf := m.pick_spawn(m.human_stats)
+	var near := INF
+	for o in m.stats:
+		if o != m.human_stats and o.alive:
+			near = minf(near, xf.origin.distance_to(m.bodies[o.id].global_position))
+	check(near >= DeathmatchManager.MIN_ENEMY_DIST, "a spawn is never next to an enemy (%.0f m)" % near)
+	# A kill: no gun on the floor, a heal orb instead.
+	var bot: CombatantStats = m.stats[1]
+	var bot_body: Node3D = m.bodies[bot.id]
+	bot_body.health.take_hit({"amount": 999, "zone": "body", "attacker": "test", "weapon": "raptor"})
+	await get_tree().physics_frame
+	var orbs := m._pickups.filter(func(p): return p.id == DeathmatchManager.HEAL_ORB)
+	var guns := m._pickups.filter(func(p): return p.id != DeathmatchManager.HEAL_ORB)
+	check(guns.is_empty(), "nobody drops their gun")
+	check(orbs.size() == 1, "a kill leaves a heal orb")
+	m.human.health.health = 30
+	m.human.health.armor = 0
+	m.human.global_position = (orbs[0].node as Node3D).global_position + Vector3(0.3, 0.05, 0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(m.human.health.health == 100 and m.human.health.armor == 50, "walking over it: 100 health and 50 shield (%d / %d)" % [m.human.health.health, m.human.health.armor])
+	check(m._pickups.is_empty(), "and the orb is used up")
 	var hud := MatchHud.new()
 	hud.manager = m
 	add_child(hud)
@@ -163,7 +207,8 @@ func _human_tests() -> void:
 		await get_tree().physics_frame
 		t += 1
 	check(m.human_stats.alive and m.human.health.alive and m.human.health.health == 100, "you respawn with full health (after %.1f s)" % (t / 60.0))
-	check(m.human.weapons != null and m.human_stats.primary != "", "with a new gun (%s)" % m.human_stats.primary)
+	check(m.human_stats.primary == "longbow", "with the gun you picked in the shop (%s)" % m.human_stats.primary)
+	check(m.human_can_buy(), "and the shop is open again")
 	check(m.human.camera.current, "and your own camera back")
 	# Abilities are off for you too.
 	check(not m.human.kit.can_use("C") and not m.human.kit.can_use("X"), "your abilities are locked")

@@ -19,6 +19,7 @@ var _dart_lock := false
 var _wind_slot := ""          # placeable/throwable being taken out: it is used when the raise finishes
 var _wind_t := 0.0
 const WIND_UP := 0.42
+const CAST_LOCK := 0.4     # seconds the gun can't fire after an ability is used
 const HELD_KINDS := {"trap": "trap", "throw_smoke": "throw", "stun_grenade": "throw", "molly": "throw",
 	"seeker": "throw", "recon_gun": "throw", "drone": "drone"}
 
@@ -32,10 +33,10 @@ func _update_preview() -> void:
 	if player != null and world != null and player.kit != null and player.health.alive and holding != "":
 		var ab := player.kit.ability(holding)
 		var type := str(ab.get("type", ""))
-		if type == "teleport_short" or (type == "rendezvous" and world.anchor_of(player) == null):
-			var reach := float(ab.get("params", {}).get("range", 20.0))
+		if type == "teleport_short" or type == "trap" or (type == "rendezvous" and world.anchor_of(player) == null):
+			var reach := float(ab.get("params", {}).get("range", 20.0 if type != "trap" else AbilityWorld.TRAP_PLACE_RANGE))
 			var dest := world.aim_spot(player.eye_position(), player.aim_direction(), reach)
-			var col := Color(0.62, 0.3, 1.0) if type == "teleport_short" else Color(1.0, 0.8, 0.3)
+			var col := Color(0.62, 0.3, 1.0) if type == "teleport_short" else (Color(0.4, 1.0, 0.6) if type == "trap" else Color(1.0, 0.8, 0.3))
 			var ledges: Array = []
 			for top in Perch.tops(get_tree()):
 				if Vector2(top.x - player.global_position.x, top.z - player.global_position.z).length() <= reach + AbilityWorld.ANCHOR_RANGE_SLACK:
@@ -175,7 +176,7 @@ func _pressed(slot: String, drone_active: bool) -> void:
 			release_held()
 			_activate(slot, {})
 		elif kit.can_use(slot):
-			_hold(slot, "rift")
+			_hold(slot, str(ab.get("held", "rift")))
 		else:
 			_deny("%s: no charges" % title)
 		return
@@ -190,11 +191,22 @@ func _pressed(slot: String, drone_active: bool) -> void:
 			_deny("Walk within %d m of your %s to pick it up (%d m away)" % [int(AbilityWorld.TRAP_PICKUP_RANGE), title, ceili(away)])
 			return
 	var trap_pickup := placed != null
+	if slot == "X" and world and world.ult_busy(player) > 0.0 and type != "ult_weapon":
+		_deny("%s is still going: use it again when it ends (%d s)" % [title, ceili(world.ult_busy(player))])
+		return
 	if not (slot == "C" and drone_active) and not trap_pickup and not kit.can_use(slot):
 		if slot == "X":
 			_deny("%s: %d / %d points" % [title, kit.ult_points, kit.ult_needed()])
 		else:
 			_deny("%s: no charges (buy more in the buy phase)" % title)
+		return
+	if type == "trap" and not trap_pickup:
+		# Watcher, placed like the Zap Rift: take it out (a ring shows where it goes), tap again to set it down.
+		if holding == slot:
+			release_held()
+			_activate(slot, {"place": true})
+		else:
+			_hold(slot, "trap")
 		return
 	if type == "curveball":
 		# On a phone, a second touch on the button is handled when the finger lifts (a swipe
@@ -284,6 +296,9 @@ func _note_rift() -> void:
 func _activate(slot: String, extra: Dictionary) -> void:
 	var aim := {"origin": player.eye_position(), "dir": player.aim_direction()}
 	aim.merge(extra, true)
+	# Casting takes the hands: no shooting for a moment (Valorant doesn't let you fire mid-cast).
+	if player.weapons and "cast_lock" in player.weapons:
+		player.weapons.cast_lock = CAST_LOCK
 	if Net.is_client():
 		Net.request_ability(slot, aim)
 	elif not world.activate(player, slot, aim):

@@ -3,6 +3,8 @@ extends RefCounted
 ## Coordinates one team's bots each round: site executes and plants on attack,
 ## site holds, rotations and retakes/defuses on defense.
 
+const BOT_SPIKE_WAIT := 6.0   # s of combat before a bot fetches the Core still lying in spawn
+
 var manager: Node
 var team := 0
 var rng := RandomNumberGenerator.new()
@@ -139,8 +141,9 @@ func _think_attack(elapsed: float, time_left: float) -> void:
 			i += 1
 		return
 
-	# Dropped spike: nearest bot picks it up.
-	if spike.state == Spike.State.DROPPED:
+	# Dropped spike: nearest bot picks it up. The one waiting in spawn at the start of a round is left
+	# for the players for the first few seconds of combat.
+	if spike.state == Spike.State.DROPPED and not (manager.spike_on_start_spot and elapsed < BOT_SPIKE_WAIT):
 		var nearest: BotCombatant = null
 		var nd := INF
 		for b in my_bots:
@@ -160,7 +163,7 @@ func _think_attack(elapsed: float, time_left: float) -> void:
 	var plant_pt := map.wp(FoundryMap.PLANT_WAYPOINT[target_site])
 	var idx := 0
 	for b in my_bots:
-		if b.order.get("type") == "pickup" and spike.state == Spike.State.DROPPED:
+		if b.order.get("type") == "pickup" and spike.state == Spike.State.DROPPED and not (manager.spike_on_start_spot and elapsed < BOT_SPIKE_WAIT):
 			continue
 		var carrier: bool = b.stats.has_spike
 		if _executing:

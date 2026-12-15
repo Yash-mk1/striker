@@ -147,6 +147,8 @@ func give(weapon_id: String) -> void:
 
 var _last_gun := 0
 var held_item: Node3D = null      # flare or rift in the hand instead of the gun
+var cast_lock := 0.0              # an ability was just used: the gun can't fire yet
+var _fire_after_cast := false     # FIRE was held through a cast: wait for it to be let go
 var _held_nodes := {}             # kind -> Node3D (built once)
 var _held_raise := 0.0
 var _held_spin := 0.0
@@ -277,11 +279,18 @@ func tick(dt: float) -> void:
 		player.crouched, ads, s.spray, GameData.p("walk_speed", 3.8), GameData.p("run_speed", 6.75)) \
 		+ player.status.extra_spread()
 
-	# Fire
-	if not PlayerInput.fire_held:
+	# Fire. Never while an ability is in the hand or being cast: the trigger has to be let go and pressed
+	# again afterwards, so holding FIRE through a cast doesn't spray the moment it ends.
+	cast_lock = maxf(cast_lock - dt, 0.0)
+	var casting := held_item != null or cast_lock > 0.0
+	if casting:
+		s.trigger_released = false
+		_fire_after_cast = true
+	elif not PlayerInput.fire_held:
 		s.trigger_released = true
+		_fire_after_cast = false
 	var wants_fire := PlayerInput.fire_held and (s.is_auto() or s.trigger_released) and not player.interacting \
-		and player.status.can_act()
+		and player.status.can_act() and not casting and not _fire_after_cast
 	if wants_fire and equip_left <= 0.0:
 		if s.can_fire():
 			_fire(s)
@@ -487,8 +496,15 @@ func _build_held(kind: String) -> Node3D:
 		sm.rings = 8
 		return sm
 	if kind == "flash":
-		add.call(ball.call(0.045), AbilityWorld.mat_unshaded(Color(1.0, 0.93, 0.65)), Vector3.ZERO)
-		add.call(ball.call(0.075), AbilityWorld.mat_unshaded(Color(1.0, 0.55, 0.15), 0.32), Vector3.ZERO)
+		# Flashorb: a fierce ball of fire in the open hand (Valorant's Curveball), not a yellow bulb.
+		var hot := AbilityModels.hand_fire(true)
+		root.add_child(hot)
+		root.set_meta("open_hand", true)
+	elif kind == "fist":
+		root.add_child(AbilityModels.shadow_fist())
+	elif kind == "cloud":
+		root.add_child(AbilityModels.cloud_wisp())
+		root.set_meta("open_hand", true)
 	elif kind == "throw":
 		# Grenade / smoke canister / seeker: a metal body with a glowing band and a pin.
 		var body := StandardMaterial3D.new()
@@ -504,7 +520,7 @@ func _build_held(kind: String) -> Node3D:
 		band.top_radius = 0.0445
 		band.bottom_radius = 0.0445
 		band.height = 0.02
-		add.call(band, AbilityWorld.mat_unshaded(Color(1.0, 0.7, 0.25), 0.95), Vector3(0, 0.01, 0))
+		add.call(band, AbilityWorld.mat_unshaded(Color(0.9, 0.25, 0.2), 0.95), Vector3(0, 0.01, 0))
 		add.call(ball.call(0.016), AbilityWorld.mat_unshaded(Color(0.9, 0.9, 0.95)), Vector3(0, 0.07, 0))
 	elif kind == "trap":
 		# Watcher: a squat sensor pod with a lit eye.
@@ -534,7 +550,9 @@ func _build_held(kind: String) -> Node3D:
 		root.add_child(AbilityModels.recon_launcher())
 	elif kind == "fire":
 		root.add_child(AbilityModels.hand_fire())
+		root.set_meta("open_hand", true)
 	else:
+		# Deon's Zap Rift: the anchor device he places.
 		var dark := StandardMaterial3D.new()
 		dark.albedo_color = Color(0.18, 0.18, 0.2)
 		dark.metallic = 0.7
@@ -576,7 +594,7 @@ func _animate_held(dt: float) -> void:
 			(r as Node3D).rotation.y = _held_spin
 		var lamp: Node3D = held_item.get_meta("lamp")
 		lamp.visible = fmod(_held_spin / 55.0, 0.5) < 0.3
-	arms.pose(held_item, -1.0, true)
+	arms.pose(held_item, -1.0, true, held_item.has_meta("open_hand"))
 
 
 # --- Viewmodel animation --------------------------------------------------------

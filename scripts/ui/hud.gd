@@ -40,9 +40,9 @@ func _ready() -> void:
 	_vision.z_index = 10
 	add_child(_vision)
 	var grad := Gradient.new()
-	grad.set_color(0, Color(0.03, 0.0, 0.05, 0.0))
-	grad.set_color(1, Color(0.03, 0.0, 0.05, 0.97))
-	grad.add_point(0.35, Color(0.03, 0.0, 0.05, 0.0))
+	grad.set_color(0, Color(0.06, 0.0, 0.1, 0.0))
+	grad.set_color(1, Color(0.06, 0.0, 0.1, 0.97))
+	grad.add_point(0.28, Color(0.06, 0.0, 0.1, 0.0))
 	var gt := GradientTexture2D.new()
 	gt.gradient = grad
 	gt.fill = GradientTexture2D.FILL_RADIAL
@@ -223,6 +223,39 @@ func _update_vision() -> void:
 	_vision.size = get_viewport_rect().size
 	_white.modulate.a = maxf(b, dz)
 	_tunnel.modulate.a = maxf(n * (1.0 - b), cl * 0.85 * (1.0 - b))
+	_nearsight_fog(n)
+
+
+## Vatic's Dread Vision (Omen's Paranoia): past a few metres the world sinks into dark purple fog, so
+## you only see what is right in front of you. Uses the scene's fog, restored when it wears off.
+var _fog_saved: Array = []
+
+
+func _nearsight_fog(n: float) -> void:
+	var env: Environment = null
+	var w3d := get_viewport().find_world_3d()
+	if w3d:
+		env = w3d.environment
+	if env == null:
+		return
+	if n > 0.0:
+		if _fog_saved.is_empty():
+			_fog_saved = [env.fog_enabled, env.fog_light_color, env.fog_density, env.fog_sky_affect, env.fog_light_energy]
+		env.fog_enabled = true
+		env.fog_light_color = Color(0.05, 0.01, 0.08)
+		env.fog_light_energy = 1.0
+		env.fog_density = lerpf(float(_fog_saved[2]), NEARSIGHT_FOG, n)
+		env.fog_sky_affect = 1.0
+	elif not _fog_saved.is_empty():
+		env.fog_enabled = _fog_saved[0]
+		env.fog_light_color = _fog_saved[1]
+		env.fog_density = _fog_saved[2]
+		env.fog_sky_affect = _fog_saved[3]
+		env.fog_light_energy = _fog_saved[4]
+		_fog_saved = []
+
+
+const NEARSIGHT_FOG := 0.45   # exponential fog: about 4 m of sight
 
 
 func _process(dt: float) -> void:

@@ -23,6 +23,7 @@ func _ready() -> void:
 	await _round_and_results_tests()
 	await _icon_and_story_tests()
 	await _round_two_tests()
+	await _round_three_tests()
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -431,8 +432,13 @@ func _round_two_tests() -> void:
 	p.rotation = Vector3(0, PI, 0)
 	await _wait(5)
 	PlayerInput.ability_slot = "C"
-	await _wait(32)
-	check(w.trap_of(p) != null and p.kit.charges.C == 0, "the button places it")
+	await _wait(5)
+	check(w.trap_of(p) == null and p.weapons.held_kind == "trap", "the first tap takes it out")
+	PlayerInput.ability_slot = "C"
+	await _wait(5)
+	check(w.trap_of(p) != null and p.kit.charges.C == 0, "the second tap places it where you aim")
+	p.global_position = w.trap_of(p).global_position + Vector3(1.0, 0.05, 0)
+	await _wait(5)
 	check(PlayerInput.trap_note == "PICK UP", "standing by it, the button says PICK UP (%s)" % PlayerInput.trap_note)
 	var spot := p.global_position
 	p.global_position += Vector3(9, 0, 0)
@@ -447,7 +453,9 @@ func _round_two_tests() -> void:
 	await _wait(8)
 	check(w.trap_of(p) == null and p.kit.charges.C == 1, "back beside it, a tap picks it up and returns the charge")
 	PlayerInput.ability_slot = "C"
-	await _wait(32)
+	await _wait(5)
+	PlayerInput.ability_slot = "C"
+	await _wait(5)
 	var trap: AbilityWorld.Trap = w.trap_of(p)
 	check(trap != null, "placed again")
 	trap.armed = true      # it has just spotted someone
@@ -569,3 +577,96 @@ func _round_two_tests() -> void:
 	rs.queue_free()
 	await _wait(5)
 
+
+
+## Third round of fixes: no shooting mid-cast, one ultimate at a time, Rolling Thunder only hops bots
+## off the floor, a spare gun on a second tap in the shop, the Core waiting in spawn, Watcher aimed.
+func _round_three_tests() -> void:
+	section("Abilities and guns don't overlap")
+	var rs = load("res://scenes/range.tscn").instantiate()
+	get_tree().root.add_child(rs)
+	await _wait(20)
+	var p: Player = rs.player
+	var w: AbilityWorld = rs.world
+	rs.set_agent("blaze")
+	await _wait(5)
+	var ws: WeaponState = p.weapons.state()
+	var ammo := ws.ammo
+	p.weapons.set_held("fire")
+	PlayerInput.fire_held = true
+	await _wait(6)
+	check(p.weapons.state().ammo == ammo, "holding an ability, FIRE doesn't shoot")
+	p.weapons.set_held("")
+	await _wait(6)
+	check(p.weapons.state().ammo == ammo, "and keeping FIRE held after it is put away still doesn't (let go first)")
+	PlayerInput.fire_held = false
+	await _wait(2)
+	p.weapons.cast_lock = 0.4
+	PlayerInput.fire_held = true
+	await _wait(4)
+	check(p.weapons.state().ammo == ammo, "right after a cast the gun can't fire")
+	PlayerInput.fire_held = false
+	await _wait(30)
+	PlayerInput.fire_held = true
+	await _wait(3)
+	PlayerInput.fire_held = false
+	check(p.weapons.state().ammo < ammo or Settings.infinite_ammo, "a moment later it fires again")
+
+	section("One ultimate at a time")
+	check(w.activate(p, "X", {"origin": p.eye_position(), "dir": -p.global_transform.basis.z}), "Holyfire goes off")
+	check(w.ult_busy(p) > 10.0, "and runs for its 15 s (%.0f s left)" % w.ult_busy(p))
+	check(not w.activate(p, "X", {"origin": p.eye_position(), "dir": -p.global_transform.basis.z}),
+		"pressing it again while it burns does nothing (Training refills it, but not twice at once)")
+	w._ult_until.clear()
+	rs.set_agent("tremor")
+	await _wait(5)
+	var bot: TrainingBot = rs.map.lane_bots[0]
+	var to_bot := bot.global_position - p.global_position
+	var aim := {"origin": p.eye_position(), "dir": Vector3(to_bot.x, 0, to_bot.z).normalized()}
+	check(w.activate(p, "X", aim), "Rolling Thunder goes off")
+	check(not w.activate(p, "X", aim), "and can't be stacked while it's still going")
+	var top := bot.global_position.y
+	for i in 150:
+		await get_tree().physics_frame
+		top = maxf(top, bot.global_position.y)
+	check(top < 1.5, "a bot it hits hops, it doesn't fly (peak %.2f m)" % top)
+	check(AbilityWorld.ult_length({"type": "rolling_thunder", "params": {"delay": 1.0, "concuss": 6.0}}) == 7.0,
+		"the next Rolling Thunder only after the first has finished")
+
+	section("Watcher is aimed, like the Zap Rift")
+	w._ult_until.clear()
+	rs.set_agent("deon")
+	await _wait(5)
+	var fwd := -p.global_transform.basis.z
+	var aim_dir := (fwd * 6.0 + Vector3(0, -1.6, 0)).normalized()
+	check(w.activate(p, "C", {"origin": p.eye_position(), "dir": aim_dir, "place": true}), "Watcher placed where you aim")
+	var trap: Node3D = w.trap_of(p)
+	var d := Vector2(trap.global_position.x - p.global_position.x, trap.global_position.z - p.global_position.z).length() if trap else 0.0
+	check(trap != null and d > 3.0, "out at the aimed spot, not at your feet (%.1f m)" % d)
+	rs.queue_free()
+	await _wait(5)
+
+	section("Shop: a spare gun, the Core waits in spawn")
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "aria",
+		"overrides": {"buy_time": 60.0}}
+	get_tree().change_scene_to_file("res://scenes/match.tscn")
+	await _wait(30)
+	var ms = get_tree().current_scene
+	var m: MatchManager = ms.manager
+	check(m.spike.state == Spike.State.DROPPED and m.spike_on_start_spot, "the Core is on the floor at the start")
+	var ahead: Vector3 = m.spike.global_position - m.map.spawn_transform("attack", 2).origin
+	check(ahead.z < -2.0 and absf(ahead.x) < 0.5, "in front of the attackers' spawn")
+	var carriers := 0
+	for s in m.stats:
+		if s.has_spike:
+			carriers += 1
+	check(carriers == 0, "nobody is handed it")
+	m.human.global_position = m.spike.global_position + Vector3(0.3, 0.05, 0)
+	await _wait(3)
+	check(m.human_stats.has_spike, "walk over it and it's yours")
+	var before := m._pickups.size()
+	check(m.human_buy("weapon", "sidekick"), "tapping the Sidekick you carry buys another one")
+	check(m._pickups.size() == before + 1 and m._pickups[-1].id == "sidekick", "the old one drops in front of you")
+	check(m.human_stats.sidearm == "sidekick", "you hold the new one")
+	m.human_stats.credits = 0
+	check(not m.human_buy("weapon", "sidekick") or GameData.weapon("sidekick").price == 0, "a spare still costs its price")

@@ -45,6 +45,7 @@
         "C": {
           "name": "Smokescreen",
           "type": "throw_smoke",
+          "held": "cloud",
           "targeting": "throw",
           "price": 200,
           "max": 3,
@@ -527,6 +528,7 @@
         "C": {
           "name": "Foresight",
           "type": "teleport_short",
+          "held": "fist",
           "targeting": "aim",
           "price": 100,
           "max": 2,
@@ -678,7 +680,7 @@
             "angle": 22.5,
             "delay": 1.0,
             "concuss": 6.0,
-            "knockup": 5.0
+            "knockup": 3.5
           },
           "description": "A huge cone-shaped quake that knocks up and dazes every enemy in front of you."
         }

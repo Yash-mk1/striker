@@ -1,12 +1,28 @@
 class_name DeathmatchManager
 extends MatchManager
-## Free-for-all Deathmatch on the same map, bots and network code as the round modes:
-## everybody is their own team, dies and respawns a few seconds later at a spot far from
-## the others with a random gun. No spike, buying, barriers or abilities. The match ends at the
-## kill target or when time runs out; the player with the most kills wins.
+## Free-for-all Deathmatch on the same map, bots and network code as the round modes, played the
+## Valorant way:
+##  - everybody is their own team and respawns a few seconds after dying, at a random spot that is
+##    tucked away (a corridor or room corner, never the open middle) and out of every enemy's sight;
+##  - each life starts with 50 shield and a random gun, and the shop is open (every gun free) until
+##    you fire your first shot;
+##  - nobody drops a gun: a kill leaves a green orb that heals whoever walks over it to 100 health
+##    and 50 shield. No spike, barriers or abilities. The match ends at the kill target or when time
+##    runs out; the player with the most kills wins.
 
 const PRIMARIES := ["wasp", "wasp", "kestrel", "kestrel", "kestrel", "raptor", "raptor", "raptor", "longbow"]
-const SPAWN_TRIES := 6
+const SPAWN_TRIES := 12
+const SPAWN_ARMOR := 50
+const HEAL_ORB := "heal_orb"        # pickup id of the orb a kill leaves behind
+const ORB_LIFE := 20.0              # s before an orb nobody took fades away
+const ORB_RANGE := 1.5              # m to walk over it
+const MIN_ENEMY_DIST := 10.0        # m: never spawn closer than this to someone alive
+const COVER_RAYS := 16
+const COVER_REACH := 7.0            # m: walls closer than this count as cover
+const COVER_NEED := 9               # of COVER_RAYS blocked: the spot is enclosed (a room, a corridor)
+
+var shop_open: Dictionary = {}      # combatant id -> true until their first shot of this life
+var chosen: Dictionary = {}         # combatant id -> [primary, sidearm] last picked in the shop
 
 var respawn_at: Dictionary = {}     # combatant id -> seconds until respawn (host / offline)
 var dead_clock := 0.0               # how long the local player has been dead
@@ -91,42 +107,163 @@ func side_of_team(_team: int) -> int:
 
 func _spots() -> Array:
 	if _spawn_spots.is_empty():
-		for side in FoundryMap.SPAWNS:
-			for p in FoundryMap.SPAWNS[side]:
-				_spawn_spots.append(Vector3(p[0], 0.05, p[1]))
-		for k in FoundryMap.WAYPOINTS:
-			if k.contains("plant"):
-				continue
-			var p: Array = FoundryMap.WAYPOINTS[k]
-			_spawn_spots.append(Vector3(p[0], 0.05, p[1]))
+		var spots := covered_spots()
+		if spots.size() < 8:
+			# The map's collision isn't in the physics world yet (first frame): plain waypoints for now,
+			# the covered list is worked out on the next spawn.
+			return _plain_spots()
+		_spawn_spots = spots
 	return _spawn_spots
 
 
-## The candidate (out of a few random ones) that is farthest from every living opponent.
+func _plain_spots() -> Array:
+	var plain := []
+	for k in FoundryMap.WAYPOINTS:
+		if not k.contains("plant"):
+			var w: Array = FoundryMap.WAYPOINTS[k]
+			var p := Vector3(w[0], 0.05, w[1])
+			plain.append([p, Vector3(-p.x, 0, -p.z).normalized() if Vector2(p.x, p.z).length() > 0.5 else Vector3.FORWARD])
+	return plain
+
+
+## Candidate spawn spots: the map's waypoints and points around them, kept only where the floor is
+## open, the spot is reachable, and walls close it in on most sides. Each entry: [position, facing].
+func covered_spots() -> Array:
+	var space: PhysicsDirectSpaceState3D = map.get_world_3d().direct_space_state if map and map.is_inside_tree() else null
+	# The round modes' spawn barriers are never there in Deathmatch: they don't count as cover.
+	_exclude.clear()
+	for b in map.barrier_bodies:
+		if is_instance_valid(b) and b is CollisionObject3D:
+			_exclude.append((b as CollisionObject3D).get_rid())
+	var seeds: Array = []
+	for k in FoundryMap.WAYPOINTS:
+		if not k.contains("plant"):
+			var w: Array = FoundryMap.WAYPOINTS[k]
+			seeds.append(Vector3(w[0], 0.05, w[1]))
+	for side in FoundryMap.SPAWNS:
+		for w in FoundryMap.SPAWNS[side]:
+			seeds.append(Vector3(w[0], 0.05, w[1]))
+	if space == null:
+		return []
+	var out := []
+	var loose := []
+	for sd in seeds:
+		for ring in [0.0, 3.0, 5.5]:
+			var n := 1 if ring == 0.0 else 8
+			for i in n:
+				var p: Vector3 = sd + Vector3.FORWARD.rotated(Vector3.UP, TAU * i / n) * ring
+				if not _floor_free(space, p) or (ring > 0.0 and not _clear(space, sd, p)):
+					continue
+				var c := _cover(space, p)
+				var entry := [p, c.open]
+				if c.blocked >= COVER_NEED:
+					out.append(entry)
+				elif c.blocked >= COVER_NEED - 3:
+					loose.append(entry)
+	if out.size() < 16:
+		out.append_array(loose)   # a map with few corners: take the next best
+	return out
+
+
+var _exclude: Array[RID] = []
+
+
+func _ray(from: Vector3, to: Vector3) -> PhysicsRayQueryParameters3D:
+	var q := PhysicsRayQueryParameters3D.create(from, to, Ballistics.MASK_WORLD)
+	q.exclude = _exclude
+	return q
+
+
+## The floor here is at ground level (not a roof or a box top) and a body fits.
+func _floor_free(space: PhysicsDirectSpaceState3D, p: Vector3) -> bool:
+	var hit := space.intersect_ray(_ray(Vector3(p.x, 3.0, p.z), Vector3(p.x, -1.0, p.z)))
+	if hit.is_empty() or hit.position.y > 0.3:
+		return false
+	var shape := SphereShape3D.new()
+	shape.radius = 0.5
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.collision_mask = Ballistics.MASK_WORLD
+	q.exclude = _exclude
+	for h in [0.7, 1.4]:
+		q.transform = Transform3D(Basis.IDENTITY, Vector3(p.x, h, p.z))
+		if not space.intersect_shape(q, 1).is_empty():
+			return false
+	return true
+
+
+func _clear(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3) -> bool:
+	return space.intersect_ray(_ray(Vector3(a.x, 1.0, a.z), Vector3(b.x, 1.0, b.z))).is_empty()
+
+
+## How closed in a spot is: rays all round at chest height; `open` is the longest free direction
+## (where you face when you spawn, so you never stare at a wall).
+func _cover(space: PhysicsDirectSpaceState3D, p: Vector3) -> Dictionary:
+	var blocked := 0
+	var open := Vector3.FORWARD
+	var longest := -1.0
+	for i in COVER_RAYS:
+		var d := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / COVER_RAYS)
+		var from := Vector3(p.x, 1.2, p.z)
+		var hit := space.intersect_ray(_ray(from, from + d * 30.0))
+		var dist := 30.0 if hit.is_empty() else from.distance_to(hit.position)
+		if dist < COVER_REACH:
+			blocked += 1
+		if dist > longest:
+			longest = dist
+			open = d
+	return {"blocked": blocked, "open": open}
+
+
+## A random covered spot that no living opponent can see and none is near. If every try is seen or
+## crowded, the one farthest from them.
 func pick_spawn(s: CombatantStats) -> Transform3D:
 	var spots := _spots()
-	var best := Vector3.ZERO
-	var best_d := -1.0
+	var space: PhysicsDirectSpaceState3D = map.get_world_3d().direct_space_state if map and map.is_inside_tree() else null
+	var fallback: Array = []
+	var fallback_d := -1.0
+	var chosen: Array = []
 	for i in SPAWN_TRIES:
-		var cand: Vector3 = spots[rng.randi() % spots.size()]
+		var cand: Array = spots[rng.randi() % spots.size()]
+		var pos: Vector3 = cand[0]
 		var d := INF
+		var seen := false
 		for o in stats:
 			if o == s or not o.alive:
 				continue
-			d = minf(d, cand.distance_to(bodies[o.id].global_position))
-		if d > best_d:
-			best_d = d
-			best = cand
-	var to_centre := Vector3(-best.x, 0, -best.z)
-	if to_centre.length() < 0.5:
-		to_centre = Vector3(0, 0, -1)
-	return Transform3D(Basis.looking_at(to_centre.normalized(), Vector3.UP), best)
+			var ob: Node3D = bodies[o.id]
+			d = minf(d, pos.distance_to(ob.global_position))
+			if space and not seen and pos.distance_to(ob.global_position) < 45.0:
+				var eye := ob.global_position + Vector3(0, 1.5, 0)
+				seen = space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, pos + Vector3(0, 1.5, 0),
+					Ballistics.MASK_WORLD)).is_empty()
+		if not seen and d >= MIN_ENEMY_DIST:
+			chosen = cand
+			break
+		if d > fallback_d:
+			fallback_d = d
+			fallback = cand
+	if chosen.is_empty():
+		chosen = fallback
+	var at: Vector3 = chosen[0]
+	var face: Vector3 = chosen[1]
+	return Transform3D(Basis.looking_at(face, Vector3.UP), at)
 
 
+## Bots get a random gun each life; a player keeps the guns they last picked in the shop.
 func _random_loadout(s: CombatantStats) -> void:
 	s.primary = PRIMARIES[rng.randi() % PRIMARIES.size()]
 	s.sidearm = "sidekick"
-	s.armor = 0
+	if chosen.has(s.id):
+		s.primary = str(chosen[s.id][0]) if str(chosen[s.id][0]) != "" else s.primary
+		s.sidearm = str(chosen[s.id][1])
+	s.armor = SPAWN_ARMOR
+	s.credits = FREE_CREDITS      # the shop is free in Deathmatch
+	s.buy_refunds.clear()
+	shop_open[s.id] = true
+
+
+const FREE_CREDITS := 99999
 
 
 func start_round() -> void:
@@ -136,6 +273,7 @@ func start_round() -> void:
 	spectating = null
 	human_killer = {}
 	respawn_at.clear()
+	_spots()     # work out the covered spawn spots while the barriers can still be told apart
 	_hunt_goal_age.clear()
 	map.set_barriers(false)
 	for s in stats:
@@ -176,6 +314,8 @@ func apply_round_start(rn: int, spawns: Array) -> void:
 	for e in spawns:
 		var s: CombatantStats = stats[int(e[0])]
 		s.reset_round()
+		shop_open[s.id] = true
+		s.credits = FREE_CREDITS
 		s.kit.locked = true
 		s.primary = e[3]
 		s.sidearm = e[4]
@@ -189,10 +329,170 @@ func apply_round_start(rn: int, spawns: Array) -> void:
 	round_started.emit(rn)
 
 
+# --- Shop (free, until your first shot) ----------------------------------------------------
+
+func human_can_buy() -> bool:
+	return human != null and human_stats.alive and phase == Phase.COMBAT and bool(shop_open.get(human_stats.id, false))
+
+
+func human_buy(kind: String, item_id: String) -> bool:
+	if kind != "weapon" or not super.human_buy(kind, item_id):
+		return false
+	chosen[human_stats.id] = [human_stats.primary, human_stats.sidearm]
+	return true
+
+
+func remote_buy(peer: int, kind: String, item_id: String, sell: bool) -> void:
+	var s := stats_for_peer(peer)
+	if s == null or not s.alive or kind != "weapon" or not bool(shop_open.get(s.id, false)) \
+			or not guard.rate_ok(peer, "buy", 60):
+		return
+	var ok := BuyLogic.sell(s, kind, item_id) if sell else BuyLogic.buy(s, kind, item_id)
+	var body: BotCombatant = bodies[s.id]
+	if ok:
+		body.set_loadout(s.primary, s.sidearm, int(body.health.armor))
+		chosen[s.id] = [s.primary, s.sidearm]
+	Net.send_loadout(peer, _loadout_msg(s, body, "buy"))
+
+
+func remote_fire(peer: int, weapon_id: String, origin: Vector3, dir: Vector3) -> Dictionary:
+	var s := stats_for_peer(peer)
+	if s != null:
+		shop_open[s.id] = false
+	return super.remote_fire(peer, weapon_id, origin, dir)
+
+
+var _human_was_alive := true
+
+
+## The local player's first shot of a life closes their shop; a new life opens it again.
+func _track_shop() -> void:
+	if human == null:
+		return
+	var id := human_stats.id
+	if human_stats.alive and not _human_was_alive:
+		shop_open[id] = true
+	_human_was_alive = human_stats.alive
+	if human_stats.alive and bool(shop_open.get(id, false)) and PlayerInput.fire_held:
+		shop_open[id] = false
+
+
+# --- Heal orbs (no gun drops in Deathmatch) --------------------------------------------------
+
+func _spawn_pickup(weapon_id: String, pos: Vector3) -> void:
+	if weapon_id != HEAL_ORB:
+		return     # nobody drops their gun
+	var holder := orb_node()
+	add_child(holder)
+	holder.global_position = Vector3(pos.x, 0.0, pos.z)
+	_pickups.append({"node": holder, "id": HEAL_ORB, "until": elapsed + ORB_LIFE})
+
+
+func tap_pickup(_body: Node3D, _origin: Vector3, _dir: Vector3) -> bool:
+	return false
+
+
+func _tick_weapon_pickups() -> void:
+	for i in range(_pickups.size() - 1, -1, -1):
+		var p: Dictionary = _pickups[i]
+		var node: Node3D = p.node
+		if elapsed > float(p.get("until", INF)) or not is_instance_valid(node):
+			if is_instance_valid(node):
+				node.queue_free()
+			_pickups.remove_at(i)
+			continue
+		for s in stats:
+			if not s.alive:
+				continue
+			var body: Node3D = bodies[s.id]
+			var hc: HealthComponent = body.health
+			if hc.health >= hc.max_health and hc.armor >= SPAWN_ARMOR:
+				continue   # already full: leave it for someone who needs it
+			if Vector2(body.global_position.x - node.global_position.x, body.global_position.z - node.global_position.z).length() > ORB_RANGE:
+				continue
+			heal_full(body)
+			if not s.is_bot and s.peer != my_peer and net_mode == "host":
+				Net.send_damage(s.peer, hc.health, hc.armor, {"sync": true})
+			if body == human:
+				Events.toast.emit("+ HEALTH  +  SHIELD")
+			Sfx.play_at("spike_defuse", node.global_position, -4.0, 1.8)
+			node.queue_free()
+			_pickups.remove_at(i)
+			break
+
+
+## What a heal orb does: full health and 50 shield.
+static func heal_full(body: Node) -> void:
+	var hc: HealthComponent = body.health
+	hc.health = hc.max_health
+	hc.max_armor = maxi(int(hc.max_armor), SPAWN_ARMOR)
+	hc.armor = maxi(int(hc.armor), SPAWN_ARMOR)
+	hc.changed.emit(hc.health, hc.armor)
+
+
+## The orb a kill leaves: a glowing green ball with a white cross, bobbing and turning.
+static func orb_node() -> Node3D:
+	var holder := Node3D.new()
+	holder.name = "HealOrb"
+	var spin := Node3D.new()
+	spin.name = "Spin"
+	spin.position = Vector3(0, 0.75, 0)
+	holder.add_child(spin)
+	var core := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.2
+	sm.height = 0.4
+	core.mesh = sm
+	core.material_override = AbilityWorld.mat_unshaded(Color(0.25, 1.0, 0.45), 0.55)
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spin.add_child(core)
+	var shell := MeshInstance3D.new()
+	var sh := SphereMesh.new()
+	sh.radius = 0.3
+	sh.height = 0.6
+	shell.mesh = sh
+	shell.material_override = AbilityWorld.mat_unshaded(Color(0.3, 1.0, 0.5), 0.18)
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spin.add_child(shell)
+	var white := AbilityWorld.mat_unshaded(Color(1, 1, 1), 0.95)
+	for size in [Vector3(0.24, 0.07, 0.07), Vector3(0.07, 0.24, 0.07)]:
+		var bar := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = size
+		bar.mesh = bm
+		bar.material_override = white
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		spin.add_child(bar)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(0.3, 1.0, 0.5)
+	glow.light_energy = 1.2
+	glow.omni_range = 2.5
+	glow.position = Vector3(0, 0.75, 0)
+	holder.add_child(glow)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.38
+	tm.outer_radius = 0.44
+	ring.mesh = tm
+	ring.material_override = AbilityWorld.mat_unshaded(Color(0.3, 1.0, 0.5), 0.6)
+	ring.position = Vector3(0, 0.03, 0)
+	holder.add_child(ring)
+	holder.ready.connect(func():
+		var tw := spin.create_tween().set_loops()
+		tw.tween_property(spin, "position:y", 0.9, 0.8).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(spin, "position:y", 0.75, 0.8).set_trans(Tween.TRANS_SINE)
+		var tr := spin.create_tween().set_loops()
+		tr.tween_property(spin, "rotation:y", TAU, 2.4).from(0.0))
+	return holder
+
+
 # --- Rules ---------------------------------------------------------------------------------
 
 func _on_body_died(info: Dictionary, victim: CombatantStats) -> void:
+	var at: Vector3 = (bodies[victim.id] as Node3D).global_position
 	super._on_body_died(info, victim)
+	shop_open[victim.id] = false
+	_spawn_pickup(HEAL_ORB, at)
 	respawn_at[victim.id] = float(mode.get("respawn_time", 3.0))
 	var atk_node: Variant = info.get("attacker_node", null)
 	if victim == human_stats and atk_node is Node and is_instance_valid(atk_node) and "stats" in atk_node and atk_node.stats:
@@ -230,6 +530,7 @@ func _physics_process(dt: float) -> void:
 	if net_mode == "client":
 		_client_tick(dt)
 		return
+	_track_shop()
 	if phase == Phase.COMBAT:
 		elapsed += dt
 		time_left -= dt
@@ -251,6 +552,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _client_tick(dt: float) -> void:
+	_track_shop()
 	if phase == Phase.COMBAT:
 		time_left -= dt
 	_update_spectator(dt)
@@ -277,7 +579,7 @@ func _tick_hunt(dt: float) -> void:
 				goal = foe.global_position
 		if goal == Vector3.INF:
 			var spots := _spots()
-			goal = spots[rng.randi() % spots.size()]
+			goal = spots[rng.randi() % spots.size()][0]
 		_hunt_goal_age[s.id] = 0.0
 		b.set_order({"type": "move", "pos": goal, "tag": "hunt"})
 

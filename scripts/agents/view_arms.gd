@@ -16,6 +16,7 @@ const WRIST_TRIGGER := Vector3(0.027, 0.022, 0.064)
 const WRIST_HANDGUARD := Vector3(-0.058, -0.048, 0.04)
 const WRIST_CUP := Vector3(-0.032, 0.012, 0.068)
 const WRIST_KNIFE := Vector3(0.015, -0.064, 0.0)   # fist hangs under the handle, fingers curling round it
+const WRIST_PALM := Vector3(0.04, -0.05, 0.06)     # open hand, palm up, under something held in it (fire, a cloud)
 
 var _right: Array[MeshInstance3D] = []   # upper, fore, hand
 var _left: Array[MeshInstance3D] = []
@@ -72,7 +73,8 @@ func set_agent(agent_def: Dictionary) -> void:
 
 ## gun: the current weapon model (child of the same viewmodel root).
 ## reload_t: 0..1 reload progress, or -1. one_handed: knife.
-func pose(gun: Node3D, reload_t: float, one_handed: bool) -> void:
+## open_hand: the right hand is open, palm up, with the thing resting in it (the left hand's mesh, mirrored).
+func pose(gun: Node3D, reload_t: float, one_handed: bool, open_hand := false) -> void:
 	if _right.is_empty() or _parts.is_empty() or gun == null:
 		visible = false
 		return
@@ -82,7 +84,12 @@ func pose(gun: Node3D, reload_t: float, one_handed: bool) -> void:
 	var gl := gun.find_child("GripL", true, false) as Node3D
 	var mag := gun.find_child("Mag", true, false) as Node3D
 	var gun_basis := (root.global_transform.basis.inverse() * gun.global_transform.basis).orthonormalized()
-	if gr:
+	if gr and open_hand and _parts.get("HandL") != null:
+		var wrist_o := root.to_local(gr.global_position) + gun_basis * WRIST_PALM
+		_right[2].mesh = _parts["HandL"]
+		_solve(_right, SHOULDER_R, wrist_o, POLE_R, gun_basis)
+		_right[2].transform.basis = gun_basis * Basis.from_scale(Vector3(-1, 1, 1))
+	elif gr:
 		var wrist := root.to_local(gr.global_position) + gun_basis * (WRIST_KNIFE if one_handed and _parts.get("HandK") != null else WRIST_TRIGGER)
 		# The knife is held in a closed fist, not the trigger-hand pose.
 		var fist: Mesh = _parts.get("HandK") if one_handed else null

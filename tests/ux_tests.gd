@@ -528,6 +528,7 @@ func _crouch_interact_tests() -> void:
 			other.global_position = Vector3(36.0, 0.05, 30.0 + parked)
 			parked += 1
 	p.stats.has_spike = true
+	m.spike.set_carried(p)        # the Core starts on the floor now: hand it over
 	var spot := Vector3(-33.0, 0.05, -17.0)
 	p.global_position = spot
 	PlayerInput.crouch_held = false

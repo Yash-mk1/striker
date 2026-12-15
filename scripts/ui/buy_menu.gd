@@ -14,6 +14,8 @@ var _panel: PanelContainer
 var _refresh_t := 0.0
 var _ability_label: Label
 var _title: Label
+var _round_only: Array = []   # quick buy, shields and abilities: hidden in Deathmatch (guns only, free)
+var _hint: Label
 
 
 func _ready() -> void:
@@ -74,6 +76,7 @@ func _ready() -> void:
 		_quick_buttons[tier] = qb
 		_quick_colors[tier] = qd[1]
 		qrow.add_child(qb)
+	_round_only.append(qrow)
 	_refresh_quick()
 	_grid_box = VBoxContainer.new()
 	_grid_box.add_theme_constant_override("separation", 8)
@@ -101,10 +104,12 @@ func _ready() -> void:
 	var arow := HBoxContainer.new()
 	arow.add_theme_constant_override("separation", 8)
 	_grid_box.add_child(arow)
+	_round_only.append_array([al, arow])
 	arow.add_child(_item_button("armor", "light"))
 	arow.add_child(_item_button("armor", "heavy"))
 	var alrow := HBoxContainer.new()
 	_grid_box.add_child(alrow)
+	_round_only.append(alrow)
 	_ability_label = Label.new()
 	_ability_label.add_theme_font_size_override("font_size", 16)
 	_ability_label.add_theme_color_override("font_color", Color(1, 0.65, 0.5))
@@ -118,6 +123,7 @@ func _ready() -> void:
 	var abrow := HBoxContainer.new()
 	abrow.add_theme_constant_override("separation", 8)
 	_grid_box.add_child(abrow)
+	_round_only.append(abrow)
 	for slot in ["C", "Q", "E"]:
 		# Ability cell: the big button buys one more charge; "SELL" refunds one bought this round.
 		var cell := HBoxContainer.new()
@@ -134,11 +140,16 @@ func _ready() -> void:
 		_buttons[-1]["sell"] = sell
 		abrow.add_child(cell)
 	var hint := Label.new()
-	hint.text = "Tap a gun or shield you bought this round again to sell it. Abilities: tap to add a charge, SELL to refund one."
+	hint.text = HINT_ROUNDS
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
 	root.add_child(hint)
+	_hint = hint
 	resized.connect(_fit)
+
+
+const HINT_ROUNDS := "Tap a gun or shield you bought this round again to sell it. Tap a gun you already carry for a fresh one (the old one drops for a teammate). Abilities: tap to add a charge, SELL to refund one."
+const HINT_DM := "Every gun is free. You keep your pick for each new life. The shop closes when you fire your first shot."
 
 
 func _item_button(kind: String, id: String) -> Button:
@@ -198,6 +209,8 @@ func _on_item(kind: String, id: String) -> void:
 		if e.kind == kind and (e.id == id):
 			owned_this_round = true
 	if owned_this_round:
+		# Tapping something bought this round sells it back (a free Sidekick is never "bought": tapping
+		# it again gets you a fresh one, the old one drops at your feet).
 		var slot := id if kind == "armor" else str(GameData.weapon(id).get("slot", ""))
 		manager.human_sell(kind, slot)
 	else:
@@ -227,7 +240,7 @@ func _process(dt: float) -> void:
 	if not manager.human_can_buy():
 		visible = false
 		return
-	_timer.text = "%ds" % ceili(manager.time_left)
+	_timer.text = "" if manager.is_ffa() else "%ds" % ceili(manager.time_left)
 	_refresh_t -= dt
 	if _refresh_t <= 0.0:
 		_refresh_t = 0.25
@@ -236,14 +249,18 @@ func _process(dt: float) -> void:
 
 func refresh() -> void:
 	var st := manager.human_stats
-	_credits.text = "%d CREDITS" % st.credits
+	var dm := manager.is_ffa()
+	for n in _round_only:
+		(n as Control).visible = not dm
+	_hint.text = HINT_DM if dm else HINT_ROUNDS
+	_credits.text = "ANY GUN, FREE" if dm else "%d CREDITS" % st.credits
 	var round_number := manager.round_no
 	var note := ""
 	if MatchRules.is_last_before_switch(manager.mode, round_number):
 		note = "  •  LAST ROUND BEFORE SWITCH"
 	elif MatchRules.is_switch_round(manager.mode, round_number):
 		note = "  •  SIDES SWITCHED"
-	_title.text = "ROUND %d%s" % [round_number, note]
+	_title.text = "DEATHMATCH" if dm else "ROUND %d%s" % [round_number, note]
 	_title.add_theme_color_override("font_color", MatchHud.SWITCH_AMBER if note != "" else Color.WHITE)
 	var kit := st.kit
 	if kit:
@@ -285,7 +302,7 @@ func refresh() -> void:
 			name = "%s Shield (%d)" % [e.id.capitalize(), int(a.get("value", 0))]
 			# Only the shield you actually have shows OWNED (heavy doesn't mark light as owned).
 			owned = st.armor == int(a.get("value", 0))
-		b.text = "%s\n%s" % [name, "OWNED" if owned else str(price)]
+		b.text = "%s\n%s" % [name, "OWNED" if owned else ("FREE" if dm else str(price))]
 		b.disabled = not owned and price > st.credits
 		if e.kind == "armor" and not owned and st.armor >= int(GameData.armor.get("types", {}).get(e.id, {}).get("value", 0)):
 			b.disabled = true   # already wearing a stronger shield

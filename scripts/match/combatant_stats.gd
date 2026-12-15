@@ -24,6 +24,7 @@ var alive: bool = true
 var has_spike: bool = false
 var round_kills: int = 0
 var damage_to: Dictionary = {}   # victim id -> damage dealt this round (for assists)
+var rebought := ""              # last buy was a spare of the gun already carried ("primary"/"sidearm")
 var buy_refunds: Array = []      # [{kind, id, price}] purchases refundable during buy phase
 
 # Match totals

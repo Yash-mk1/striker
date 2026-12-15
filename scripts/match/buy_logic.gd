@@ -5,7 +5,10 @@ extends RefCounted
 
 
 ## Attempts a purchase. kind: "weapon" | "armor". Returns true on success.
-static func buy(stats: CombatantStats, kind: String, item_id: String) -> bool:
+## allow_rebuy: buying the gun you already carry (players only) gets you a fresh one and drops the
+## old one at your feet for a teammate, like buying a spare in Valorant. stats.rebought names the slot.
+static func buy(stats: CombatantStats, kind: String, item_id: String, allow_rebuy := false) -> bool:
+	stats.rebought = ""
 	if kind == "weapon":
 		var def := GameData.weapon(item_id)
 		if def.is_empty() or def.get("slot") == "melee":
@@ -14,7 +17,13 @@ static func buy(stats: CombatantStats, kind: String, item_id: String) -> bool:
 		var slot: String = def["slot"]
 		var current: String = stats.primary if slot == "primary" else stats.sidearm
 		if current == item_id:
-			return false
+			if not allow_rebuy or stats.credits < price:
+				return false
+			stats.credits -= price
+			if price > 0:
+				stats.buy_refunds.append({"kind": "weapon", "slot": slot, "id": item_id, "price": price, "previous": current})
+			stats.rebought = slot
+			return true
 		# Selling back what was bought this round gives the money back first.
 		var refund := _refund_for_slot(stats, slot)
 		if stats.credits + refund < price:

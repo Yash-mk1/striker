@@ -1019,6 +1019,16 @@ func net_revive() -> void:
 
 
 var _blind_mask: MeshInstance3D
+var _haze: Node3D     # Dread Vision landed: dark purple smoke round the head, so the caster can see it hit
+
+
+func _update_nearsight_haze() -> void:
+	var on: bool = status.has("nearsight") and health.alive and not intangible
+	if on and _haze == null:
+		_haze = AgentVisuals.nearsight_haze()
+		add_child(_haze)
+	if _haze:
+		_haze.visible = on
 var _hold_ik: HoldIK
 
 
@@ -1104,6 +1114,7 @@ func _update_anim(dt: float) -> void:
 		_hold_ik.influence = 1.0 if health.alive else 0.0
 	# Flashed: the face shows yellow for as long as the blind lasts.
 	AgentVisuals.update_blind_mask(_model, _blind_mask, status.has("blind") and health.alive and not intangible)
+	_update_nearsight_haze()
 	_update_outline()
 	# Estimate speed from movement (works for AI, remote and puppet bodies).
 	var moved := Vector2(global_position.x - _prev_pos.x, global_position.z - _prev_pos.z).length()

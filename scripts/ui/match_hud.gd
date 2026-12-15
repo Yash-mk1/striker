@@ -22,6 +22,8 @@ func _ready() -> void:
 		_banner_t = 3.0)
 	manager.match_ended.connect(_on_match_ended)
 	manager.marker_ack.connect(func(t): _ack = t; _ack_t = 4.0)
+	if manager.is_ffa():
+		AgentSelect.render_portraits.call_deferred(self)   # the faces in the Deathmatch top bar
 	manager.round_ended.connect(_on_round_ended)
 
 
@@ -239,6 +241,8 @@ func _draw_footsteps(sz: Vector2, u: float, my_team: int) -> void:
 		draw_line(p + perp * 5 * k - dir * 6 * k, tip - dir * 6 * k, Color(col, a * 0.7), 2.5 * u, true)
 
 
+## Deathmatch top bar, Valorant style: the timer, then a line of every player's agent portrait in
+## ranking order with their kill count (you in cyan, the leader in gold, the dead greyed out).
 func _draw_dm_top_bar(sz: Vector2, u: float) -> void:
 	var cx := sz.x * 0.5
 	var y := 46 * u
@@ -247,17 +251,50 @@ func _draw_dm_top_bar(sz: Vector2, u: float) -> void:
 	_text(Vector2(cx - 70 * u, y), "%d:%02d" % [int(t) / 60, int(t) % 60], int(26 * u), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 140 * u)
 	var rank: Array = (manager as DeathmatchManager).ranking()
 	var me := manager.human_stats
-	var my_kills := me.kills if me else 0
+	var tile := 42.0 * u
+	var gap := 6.0 * u
+	var row_w := rank.size() * tile + (rank.size() - 1) * gap
+	var x0 := cx - row_w * 0.5
+	var ty := y + 16 * u
+	for i in rank.size():
+		var st: CombatantStats = rank[i]
+		var r := Rect2(x0 + i * (tile + gap), ty, tile, tile)
+		var tex: Texture2D = AgentSelect._portraits.get(st.agent_id)
+		var dim := 1.0 if st.alive else 0.4
+		draw_rect(r, Color(0.08, 0.09, 0.12, 0.85))
+		if tex:
+			# Head and shoulders: the top middle of the portrait render.
+			var ts := tex.get_size()
+			draw_texture_rect_region(tex, r, Rect2(ts.x * 0.15, 0, ts.x * 0.7, ts.y * 0.7), Color(dim, dim, dim))
+		else:
+			_text(r.position + Vector2(0, tile * 0.6), st.agent_id.substr(0, 2).to_upper(), int(16 * u),
+				Color(1, 1, 1, dim), HORIZONTAL_ALIGNMENT_CENTER, tile)
+		var edge := Color(1, 1, 1, 0.25)
+		if st == me:
+			edge = Color(0.45, 0.85, 1.0)
+		elif i == 0:
+			edge = Color(1, 0.8, 0.35)
+		draw_rect(r, edge, false, (3.0 if st == me or i == 0 else 1.5) * u)
+		# Kill count in a strip under the portrait.
+		var kr := Rect2(r.position.x, r.end.y, tile, 18 * u)
+		draw_rect(kr, Color(0, 0, 0, 0.65))
+		_text(Vector2(kr.position.x, kr.end.y - 4 * u), str(st.kills), int(14 * u),
+			edge if (st == me or i == 0) else Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_CENTER, tile)
 	var place := rank.find(me) + 1 if me else 0
-	_text(Vector2(cx - 250 * u, y), "YOU  %d" % my_kills, int(26 * u), Color(0.45, 0.85, 1.0), HORIZONTAL_ALIGNMENT_CENTER, 170 * u)
-	var lead: CombatantStats = rank[0]
-	var lead_txt := "%s  %d" % [("YOU" if lead == me else lead.display_name.to_upper()), lead.kills]
-	_text(Vector2(cx + 80 * u, y), lead_txt, int(26 * u), Color(1, 0.8, 0.4), HORIZONTAL_ALIGNMENT_CENTER, 200 * u)
-	_text(Vector2(cx - 150 * u, y + 24 * u), "PLACE %d / %d   •   FIRST TO %d" % [place, rank.size(), int(manager.mode.get("kill_target", 30))],
-		int(14 * u), Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, 300 * u)
+	_text(Vector2(cx - 200 * u, ty + tile + 36 * u), "%s   •   FIRST TO %d" % [_ordinal(place) + " PLACE" if me else "",
+		int(manager.mode.get("kill_target", 30))], int(14 * u), Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 400 * u)
+	if me and me.alive and manager.human_can_buy():
+		_text(Vector2(0, ty + tile + 60 * u), "SHOP OPEN  •  tap BUY for any gun, free  •  it closes when you shoot",
+			int(15 * u), Color(0.5, 1.0, 0.7, 0.9), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 	if me and not me.alive and manager.phase == MatchManager.Phase.COMBAT:
 		_text(Vector2(0, sz.y * 0.62), "RESPAWNING IN %d" % ceili(manager.respawn_in()), int(34 * u), Color(1, 0.85, 0.4),
 			HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+
+
+static func _ordinal(n: int) -> String:
+	if n % 100 in [11, 12, 13]:
+		return "%dTH" % n
+	return "%d%s" % [n, {1: "ST", 2: "ND", 3: "RD"}.get(n % 10, "TH")]
 
 
 func _draw_top_bar(sz: Vector2, u: float, my_team: int) -> void:
@@ -438,26 +475,45 @@ func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 			draw_circle(p, 4 * u, Color(1, 0.35, 0.3))
 
 
+## Deathmatch scoreboard (hold TAB): one row per player in ranking order, with their agent's face,
+## kills / deaths / assists and score. Your row is highlighted.
 func _draw_ffa_scoreboard(sz: Vector2, u: float) -> void:
-	var w := 640 * u
+	var w := 700 * u
 	var x := sz.x * 0.5 - w * 0.5
-	var y := 160 * u
+	var y := 150 * u
 	var rows: Array = (manager as DeathmatchManager).ranking()
-	draw_rect(Rect2(x - 12 * u, y - 34 * u, w + 24 * u, (rows.size() * 30 + 60) * u), Color(0.04, 0.05, 0.07, 0.88))
-	_text(Vector2(x, y), "#   PLAYER", int(15 * u), Color(1, 1, 1, 0.6))
-	for h in [["K / D / A", 380], ["SCORE", 520]]:
+	var row_h := 40 * u
+	draw_rect(Rect2(x - 12 * u, y - 34 * u, w + 24 * u, rows.size() * row_h + 56 * u), Color(0.04, 0.05, 0.07, 0.9))
+	_text(Vector2(x, y), "#", int(15 * u), Color(1, 1, 1, 0.6))
+	_text(Vector2(x + 90 * u, y), "PLAYER", int(15 * u), Color(1, 1, 1, 0.6))
+	for h in [["KILLS", 380], ["DEATHS", 460], ["ASSISTS", 545], ["SCORE", 630]]:
 		_text(Vector2(x + h[1] * u, y), h[0], int(15 * u), Color(1, 1, 1, 0.6))
-	y += 30 * u
+	y += 12 * u
 	var i := 1
-	for s in rows:
-		var mine: bool = s == manager.human_stats
-		var col := Color(1, 0.9, 0.5) if mine else Color(1, 1, 1, 0.9)
-		if not s.alive:
+	for st in rows:
+		var mine: bool = st == manager.human_stats
+		var r := Rect2(x - 6 * u, y, w + 12 * u, row_h - 4 * u)
+		draw_rect(r, Color(0.45, 0.85, 1.0, 0.22) if mine else Color(1, 1, 1, 0.05 if i % 2 == 0 else 0.0))
+		if i == 1:
+			draw_rect(Rect2(r.position, Vector2(4 * u, r.size.y)), Color(1, 0.8, 0.35))
+		var col := Color(0.6, 0.92, 1.0) if mine else Color(1, 1, 1, 0.92)
+		if not st.alive:
 			col.a *= 0.55
-		_text(Vector2(x, y), "%d   %s%s" % [i, s.display_name, ("  (you)" if mine else "")], int(17 * u), col)
-		_text(Vector2(x + 380 * u, y), s.kda(), int(17 * u), col)
-		_text(Vector2(x + 520 * u, y), str(s.score), int(17 * u), col)
-		y += 30 * u
+		var base := y + row_h * 0.62
+		_text(Vector2(x, base), str(i), int(18 * u), col)
+		var face := Rect2(x + 36 * u, y + 2 * u, row_h - 8 * u, row_h - 8 * u)
+		var tex: Texture2D = AgentSelect._portraits.get(st.agent_id)
+		if tex:
+			var ts := tex.get_size()
+			draw_texture_rect_region(tex, face, Rect2(ts.x * 0.15, 0, ts.x * 0.7, ts.y * 0.7))
+		else:
+			draw_rect(face, Color(0.2, 0.22, 0.28))
+		_text(Vector2(x + 90 * u, base), "%s%s" % [st.display_name, ("  (you)" if mine else "")], int(17 * u), col)
+		_text(Vector2(x + 380 * u, base), str(st.kills), int(18 * u), col)
+		_text(Vector2(x + 460 * u, base), str(st.deaths), int(18 * u), col)
+		_text(Vector2(x + 545 * u, base), str(st.assists), int(18 * u), col)
+		_text(Vector2(x + 630 * u, base), str(st.score), int(18 * u), col)
+		y += row_h
 		i += 1
 
 
