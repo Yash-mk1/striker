@@ -670,3 +670,31 @@ func _round_three_tests() -> void:
 	check(m.human_stats.sidearm == "sidekick", "you hold the new one")
 	m.human_stats.credits = 0
 	check(not m.human_buy("weapon", "sidekick") or GameData.weapon("sidekick").price == 0, "a spare still costs its price")
+
+	section("Ultimate orbs: hold USE for a second, exposed")
+	m.phase = MatchManager.Phase.COMBAT
+	m.time_left = 999.0
+	PlayerInput.interact_held = false
+	m.human_stats.has_spike = false
+	var orb_at: Vector3 = MatchManager.ORB_SPOTS[0]
+	m.human.global_position = orb_at + Vector3(0.8, 0.05, 0)
+	var pts: int = m.human_stats.kit.ult_points
+	await _wait(80)
+	check(not m._orbs[0].taken, "walking over an orb doesn't take it")
+	PlayerInput.interact_held = true
+	await _wait(20)
+	check(m.human.interacting and m.human.taking_orb and not m.human.crouched, "holding USE: taking it, standing, hands busy")
+	check(m.orb_progress.has(m.human_stats.id), "with a progress bar")
+	await _wait(60)
+	PlayerInput.interact_held = false
+	check(m._orbs[0].taken and m.human_stats.kit.ult_points == pts + 1, "after a second it's yours: +1 ultimate point")
+	check(not m.human.interacting, "and your hands are free again")
+
+	section("Touch buttons are icons")
+	for id in ["fire", "fire2", "ads", "jump", "crouch", "reload", "buy", "score", "menu", "use"]:
+		var probe := Control.new()
+		add_child(probe)
+		probe.draw.connect(func(): check(ButtonIcons.draw(probe, id, Vector2(50, 50), 30.0, Color.WHITE), "%s has an icon" % id))
+		probe.queue_redraw()
+		await _wait(2)
+		probe.queue_free()

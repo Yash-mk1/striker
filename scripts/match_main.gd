@@ -89,6 +89,8 @@ func _process(_dt: float) -> void:
 		elif manager.spike.state == Spike.State.PLANTED and hs.team != manager.attacking_team() \
 				and manager.human.global_position.distance_to(manager.spike.global_position) < 2.2:
 			can_use = true
+		elif manager.orb_near(manager.human) >= 0:
+			can_use = true     # ultimate orb
 	touch.set_shown("use", can_use)
 	touch.set_shown("buy", manager.human_can_buy())
 	if PlayerInput.consume_buy() and manager.human_can_buy():

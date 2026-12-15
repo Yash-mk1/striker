@@ -14,7 +14,8 @@ var spawn_transform := Transform3D.IDENTITY
 var team := -1
 var stats: CombatantStats = null
 var match_mode := false
-var interacting := false         # set by MatchManager while planting/defusing
+var interacting := false         # set by MatchManager while planting/defusing (or taking an ultimate orb)
+var taking_orb := false          # interacting at an ultimate orb: you stand still but don't crouch
 var height_limit := INF          # Training's height barrier: feet can't rise above this
 var wants_interact := false
 # Agents (Milestone 4)
@@ -163,7 +164,7 @@ func _physics_process(dt: float) -> void:
 
 	# --- Crouch -------------------------------------------------------------
 	# Planting or defusing the Core is done crouched; you stand back up when it ends.
-	var want_crouch := PlayerInput.crouch_held or interacting
+	var want_crouch := PlayerInput.crouch_held or (interacting and not taking_orb)
 	if not want_crouch and crouched and not _can_stand():
 		want_crouch = true
 	crouched = want_crouch

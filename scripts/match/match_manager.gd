@@ -286,33 +286,128 @@ func _spawn_orbs() -> void:
 		if is_instance_valid(o.node):
 			o.node.queue_free()
 	_orbs.clear()
+	orb_progress.clear()
 	for p in ORB_SPOTS:
-		var n := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.22
-		sm.height = 0.44
-		n.mesh = sm
-		n.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.85, 0.3))
+		var n := ult_orb_node()
 		add_child(n)
-		n.global_position = p + Vector3(0, 0.9, 0)
+		n.global_position = p
 		_orbs.append({"node": n, "taken": false})
 
 
-## Ultimate orbs: walk over one for +1 ultimate point (once per round each).
-func _tick_orbs() -> void:
-	for o in _orbs:
-		if o.taken:
+const ORB_CAPTURE := 1.0     # s of holding USE at an ultimate orb (can't shoot meanwhile, like Valorant)
+const ORB_REACH := 1.6       # m from the orb
+var orb_progress: Dictionary = {}   # combatant id -> s spent capturing an orb
+
+
+## The ultimate orb: a floating golden core inside two turning rings, with a glow on the floor.
+static func ult_orb_node() -> Node3D:
+	var root := Node3D.new()
+	root.name = "UltOrb"
+	var hover := Node3D.new()
+	hover.name = "Hover"
+	hover.position = Vector3(0, 1.0, 0)
+	root.add_child(hover)
+	var core := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.16
+	sm.height = 0.32
+	core.mesh = sm
+	core.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.86, 0.4))
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hover.add_child(core)
+	var shell := MeshInstance3D.new()
+	var sh := SphereMesh.new()
+	sh.radius = 0.26
+	sh.height = 0.52
+	shell.mesh = sh
+	shell.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.7, 0.25), 0.22, true)
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hover.add_child(shell)
+	for k in 2:
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.33 + k * 0.07
+		tm.outer_radius = 0.36 + k * 0.07
+		ring.mesh = tm
+		ring.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.8, 0.35), 0.85, true)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.name = "Ring%d" % k
+		ring.rotation_degrees = Vector3(60 if k == 0 else -50, 0, 30 * k)
+		hover.add_child(ring)
+	Vfx.emitter(hover, {"tex": Vfx.tex("spark"), "amount": 12, "life": 0.9, "size": Vector2(0.05, 0.05), "shape": "sphere",
+		"radius": 0.3, "vel": Vector2(0.05, 0.25), "scale": Vector2(0.6, 1.2),
+		"colors": Vfx.ramp([[0.0, Color(1.0, 0.9, 0.5, 0.0)], [0.3, Color(1.0, 0.85, 0.45, 1.0)], [1.0, Color(1.0, 0.6, 0.2, 0.0)]])})
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.75, 0.35)
+	glow.light_energy = 1.3
+	glow.omni_range = 3.0
+	hover.add_child(glow)
+	var pad := MeshInstance3D.new()
+	var pm := TorusMesh.new()
+	pm.inner_radius = ORB_REACH - 0.08
+	pm.outer_radius = ORB_REACH
+	pad.mesh = pm
+	pad.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.8, 0.35), 0.35, true)
+	pad.position = Vector3(0, 0.03, 0)
+	root.add_child(pad)
+	return root
+
+
+## The untaken orb this body is standing at, or -1.
+func orb_near(body: Node3D) -> int:
+	for i in _orbs.size():
+		var o: Dictionary = _orbs[i]
+		if o.taken or not is_instance_valid(o.node) or not (o.node as Node3D).visible:
 			continue
 		var n: Node3D = o.node
-		n.rotation.y += 0.03
-		for s in stats:
-			if s.alive and bodies[s.id].global_position.distance_to(n.global_position - Vector3(0, 0.9, 0)) < 1.3:
-				o.taken = true
-				n.visible = false
-				s.kit.add_ult_point(int(GameData.ult_sources.get("orb", 1)))
-				if bodies[s.id] == human:
-					Events.toast.emit("Ultimate orb +1")
-				break
+		if Vector2(body.global_position.x - n.global_position.x, body.global_position.z - n.global_position.z).length() <= ORB_REACH:
+			return i
+	return -1
+
+
+## Hold USE at an orb for a second: your hands are busy (no shooting, so you're exposed) and walking off,
+## dying or letting go starts it over. Bots stop to take one when nobody is in their sights.
+func _try_orb(s: CombatantStats, body: Node3D, wants: bool, dt: float) -> bool:
+	var i := orb_near(body)
+	var bot_wants: bool = s.is_bot and body is BotCombatant and body.controller == "ai" and body.get("target") == null
+	if i < 0 or not (wants or bot_wants):
+		orb_progress.erase(s.id)
+		body.set("taking_orb", false)
+		return false
+	orb_progress[s.id] = float(orb_progress.get(s.id, 0.0)) + dt
+	body.interacting = true
+	body.set("taking_orb", true)
+	if float(orb_progress[s.id]) >= ORB_CAPTURE:
+		orb_progress.erase(s.id)
+		body.interacting = false
+		body.set("taking_orb", false)
+		_orbs[i].taken = true
+		(_orbs[i].node as Node3D).visible = false
+		s.kit.add_ult_point(int(GameData.ult_sources.get("orb", 1)))
+		Sfx.play_at("spike_defuse", body.global_position, -2.0, 1.5)
+		if body == human:
+			_ult_toast("orb")
+	return true
+
+
+## The local player's "+1 ultimate point" note (orb, death, plant, defuse).
+func _ult_toast(why: String) -> void:
+	if human_stats == null:
+		return
+	var k := human_stats.kit
+	Events.toast.emit("ULTIMATE +1 (%s)  %d / %d" % [why, k.ult_points, k.ult_needed()])
+
+
+## Ultimate orbs turn and bob (taking one is done in _tick_interactions, with planting and defusing).
+func _tick_orbs() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	for o in _orbs:
+		if o.taken or not is_instance_valid(o.node):
+			continue
+		var hover := (o.node as Node3D).get_node_or_null("Hover") as Node3D
+		if hover:
+			hover.rotation.y = t * 1.6
+			hover.position.y = 1.0 + sin(t * 2.2) * 0.07
 
 
 # --- Round flow ---------------------------------------------------------------------
@@ -712,33 +807,43 @@ func _tick_interactions(dt: float) -> void:
 					_plant(s, body, site)
 			else:
 				plant_progress[s.id] = 0.0
-				body.interacting = false
+				if not _try_orb(s, body, wants, dt):
+					body.interacting = false
 			continue
 		# Defusing
 		if s.team != atk and spike.state == Spike.State.PLANTED:
 			var near := body.global_position.distance_to(spike.global_position) < 1.9
 			if wants and near and (defuser_id == -1 or defuser_id == s.id):
+				if defuser_id == -1:
+					_spike_tap()
 				defuser_id = s.id
 				defuser_active = true
 				body.interacting = true
 				defuse_progress += dt
 				if defuse_progress >= defuse_time:
 					_defuse(s)
-			elif defuser_id == s.id:
-				body.interacting = false
-			else:
+			elif not _try_orb(s, body, wants, dt):
 				body.interacting = false
 			continue
-		body.interacting = false
+		if not _try_orb(s, body, wants, dt):
+			body.interacting = false
 	if spike.state == Spike.State.PLANTED and not defuser_active and defuser_id != -1:
 		# Interrupted: keep progress only past the half-way checkpoint.
 		defuse_progress = checkpoint if defuse_progress >= checkpoint else 0.0
 		defuser_id = -1
 
 
+## Someone starts defusing: the Core chirps, loud enough to hear across the site (Valorant's spike tap),
+## every time a defuse starts, a fake tap included.
+func _spike_tap() -> void:
+	Sfx.play_at("spike_tap", spike.global_position + Vector3(0, 0.3, 0), 6.0)
+
+
 func _plant(s: CombatantStats, body: Node3D, site: String) -> void:
 	s.has_spike = false
 	s.kit.add_ult_point(int(GameData.ult_sources.get("plant", 1)))
+	if s == human_stats:
+		_ult_toast("plant")
 	s.plants += 1
 	s.score += 100
 	planted_by_team = s.team
@@ -752,6 +857,8 @@ func _plant(s: CombatantStats, body: Node3D, site: String) -> void:
 func _defuse(s: CombatantStats) -> void:
 	defused = true
 	s.kit.add_ult_point(int(GameData.ult_sources.get("defuse", 1)))
+	if s == human_stats:
+		_ult_toast("defuse")
 	s.defuses += 1
 	s.score += 100
 	bodies[s.id].interacting = false
@@ -800,6 +907,8 @@ func _on_body_died(info: Dictionary, victim: CombatantStats) -> void:
 			"hp": int(kb.health.health) if kb.get("health") != null else 0,
 			"weapon": str(info.get("weapon", "")), "headshot": bool(info.get("headshot", false))}
 	victim.kit.add_ult_point(int(GameData.ult_sources.get("death", 1)))
+	if victim == human_stats and not is_ffa():
+		_ult_toast("death")
 	victim.death_primary = victim.primary if body.loadout().primary == "" else body.loadout().primary
 	victim.death_sidearm = body.loadout().sidearm
 	if killer and killer.team != victim.team:
@@ -1063,7 +1172,7 @@ func net_state() -> Dictionary:
 		"sp": [spike.state, spike.global_position.x, spike.global_position.z, spike.site, spike.time_left],
 		"pp": plant_progress.duplicate(), "di": defuser_id, "dp": defuse_progress,
 		"st": st, "spot": spotted, "it": interacting, "pk": pk,
-		"kits": _kit_snapshots(), "orbs": _orbs.map(func(o): return o.taken),
+		"kits": _kit_snapshots(), "orbs": _orbs.map(func(o): return o.taken), "op": orb_progress.duplicate(),
 	}
 
 
@@ -1315,6 +1424,8 @@ func apply_state(d: Dictionary) -> void:
 	score = d.sc
 	_match_over = bool(d.mo)
 	plant_progress = d.pp
+	if defuser_id == -1 and int(d.di) != -1:
+		_spike_tap()          # a friend's phone hears the tap too
 	defuser_id = int(d.di)
 	defuse_progress = float(d.dp)
 	var flat: PackedInt32Array = d.st
@@ -1335,6 +1446,7 @@ func apply_state(d: Dictionary) -> void:
 			b.net_revive()
 	if human_stats and d.get("kits", {}).has(human_stats.id):
 		human_stats.kit.apply_snapshot(d.kits[human_stats.id])
+	orb_progress = d.get("op", {})
 	var orb_flags: Array = d.get("orbs", [])
 	for i in mini(orb_flags.size(), _orbs.size()):
 		_orbs[i].node.visible = not bool(orb_flags[i])
@@ -1344,6 +1456,7 @@ func apply_state(d: Dictionary) -> void:
 		spotted_until[int(id)] = now + 400
 	if human:
 		human.interacting = d.it.has(human_stats.id)
+		human.taking_orb = orb_progress.has(human_stats.id) or orb_progress.has(str(human_stats.id))
 	_apply_spike_state(d.sp)
 	_apply_pickups(d.pk)
 

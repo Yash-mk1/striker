@@ -156,6 +156,9 @@ func _draw() -> void:
 		elif manager.defuser_id == hs.id:
 			prog = manager.defuse_progress / float(manager.mode.get("defuse_time", 7.0))
 			label = "DEFUSING"
+		elif manager.orb_progress.has(hs.id):
+			prog = float(manager.orb_progress[hs.id]) / MatchManager.ORB_CAPTURE
+			label = "TAKING ULTIMATE ORB"
 		if prog >= 0.0:
 			var w := 300.0 * u
 			var r := Rect2(c.x - w * 0.5, c.y + 70 * u, w, 12 * u)
@@ -164,6 +167,9 @@ func _draw() -> void:
 			if label == "DEFUSING":
 				draw_line(Vector2(c.x, r.position.y - 3 * u), Vector2(c.x, r.end.y + 3 * u), Color.WHITE, 2 * u)
 			_text(Vector2(0, c.y + 64 * u), label, int(16 * u), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+		elif manager.phase == MatchManager.Phase.COMBAT and manager.orb_near(manager.human) >= 0:
+			_text(Vector2(0, c.y + 80 * u), "HOLD USE TO TAKE THE ULTIMATE ORB", int(16 * u), Color(1, 0.8, 0.3, 0.9),
+				HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 		elif hs.has_spike and manager.phase == MatchManager.Phase.COMBAT:
 			var on_site := FoundryMap.plant_site_at(manager.human.global_position) != ""
 			_text(Vector2(0, c.y + 80 * u), "HOLD USE TO PLANT" if on_site else "YOU CARRY THE CORE — go to a site",

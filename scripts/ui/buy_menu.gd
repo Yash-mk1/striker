@@ -158,8 +158,40 @@ func _item_button(kind: String, id: String) -> Button:
 	b.add_theme_font_size_override("font_size", 18)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(_on_item.bind(kind, id))
-	_buttons.append({"button": b, "kind": kind, "id": id})
+	var entry := {"button": b, "kind": kind, "id": id}
+	if kind == "weapon":
+		# Gun tiles: the gun's picture on top, its name and price underneath.
+		b.custom_minimum_size = Vector2(210, 104)
+		var pic := GunPicture.new()
+		pic.def = GameData.weapon(id)
+		pic.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		pic.offset_top = 8
+		pic.offset_bottom = 56
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(pic)
+		var lbl := Label.new()
+		lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		lbl.offset_top = -46
+		lbl.offset_bottom = -4
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_size_override("font_size", 16)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(lbl)
+		entry["label"] = lbl
+		entry["picture"] = pic
+	_buttons.append(entry)
 	return b
+
+
+## The gun's outline drawn in a shop tile (the same pictures as the weapon slots in the HUD).
+class GunPicture extends Control:
+	var def: Dictionary = {}
+	var tint := Color.WHITE
+
+	func _draw() -> void:
+		var r := Rect2(Vector2(size.x * 0.2, 0), Vector2(size.x * 0.6, size.y))
+		WeaponIcons.draw(self, r, WeaponIcons.kind_of(def), tint)
 
 
 ## Quick buy: runs the player's preset for this tier, or sends them to Settings to define it first.
@@ -302,7 +334,15 @@ func refresh() -> void:
 			name = "%s Shield (%d)" % [e.id.capitalize(), int(a.get("value", 0))]
 			# Only the shield you actually have shows OWNED (heavy doesn't mark light as owned).
 			owned = st.armor == int(a.get("value", 0))
-		b.text = "%s\n%s" % [name, "OWNED" if owned else ("FREE" if dm else str(price))]
+		var caption := "%s\n%s" % [name, "OWNED" if owned else ("FREE" if dm else str(price))]
+		if e.has("label"):
+			b.text = ""
+			(e.label as Label).text = caption
+			var pic: GunPicture = e.picture
+			pic.tint = Color(0.55, 1.0, 0.7) if owned else Color.WHITE
+			pic.queue_redraw()
+		else:
+			b.text = caption
 		b.disabled = not owned and price > st.credits
 		if e.kind == "armor" and not owned and st.armor >= int(GameData.armor.get("types", {}).get(e.id, {}).get("value", 0)):
 			b.disabled = true   # already wearing a stronger shield

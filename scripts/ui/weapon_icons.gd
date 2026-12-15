@@ -1,8 +1,29 @@
 class_name WeaponIcons
 extends RefCounted
-## Simple gun silhouettes drawn in code (barrel to the right), used by the weapon slot buttons.
+## Gun pictures (barrel to the right) for the weapon slot buttons, the kill feed and the shop. Every gun
+## has its own silhouette, rendered from its 3D model by tools/icons/render_gun_icons.gd into
+## assets/icons/guns/<id>.png; the shapes drawn in code below are only a fallback for a gun without one.
 
+const ICON_DIR := "res://assets/icons/guns/"
+static var _tex_cache: Dictionary = {}
+
+
+## The icon key for a weapon: its own id when it has a picture, else a generic shape.
 static func kind_of(def: Dictionary) -> String:
+	var id := str(def.get("id", ""))
+	if id != "" and _texture(id) != null:
+		return id
+	return generic_kind(def)
+
+
+static func _texture(id: String) -> Texture2D:
+	if not _tex_cache.has(id):
+		var path := ICON_DIR + id + ".png"
+		_tex_cache[id] = load(path) if ResourceLoader.exists(path) else null
+	return _tex_cache[id]
+
+
+static func generic_kind(def: Dictionary) -> String:
 	var cat := str(def.get("category", "")).to_lower()
 	if def.get("slot", "") == "melee" or cat == "melee":
 		return "knife"
@@ -23,6 +44,14 @@ static func kind_of(def: Dictionary) -> String:
 
 ## Draws the icon for `kind` inside rect `r`.
 static func draw(ci: CanvasItem, r: Rect2, kind: String, col: Color) -> void:
+	var tex := _texture(kind)
+	if tex != null:
+		# Fit the picture inside r, keeping its shape, centred.
+		var ts := tex.get_size()
+		var k := minf(r.size.x / ts.x, r.size.y / ts.y)
+		var sz := ts * k
+		ci.draw_texture_rect(tex, Rect2(r.position + (r.size - sz) * 0.5, sz), false, col)
+		return
 	var o := r.position
 	var w := r.size.x
 	var h := r.size.y

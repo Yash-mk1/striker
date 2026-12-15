@@ -377,9 +377,15 @@ func _slot_tests() -> void:
 	await _wait(2)
 	check(tc._button_at(s1.center + Vector2(s1.r * 1.1, 0)) == s1, "the slot box is easy to hit (wide tap area)")
 	tc.queue_free()
-	check(WeaponIcons.kind_of(GameData.weapon("raptor")) == "rifle" and WeaponIcons.kind_of(GameData.weapon("sidekick")) == "pistol" \
-		and WeaponIcons.kind_of(GameData.weapon("knife")) == "knife" and WeaponIcons.kind_of(GameData.weapon("longbow")) == "sniper",
-		"each slot shows the right gun icon")
+	check(WeaponIcons.generic_kind(GameData.weapon("raptor")) == "rifle" and WeaponIcons.generic_kind(GameData.weapon("sidekick")) == "pistol" \
+		and WeaponIcons.generic_kind(GameData.weapon("knife")) == "knife" and WeaponIcons.generic_kind(GameData.weapon("longbow")) == "sniper",
+		"each slot shows the right kind of gun (fallback shapes)")
+	var seen := {}
+	for wid in GameData.weapons:
+		var k := WeaponIcons.kind_of(GameData.weapons[wid])
+		check(k == wid and WeaponIcons._texture(k) != null, "%s has its own picture" % wid)
+		seen[k] = true
+	check(seen.size() == GameData.weapons.size(), "every gun's picture is different (%d)" % seen.size())
 
 
 func _match_tests() -> void:

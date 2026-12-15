@@ -22,6 +22,7 @@ var manager: Node          # MatchManager
 var difficulty: Dictionary = {}
 var controller := "ai"
 var interacting := false
+var taking_orb := false
 var wants_interact := false
 
 # Orders
@@ -877,7 +878,7 @@ func _follow_network(dt: float) -> void:
 
 ## Crouched while planting / defusing, or while the network says so.
 func _sync_crouch() -> void:
-	var want := health.alive and (interacting or _net_crouch)
+	var want := health.alive and ((interacting and not taking_orb) or _net_crouch)
 	if want != crouching:
 		set_crouch(want)
 

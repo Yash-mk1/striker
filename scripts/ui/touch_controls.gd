@@ -509,10 +509,13 @@ func _draw() -> void:
 		if b.id.begins_with("ab_"):
 			_draw_ability(b, a, unit)
 			continue
+		var ink := Color(1, 1, 1, minf(1.0, a * 1.6))
+		if ButtonIcons.draw(self, b.id, b.center, b.r, ink):
+			continue
 		var fs := int(maxf(b.r * (0.42 if b.label.length() <= 4 else 0.3), 10))
 		var tsize := _font.get_string_size(b.label, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
 		draw_string(_font, b.center + Vector2(-tsize.x * 0.5, fs * 0.35), b.label,
-			HORIZONTAL_ALIGNMENT_CENTER, -1, fs, Color(1, 1, 1, minf(1.0, a * 1.6)))
+			HORIZONTAL_ALIGNMENT_CENTER, -1, fs, ink)
 
 
 func _is_toggled(b: TButton) -> bool:
