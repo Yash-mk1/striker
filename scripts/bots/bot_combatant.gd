@@ -49,6 +49,7 @@ var weapons: Array = [null, null, null]  # [primary, sidearm, ultimate weapon] W
 var kit: AbilityKit = null
 var status: StatusEffects
 var drone: Node3D = null
+var drone_move := Vector2.ZERO          # a friend flying their Recon Drone: their move stick (sent from their phone)
 var used_this_round: Dictionary = {}   # bot ability usage memory (reset each round)
 var _anim: AnimationPlayer
 var _anim_state := ""

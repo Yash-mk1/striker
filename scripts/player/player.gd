@@ -480,6 +480,8 @@ func _exit_tree() -> void:
 func _update_drone_camera() -> void:
 	if drone != null and is_instance_valid(drone):
 		camera.global_transform = drone.global_transform
+		if drone.has_method("pilot_view"):
+			drone.pilot_view()
 		return
 	drone = null
 	var xf := Transform3D(Basis(Vector3.RIGHT, -deg_to_rad(_aim_raise)), Vector3.ZERO)

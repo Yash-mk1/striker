@@ -7,6 +7,7 @@ extends Node
 ## Two abilities are held in the hand first:
 ##  - Flashorb: the button takes the flare out, a left or right swipe throws it curving that way.
 ##  - Zap Rift: the button takes the rift out, a second tap places it.
+##  - Stun Grenade: the button takes the grenade out, a second tap throws it.
 ## FIRE, switching weapon or (Flashorb) a second tap on its button puts the item away.
 
 var player: Player
@@ -207,6 +208,14 @@ func _pressed(slot: String, drone_active: bool) -> void:
 			_activate(slot, {"place": true})
 		else:
 			_hold(slot, "trap")
+		return
+	if type == "stun_grenade":
+		# Stun Grenade: take it out (it sits in your hand), tap again to throw it.
+		if holding == slot:
+			release_held()
+			_activate(slot, {})
+		else:
+			_hold(slot, str(ab.get("held", "grenade")))
 		return
 	if type == "curveball":
 		# On a phone, a second touch on the button is handled when the finger lifts (a swipe

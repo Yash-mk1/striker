@@ -150,9 +150,11 @@ func _effect_tests() -> void:
 		p.weapons.ads = false
 		PlayerInput.ads_active = false
 		ab_in._pressed("C", false)
-		check(ab_in.holding == "C" and PlayerInput.held_kind == "throw", "a throwable is taken out in the hand first")
+		check(ab_in.holding == "C" and PlayerInput.held_kind == "grenade", "the Stun Grenade is taken out in the hand first")
 		await _wait(45)
-		check(ab_in.holding == "", "it is thrown once the raise is done")
+		check(ab_in.holding == "C", "and stays there until you tap again")
+		ab_in._pressed("C", false)
+		check(ab_in.holding == "" and int(p.kit.charges.get("C", 0)) == charges_before - 1, "the second tap throws it")
 		w.clear_all()
 
 	# --- Deon's Innate Hunter stays in the pack (slot 4) while you hold another gun, until its 5 bullets are gone
@@ -180,6 +182,10 @@ func _effect_tests() -> void:
 	await _wait(3)
 	check(p.status.has("stim") and absf(p.status.fire_rate_mult() - 1.15) < 0.01 and p.status.has("stim_speed"), "Boost: +15% fire rate and speed")
 	check(p.status.time_left("stim") > 5.5, "Boost lasts about 6 s")
+	var spark: Node3D = w.aura_on(p, "boost")
+	check(spark != null and spark.visible and spark.global_position.distance_to(p.global_position) < 0.05, "stimmed: sparks crackle off you, visible to everyone")
+	await _wait(_secs_a(6.2))
+	check(w.aura_on(p, "boost") == null, "the sparks stop when the stim wears off")
 	p.status.clear()
 	bot.status.clear()
 	if not bot.health.alive:
@@ -195,7 +201,13 @@ func _effect_tests() -> void:
 	w.clear_all()
 	p.health.health = 50
 	check(w.activate(p, "E", {"origin": p.eye_position(), "dir": Vector3.DOWN}), "Healing Orb on yourself")
-	await _wait(200)
+	await _wait(3)
+	var halo: Node3D = w.aura_on(p, "heal")
+	check(halo != null and halo.visible, "a green halo rings whoever is being healed")
+	p.global_position += Vector3(1.5, 0, 0)
+	await _wait(2)
+	check(halo != null and is_instance_valid(halo) and halo.global_position.distance_to(p.global_position) < 0.05, "and it moves with them")
+	await _wait(195)
 	check(p.health.health >= 79 and p.health.health <= 81, "self-heal restores 30 over 3 s (%d)" % p.health.health)
 	p.health.health = 100
 	check(not w.activate(p, "E", {"origin": p.eye_position(), "dir": Vector3.DOWN}), "no heal when already full")
@@ -233,6 +245,7 @@ func _effect_tests() -> void:
 		if n is AbilityWorld.Projectile and n.health != null:
 			ball = n
 	check(ball != null and ball.health.max_health == 80, "the recon ball has 80 HP")
+	check(ball != null and ball._driver == null and p.drone == null, "the recon dart flies on its own: your view (and gun) stay with you")
 	if ball:
 		ball.health.take_hit({"amount": 40, "zone": "body", "attacker": "Test", "weapon": "Raptor"})
 		check(is_instance_valid(ball) and ball.health.alive, "one Raptor body shot isn't enough")
@@ -243,6 +256,20 @@ func _effect_tests() -> void:
 			if n is AbilityWorld.ReconPulse:
 				pulses += 1
 		check(not is_instance_valid(ball) and pulses == 0, "two shots destroy it: no ping")
+	# Sova-style dart: fired into the floor ahead it sticks there, tip in, and pings.
+	p.kit.fill_for_training()
+	await _wait(30)
+	check(w.activate(p, "E", {"origin": p.eye_position(), "dir": (p.aim_direction() + Vector3(0, -0.45, 0)).normalized()}), "Recon Gun fired at the floor")
+	var stuck: Node = null
+	for _f in 40:
+		await _wait(10)
+		for n in w.effects.values():
+			if n is AbilityWorld.ReconPulse and is_instance_valid(n) and str(n.spec.get("look", "")) == "recon":
+				stuck = n
+		if stuck != null:
+			break
+	check(stuck != null and (stuck.spec.get("normal", Vector3.ZERO) as Vector3).length() > 0.5, "the dart sticks where it lands and pulses")
+	w.clear_all()
 	# Total Lock: walls across every entrance of the tapped area.
 	var walls_before := 0
 	await _wait(130)
@@ -265,15 +292,27 @@ func _effect_tests() -> void:
 	await _wait(5)
 	var to_bot := (bot.global_position + Vector3(0, 1.4, 0) - p.eye_position()).normalized()
 	check(w.activate(p, "C", {"origin": p.eye_position(), "dir": to_bot}), "Recon Drone launched")
-	await _wait(60)
+	await _wait(2)
 	var drones := w.effects.values().filter(func(e): return e is AbilityWorld.Drone and is_instance_valid(e))
-	check(drones.size() == 1 and p.drone == null, "a camera drone is flying and you keep your own view")
-	check(bot.status.has("revealed"), "the drone marks an enemy it can see")
-	await _wait(120)
-	check(bot.status.has("revealed"), "and keeps them marked while it stays up")
-	await _wait(_secs_a(5.0))
+	check(drones.size() == 1 and p.drone == drones[0] and drones[0].piloted(), "you fly the drone yourself: your view rides on it")
+	var body_at := p.global_position
+	var d_at: Vector3 = drones[0].global_position if drones.size() == 1 else Vector3.ZERO
+	PlayerInput.move = Vector2(0, 1)
+	await _wait(45)
+	PlayerInput.move = Vector2.ZERO
+	if drones.size() == 1:
+		var flown: float = Vector2(drones[0].global_position.x - d_at.x, drones[0].global_position.z - d_at.z).length()
+		check(flown > 2.5 and drones[0].global_position.z < d_at.z, "the move stick flies it forward (%.1f m)" % flown)
+		check(p.global_position.distance_to(body_at) < 0.3, "your body stays put (and can be shot) while you fly")
+		check(not p.weapons.vm_root.visible, "your gun and arms stay home: they don't ride along with the camera")
+	check(w.activate(p, "C", {"origin": p.eye_position(), "dir": to_bot}), "FIRE / the button again shoots the tracking dart")
+	await _wait(3)
+	check(bot.status.has("revealed"), "the dart reveals the enemy it hits")
+	await _wait(_secs_a(4.2))
 	drones = w.effects.values().filter(func(e): return e is AbilityWorld.Drone and is_instance_valid(e) and not e.is_queued_for_deletion())
-	check(drones.is_empty(), "the drone is gone after 5 s")
+	check(drones.is_empty() and p.drone == null, "the drone ends after 4 s and your view snaps back")
+	await _wait(2)
+	check(p.weapons.vm_root.visible, "your gun is back in your hands")
 	p.kit.fill_for_training()
 	w.activate(p, "C", {"origin": p.eye_position(), "dir": to_bot})
 	await _wait(40)

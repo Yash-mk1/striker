@@ -230,8 +230,11 @@ func tick(dt: float) -> void:
 	if s == null:
 		return
 	if player.drone != null and is_instance_valid(player.drone):
+		# The camera is out with the drone / dart: your gun and arms stay home with your body.
+		vm_root.visible = false
 		_animate(dt, s)
 		return
+	vm_root.visible = true
 
 	# Switching
 	var want_slot := PlayerInput.consume_switch()
@@ -505,6 +508,11 @@ func _build_held(kind: String) -> Node3D:
 	elif kind == "cloud":
 		root.add_child(AbilityModels.cloud_wisp())
 		root.set_meta("open_hand", true)
+	elif kind == "grenade":
+		# Major's Stun Grenade held in the fingers, ready to throw (tap again).
+		var g := AbilityModels.stun_grenade(1.15)
+		g.position = Vector3(0, 0.005, 0)
+		root.add_child(g)
 	elif kind == "throw":
 		# Grenade / smoke canister / seeker: a metal body with a glowing band and a pin.
 		var body := StandardMaterial3D.new()

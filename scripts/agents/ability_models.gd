@@ -219,3 +219,22 @@ static func cloud_wisp() -> Node3D:
 		"radius": 0.03, "local": true, "pos": Vector3(0, -0.06, 0), "vel": Vector2(0.0, 0.03),
 		"colors": Vfx.ramp([[0.0, Color(0.7, 0.9, 1.0, 0.0)], [0.4, Color(0.75, 0.92, 1.0, 0.6)], [1.0, Color(0.7, 0.9, 1.0, 0.0)]])})
 	return root
+
+
+## Major's Stun Grenade: a stubby flashbang canister — dark body, vented top, an electric-blue
+## band, the spoon (lever) down one side and the pull ring on top. Origin at the canister's centre.
+static func stun_grenade(scale := 1.0) -> Node3D:
+	var root := Node3D.new()
+	var body := metal(Color(0.2, 0.22, 0.25), 0.7, 0.38)
+	var steel := metal(Color(0.62, 0.65, 0.7), 0.9, 0.25)
+	var blue := Color(0.45, 0.8, 1.0)
+	part(root, cyl(0.036, 0.036, 0.1, 14), body)
+	for y in [-0.03, 0.03]:
+		part(root, cyl(0.0375, 0.0375, 0.008, 14), steel, Vector3(0, y, 0))
+	part(root, cyl(0.0378, 0.0378, 0.016, 14), glow_mat(blue), Vector3(0, 0.0, 0))
+	part(root, cyl(0.026, 0.034, 0.022, 12), steel, Vector3(0, 0.061, 0))
+	part(root, box(Vector3(0.012, 0.1, 0.006)), steel, Vector3(0.039, 0.025, 0), Vector3(0, 0, -6))
+	part(root, torus(0.012, 0.017), steel, Vector3(-0.016, 0.082, 0), Vector3(90, 0, 0))
+	root.scale = Vector3.ONE * scale
+	root.set_meta("band_color", blue)
+	return root

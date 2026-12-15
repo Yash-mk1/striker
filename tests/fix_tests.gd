@@ -643,6 +643,45 @@ func _round_three_tests() -> void:
 	var trap: Node3D = w.trap_of(p)
 	var d := Vector2(trap.global_position.x - p.global_position.x, trap.global_position.z - p.global_position.z).length() if trap else 0.0
 	check(trap != null and d > 3.0, "out at the aimed spot, not at your feet (%.1f m)" % d)
+
+	section("Stun Grenade: held, then thrown on a second tap")
+	w.clear_all()
+	rs.set_agent("major")
+	await _wait(5)
+	p.kit.unlimited = false
+	p.kit.charges.C = 1
+	var stuns := func() -> Array:
+		return w.effects.values().filter(func(e): return e is AbilityWorld.Projectile and is_instance_valid(e) \
+			and str(e.spec.get("look", "")) == "grenade")
+	PlayerInput.ability_slot = "C"
+	await _wait(40)
+	check(p.weapons.held_kind == "grenade" and stuns.call().is_empty() and p.kit.charges.C == 1, "the first tap puts the grenade in his hand (and it stays there)")
+	PlayerInput.ability_slot = "C"
+	await _wait(3)
+	check(stuns.call().size() == 1 and p.kit.charges.C == 0 and p.weapons.held_kind == "", "the second tap throws it")
+	await _wait(90)
+	w.clear_all()
+
+	section("Flashorb flies like Phoenix's Curveball")
+	var fw := -p.global_transform.basis.z
+	var cb: Node3D = w.spawn({"kind": "curveball", "pos": p.eye_position() + fw * 0.6, "vel": (fw * 0.25 + Vector3.DOWN).normalized() * 27.0,
+		"side": 1.0, "pop": 0.4, "curve": 85.0, "blind": 1.1, "range": 35.0, "team": -1, "caster": -1})
+	await _wait(8)
+	check(is_instance_valid(cb) and not cb.is_queued_for_deletion() and cb.bounced() >= 1, "thrown at the floor it doesn't pop on contact: it bounces")
+	var hop_y: float = cb.global_position.y if is_instance_valid(cb) else 0.0
+	check(hop_y > p.global_position.y + 0.05, "a little hop up off the floor (%.2f m)" % (hop_y - p.global_position.y))
+	var flashes: Array = []
+	var on_spawn := func(spec): if str(spec.kind) == "flash": flashes.append(spec)
+	w.effect_spawned.connect(on_spawn)
+	await _wait(25)
+	w.effect_spawned.disconnect(on_spawn)
+	check((not is_instance_valid(cb) or cb.is_queued_for_deletion()) and flashes.size() == 1, "then it pops on its fuse")
+	var cb2: Node3D = w.spawn({"kind": "curveball", "pos": p.eye_position() + fw * 0.6 + Vector3(0, 6, 0), "vel": fw * 27.0,
+		"side": 1.0, "pop": 0.4, "curve": 85.0, "blind": 1.1, "range": 35.0, "team": -1, "caster": -1})
+	await _wait(14)
+	if is_instance_valid(cb2):
+		var v: Vector3 = cb2.vel
+		check(v.normalized().dot(fw) < 0.85, "thrown straight it hooks to the side it was thrown")
 	rs.queue_free()
 	await _wait(5)
 

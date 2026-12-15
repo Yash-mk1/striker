@@ -169,7 +169,7 @@ static func blind_strength(left: float) -> float:
 ## While an ability is in your hand: how to use it.
 func _draw_held_hint(sz: Vector2, u: float) -> void:
 	var kind := PlayerInput.held_kind
-	if kind == "" or kind in ["trap", "throw", "drone", "recon", "fire"]:
+	if kind == "" or kind in ["trap", "throw", "drone", "recon", "fire", "cloud"]:
 		return
 	var c := Vector2(sz.x * 0.5, sz.y * 0.645)
 	var w := (580.0 if kind == "flash" else 450.0) * u
@@ -183,7 +183,12 @@ func _draw_held_hint(sz: Vector2, u: float) -> void:
 		_text(c + Vector2(-170 * u, 0), "SWIPE TO THROW", int(22 * u), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 340 * u)
 		_text(c + Vector2(-170 * u, 24 * u), "left = left flash   •   right = right flash", int(14 * u), Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 340 * u)
 	else:
-		_text(c + Vector2(-200 * u, 0), "TAP THE RIFT BUTTON AGAIN TO PLACE IT", int(19 * u), Color(1.0, 0.85, 0.45), HORIZONTAL_ALIGNMENT_CENTER, 400 * u)
+		var hint := "TAP THE RIFT BUTTON AGAIN TO PLACE IT"
+		if kind == "grenade":
+			hint = "TAP THE GRENADE BUTTON AGAIN TO THROW IT"
+		elif kind == "fist":
+			hint = "TAP THE BUTTON AGAIN TO TELEPORT"
+		_text(c + Vector2(-200 * u, 0), hint, int(19 * u), Color(1.0, 0.85, 0.45), HORIZONTAL_ALIGNMENT_CENTER, 400 * u)
 
 
 ## Deon: distance to your anchor, green while you can teleport, red when out of range.
@@ -423,7 +428,7 @@ func _draw() -> void:
 		if player.drone.has_meta("guided"):
 			tags.append(["RECON BOLT — aim to steer. You are exposed!", Color(0.5, 0.85, 1.0)])
 		else:
-			tags.append(["DRONE — aim to steer, FIRE to tag", Color(1.0, 0.75, 0.35)])
+			tags.append(["DRONE — move to fly, look to turn, FIRE to tag. You are exposed!", Color(1.0, 0.75, 0.35)])
 	for i in tags.size():
 		_text(Vector2(28 * u, sz.y - 84 * u - i * 20 * u), tags[i][0], int(15 * u), tags[i][1])
 	if player.kit and not Settings.use_touch_ui():

@@ -373,12 +373,14 @@ func _activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 				kit.consume(slot)
 				target.status.apply("heal", dur, float(p.ally) / dur, caster)
 				_notify_status(target, "heal", dur, float(p.ally) / dur)
+				aura(target, "heal", dur)
 			else:
 				if caster.health.health >= caster.health.max_health:
 					return false
 				kit.consume(slot)
 				caster.status.apply("heal", dur, float(p.self) / dur, caster)
 				_notify_status(caster, "heal", dur, float(p.self) / dur)
+				aura(caster, "heal", dur)
 			Sfx.play_at("spike_defuse", caster.global_position, -6.0, 1.6)
 		"revive":
 			var dead: Node3D = _dead_ally_in_front(caster, origin, dir, float(p.range))
@@ -403,7 +405,7 @@ func _activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 			spawn({"kind": "holyfire", "duration": hd, "team": team, "caster": cid})
 		"stun_grenade":
 			kit.consume(slot)
-			_throw(origin, dir, p, team, cid, {"kind": "stun", "radius": p.radius, "stun": p.stun, "team": team, "caster": cid})
+			_throw(origin, dir, p, team, cid, {"kind": "stun", "radius": p.radius, "stun": p.stun, "team": team, "caster": cid}, "grenade")
 		"boost":
 			kit.consume(slot)
 			spawn({"kind": "boost", "pos": Vector3(caster.global_position.x, 0.0, caster.global_position.z),
@@ -428,7 +430,7 @@ func _activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 				"bounces": int(p.get("bounces", 0)), "team": team, "caster": cid, "hp": p.health, "size": 0.2, "look": "recon",
 				"drive": float(p.get("drive", 0.0)),
 				"payload": {"kind": "pulse", "radius": p.radius, "pulses": p.pulses, "interval": p.interval,
-					"reveal": p.reveal, "team": team, "hp": p.health}})
+					"reveal": p.reveal, "team": team, "hp": p.health, "look": "recon"}})
 		"seeker":
 			kit.consume(slot)
 			spawn({"kind": "seeker", "pos": origin + dir * 0.6, "dir": dir, "speed": p.speed, "hp": p.health,
@@ -523,6 +525,31 @@ func _cid(body: Node) -> int:
 	if "stats" in body and body.stats:
 		return body.stats.id
 	return -1
+
+
+## A glow that rides on a body for a while so everyone can see it: "heal" (Shifa's Healing Orb: a green
+## halo round them) or "boost" (stimmed: sparks crackling off them). A fresh one replaces the old.
+func aura(body: Node, style: String, dur: float) -> void:
+	if not authority or body == null:
+		return
+	var id := _cid(body)
+	if host == null or host.body_by_id(id) != body:
+		return     # it couldn't follow this body on other phones
+	for e in effects.values():
+		if e is Aura and is_instance_valid(e) and not e.is_queued_for_deletion() \
+				and int(e.spec.get("caster", -99)) == id and str(e.spec.get("style", "")) == style:
+			e.finish()
+	spawn({"kind": "aura", "style": style, "duration": dur, "caster": id, "pos": (body as Node3D).global_position})
+
+
+## The aura of this style riding on this body right now, or null.
+func aura_on(body: Node, style: String) -> Node3D:
+	var id := _cid(body)
+	for e in effects.values():
+		if e is Aura and is_instance_valid(e) and not e.is_queued_for_deletion() \
+				and int(e.spec.get("caster", -99)) == id and str(e.spec.get("style", "")) == style:
+			return e
+	return null
 
 
 func _throw(origin: Vector3, dir: Vector3, p: Dictionary, team: int, cid: int, payload: Dictionary, look := "") -> void:
@@ -844,6 +871,7 @@ func spawn(spec: Dictionary) -> Node3D:
 		"holyfire": node = HolyfireAura.new()
 		"stun": node = StunBurst.new()
 		"boost": node = BoostPulse.new()
+		"aura": node = Aura.new()
 		"blight": node = BlightField.new()
 		"cataclysm": node = Cataclysm.new()
 		"seeker": node = Seeker.new()
@@ -1380,8 +1408,10 @@ class Projectile extends Effect:
 	var health: HealthComponent
 	var _destroyed := false
 	var _bolt: Node3D = null
-	var _drive := 0.0               # seconds you can steer it (Recon Gun); your body stands still and can be shot
+	var _drive := 0.0               # seconds you can steer it ("drive" in its spec); your body stands still and can be shot
 	var _driver: Node = null
+	var _spin: Node3D = null        # a thrown grenade tumbles end over end
+	var _hit_normal := Vector3.UP   # the surface it finally stopped on (a recon dart sticks into it)
 
 	func build() -> void:
 		vel = spec.vel
@@ -1411,6 +1441,14 @@ class Projectile extends Effect:
 			return
 		if look == "fire":
 			add_child(AbilityModels.fireball(0.15))
+			return
+		if look == "grenade":
+			# Major's Stun Grenade flies as the canister he was holding, tumbling, with a fizz of blue sparks.
+			_spin = AbilityModels.stun_grenade(1.6)
+			add_child(_spin)
+			Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 10, "life": 0.3, "size": Vector2(0.07, 0.07), "shape": "point",
+				"vel": Vector2(0.2, 0.8), "spread": 180.0, "scale": Vector2(0.5, 1.0),
+				"colors": Vfx.ramp([[0.0, Color(0.8, 0.95, 1.0, 1.0)], [1.0, Color(0.3, 0.6, 1.0, 0.0)]])})
 			return
 		if look == "cloud":
 			# Aria's smoke flies as a puff of cloud, like Jett's.
@@ -1478,9 +1516,12 @@ class Projectile extends Effect:
 		if _bolt != null and vel.length() > 0.5:
 			var fwd := vel.normalized()
 			_bolt.look_at(global_position + fwd, Vector3.UP if absf(fwd.y) < 0.98 else Vector3.RIGHT)
+		if _spin != null:
+			_spin.rotate_x(-dt * 14.0)
 		if hit.is_empty():
 			global_position = to
 			return
+		_hit_normal = hit.normal
 		if bounces > 0:
 			bounces -= 1
 			vel = vel.bounce(hit.normal) * 0.5
@@ -1501,6 +1542,10 @@ class Projectile extends Effect:
 		if authority:
 			var payload: Dictionary = (spec.payload as Dictionary).duplicate(true)
 			payload["pos"] = Vector3(global_position.x, maxf(global_position.y - 0.05, 0.0), global_position.z)
+			if str(payload.get("look", "")) == "recon":
+				# A recon dart sticks where it hit (wall or floor), tip in, like Sova's Recon Bolt.
+				payload["pos"] = global_position
+				payload["normal"] = _hit_normal
 			if str(payload.get("kind", "")) == "smoke" and float(payload.get("radius", 0.0)) >= 3.5 and world.snap_enabled():
 				var sp := FoundryMap.snap_to_entrance(payload["pos"])
 				payload["pos"] = Vector3(sp.pos.x, payload["pos"].y, sp.pos.z)
@@ -1550,10 +1595,17 @@ class ReconPulse extends Effect:
 		duration = float(spec.interval) * _left + 0.5
 		if float(spec.get("hp", 0.0)) > 0.0:
 			# Recon Gun: the landed ball can be shot before it pings.
-			health = AbilityWorld.make_shootable(self, float(spec.hp), 0.35, Vector3(0, 0.3, 0))
+			var off := Vector3(0, 0.3, 0)
+			if str(spec.get("look", "")) == "recon":
+				var sn: Vector3 = spec.get("normal", Vector3.UP)
+				off = sn.normalized() * 0.25 if sn.length() > 0.1 else off
+			health = AbilityWorld.make_shootable(self, float(spec.hp), 0.35, off)
 			health.died.connect(func(_i):
 				Effects.impact(world, global_position + Vector3(0, 0.3, 0), Vector3.UP)
 				finish())
+		if str(spec.get("look", "")) == "recon":
+			_stuck_dart()
+			return
 		var m := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
 		cm.top_radius = 0.06
@@ -1563,6 +1615,22 @@ class ReconPulse extends Effect:
 		m.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.7, 0.3))
 		m.position.y = 0.3
 		add_child(m)
+
+	## Scout's dart, stuck tip-first into the surface it hit, its blue ring glowing.
+	func _stuck_dart() -> void:
+		var n: Vector3 = spec.get("normal", Vector3.UP)
+		n = n.normalized() if n.length() > 0.1 else Vector3.UP
+		var dart := AbilityModels.recon_bolt(1.6)
+		add_child(dart)
+		# The bolt points down its -Z: aim it into the surface with the tip just buried.
+		dart.position = n * 0.18
+		var up := Vector3.UP if absf(n.y) < 0.98 else Vector3.RIGHT
+		dart.look_at(global_position - n, up)
+		var glow := MeshInstance3D.new()
+		glow.mesh = AbilityModels.ball(0.07, 10)
+		glow.material_override = AbilityWorld.mat_unshaded(Color(0.45, 0.85, 1.0), 0.55, true)
+		glow.position = n * 0.3
+		add_child(glow)
 
 	func step(_dt: float) -> void:
 		if _left <= 0 or t < _next:
@@ -1644,6 +1712,22 @@ class Drone extends Effect:
 	var _rotors: Array = []
 	var _lamp: MeshInstance3D
 	var _spin := 0.0
+	var _body: Node3D = null
+	var _pilot: Node = null          # the human flying it (Sova's Owl Drone): their camera rides on it
+	var _vel := Vector3.ZERO
+	const HOVER := 1.3               # flies this high over the floor under it
+	const RADIUS := 0.35
+
+	## A human player (on this phone, or a friend's phone via the host) flies it; bots let it fly itself.
+	static func pilotable(c: Node) -> bool:
+		if c == null or not is_instance_valid(c):
+			return false
+		if c is Player:
+			return true
+		return c is BotCombatant and (c as BotCombatant).controller == "remote"
+
+	func piloted() -> bool:
+		return _pilot != null
 
 	func build() -> void:
 		team = int(spec.get("team", -1))
@@ -1654,6 +1738,7 @@ class Drone extends Effect:
 		_hover_y = global_position.y + 0.35
 		var body := AbilityModels.drone()
 		add_child(body)
+		_body = body
 		_rotors = body.get_meta("rotors")
 		_lamp = body.get_meta("lamp")
 		health = HealthComponent.new()
@@ -1666,6 +1751,12 @@ class Drone extends Effect:
 		_hitbox = Hitbox.make("body", self, shape, Vector3.ZERO)
 		add_child(_hitbox)
 		Sfx.play_at("equip", global_position, 0.0, 1.5)
+		if authority:
+			var c := caster()
+			if pilotable(c) and c.health.alive:
+				_pilot = c
+				c.drone = self
+				set_meta("piloted", true)
 
 	func _marked_ok() -> bool:
 		return _mark != null and is_instance_valid(_mark) and "health" in _mark and _mark.health.alive
@@ -1680,6 +1771,9 @@ class Drone extends Effect:
 			var c := caster()
 			if c == null or not c.health.alive:
 				finish()
+				return
+			if _pilot != null:
+				_fly(dt)
 				return
 			if _fly_left > 0.0:
 				var move := _fly_dir * float(spec.get("speed", 14.0)) * dt
@@ -1707,6 +1801,53 @@ class Drone extends Effect:
 			global_position = global_position.lerp(_net_pos, clampf(dt * 15.0, 0.0, 1.0))
 			rotation.y = lerp_angle(rotation.y, _net_yaw, clampf(dt * 15.0, 0.0, 1.0))
 			rotation.x = _net_pitch
+
+	## Flown by its pilot: it turns with their view, moves with their move stick / keys (relative
+	## to where it faces), slides along walls and keeps a set height over the floor below it.
+	func _fly(dt: float) -> void:
+		var aim: Vector3 = _pilot.aim_direction()
+		var yaw := atan2(-aim.x, -aim.z)
+		var pitch := asin(clampf(aim.y, -0.95, 0.95))
+		rotation = Vector3(pitch, yaw, 0.0)
+		var mv: Vector2 = PlayerInput.move if _pilot is Player else _pilot.get("drone_move")
+		if mv.length() > 1.0:
+			mv = mv.normalized()
+		var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+		var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+		var want := (right * mv.x + fwd * mv.y) * float(spec.get("pilot_speed", 7.5))
+		_vel = _vel.lerp(want, clampf(dt * 7.0, 0.0, 1.0))
+		var space := get_world_3d().direct_space_state
+		var step_v := _vel * dt
+		for _i in 2:
+			if step_v.length() < 0.0001:
+				break
+			var q := PhysicsRayQueryParameters3D.create(global_position, global_position + step_v + step_v.normalized() * RADIUS, 1)
+			var hit := space.intersect_ray(q)
+			if hit.is_empty():
+				global_position += step_v
+				break
+			# Slide along the wall instead of stopping dead.
+			var n: Vector3 = hit.normal
+			global_position = hit.position - step_v.normalized() * RADIUS
+			step_v = (step_v - n * step_v.dot(n))
+			_vel = _vel - n * _vel.dot(n)
+		# Keep its height over the floor below (up stairs, off ledges).
+		var down := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 0.4, 0), global_position - Vector3(0, 6.0, 0), 1)
+		var g := space.intersect_ray(down)
+		var target_y: float = (g.position.y + HOVER) if not g.is_empty() else global_position.y
+		var up := PhysicsRayQueryParameters3D.create(global_position, global_position + Vector3(0, 0.6, 0), 1)
+		var roof := space.intersect_ray(up)
+		if not roof.is_empty():
+			target_y = minf(target_y, roof.position.y - 0.45)
+		global_position.y = lerpf(global_position.y, target_y + sin(t * 3.0) * 0.04, clampf(dt * 6.0, 0.0, 1.0))
+
+	func time_left() -> float:
+		return maxf(duration - t, 0.0)
+
+	## Seen from its own camera: hide the drone's shell so it doesn't fill the pilot's view.
+	func pilot_view() -> void:
+		if _body and _body.visible:
+			_body.visible = false
 
 	## Nearest enemy within sight of the camera becomes the marked one.
 	func _acquire() -> void:
@@ -1890,7 +2031,17 @@ class FireWall extends Effect:
 
 
 class Curveball extends Effect:
+	## Blaze's Flashorb, thrown like Phoenix's Curveball: it leaves the hand flying straight and fast,
+	## hooks hard to the side it was thrown, and pops on a fixed fuse. It never pops on contact:
+	## it bounces off walls and the floor (thrown at your feet it skips up in a short hop) and
+	## flashes wherever it is when the fuse runs out.
 	var vel := Vector3.ZERO
+	var _bounced := 0
+	var _grav := 0.0
+	const MAX_BOUNCES := 4
+	const BOUNCE_KEEP := 0.45      # speed kept off a bounce
+	const HOP_GRAVITY := 14.0      # pulls the hop back down after it has bounced
+	const POP_CLEAR := 0.3         # pops at least this far off the surface it last touched
 
 	func build() -> void:
 		vel = spec.vel
@@ -1899,24 +2050,48 @@ class Curveball extends Effect:
 		add_child(AbilityModels.fireball(0.12))
 
 	func step(dt: float) -> void:
-		# Curve sideways over its short flight, then pop.
+		# Curve sideways over its short flight (the hook lessens once it has bounced).
 		var rate := deg_to_rad(float(spec.curve)) / maxf(float(spec.pop), 0.05) * float(spec.side)
+		if _bounced > 0:
+			rate *= 0.35
 		vel = vel.rotated(Vector3.UP, -rate * dt)
+		vel.y -= _grav * dt
 		var to := global_position + vel * dt
 		var q := PhysicsRayQueryParameters3D.create(global_position, to, 1)
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
-		if not hit.is_empty():
-			global_position = hit.position + hit.normal * 0.15
-			finish()
+		if hit.is_empty():
+			global_position = to
 			return
-		global_position = to
+		# Bounce: reflect, lose most of the speed, then fall like a ball.
+		_bounced += 1
+		vel = vel.bounce(hit.normal) * BOUNCE_KEEP
+		if hit.normal.y > 0.6:
+			# Off the floor: a small, quick hop up.
+			vel.y = maxf(vel.y, 2.6)
+		_grav = HOP_GRAVITY
+		global_position = hit.position + hit.normal * 0.12
+		if _bounced >= MAX_BOUNCES:
+			vel = Vector3.ZERO
+			_grav = 0.0
 
 	func finish() -> void:
 		if is_queued_for_deletion():
 			return
 		if authority:
-			world.flash_pop(global_position, float(spec.blind), float(spec.range), caster())
+			world.flash_pop(_pop_spot(), float(spec.blind), float(spec.range), caster())
 		queue_free()
+
+	## Lift the pop clear of the floor so anyone who can see the orb sees the flash.
+	func _pop_spot() -> Vector3:
+		var p := global_position
+		var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.05, 0), p - Vector3(0, POP_CLEAR, 0), 1)
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			p.y = hit.position.y + POP_CLEAR
+		return p
+
+	func bounced() -> int:
+		return _bounced
 
 
 class FlashBurst extends Effect:
@@ -2684,6 +2859,104 @@ class BoostPulse extends Effect:
 			for eff in ["stim", "stim_speed"]:
 				b.status.apply(eff, bt, mlt)
 				world._notify_status(b, eff, bt, mlt)
+			world.aura(b, "boost", bt)
+
+
+## A glow riding on one body (spec "caster" = that body): Shifa's heal halo or the stim sparks.
+## Spawned on the host and copied to every phone, so everyone sees who is healing or stimmed.
+class Aura extends Effect:
+	var _halo: MeshInstance3D
+	var _halo_mat: StandardMaterial3D
+	var _foot: MeshInstance3D
+	var _parts: Array = []
+
+	func build() -> void:
+		if str(spec.get("style", "")) == "boost":
+			_build_boost()
+		else:
+			_build_heal()
+		_follow()
+
+	## A hollow ring of green light round the body at the waist, a fainter one at the feet and
+	## motes drifting up between them.
+	func _build_heal() -> void:
+		var green := Color(0.2, 0.95, 0.4)
+		_halo = MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.56
+		tm.outer_radius = 0.62
+		tm.rings = 32
+		tm.ring_segments = 8
+		_halo.mesh = tm
+		_halo_mat = AbilityWorld.mat_unshaded(green, 0.9)
+		_halo.material_override = _halo_mat
+		_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_halo.position.y = 1.05
+		add_child(_halo)
+		# A soft glow sheath round the ring so it reads from across the map.
+		var glow := MeshInstance3D.new()
+		var gm := TorusMesh.new()
+		gm.inner_radius = 0.5
+		gm.outer_radius = 0.68
+		gm.rings = 32
+		gm.ring_segments = 8
+		glow.mesh = gm
+		glow.material_override = AbilityWorld.mat_unshaded(Color(0.3, 1.0, 0.45), 0.35, true)
+		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_halo.add_child(glow)
+		_foot = MeshInstance3D.new()
+		var fm := TorusMesh.new()
+		fm.inner_radius = 0.46
+		fm.outer_radius = 0.52
+		fm.rings = 28
+		fm.ring_segments = 6
+		_foot.mesh = fm
+		_foot.material_override = AbilityWorld.mat_unshaded(green, 0.5, true)
+		_foot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_foot.position.y = 0.06
+		add_child(_foot)
+		_parts.append(Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 14, "life": 0.9, "size": Vector2(0.07, 0.07),
+			"shape": "disc", "radius": 0.5, "inner": 0.4, "dir": Vector3.UP, "spread": 8.0, "vel": Vector2(0.7, 1.3),
+			"scale": Vector2(0.6, 1.1),
+			"colors": Vfx.ramp([[0.0, Color(0.6, 1.0, 0.7, 0.0)], [0.25, Color(0.5, 1.0, 0.65, 0.9)], [1.0, Color(0.3, 1.0, 0.5, 0.0)]])}))
+
+	## Stimmed: hot orange sparks crackling off the body, a few falling to the floor.
+	func _build_boost() -> void:
+		var e := Vfx.emitter(self, {"tex": Vfx.tex("spark"), "additive": false, "amount": 30, "life": 0.35, "size": Vector2(0.2, 0.2),
+			"shape": "sphere", "radius": 0.4, "dir": Vector3.UP, "spread": 180.0, "vel": Vector2(1.5, 3.5),
+			"gravity": Vector3(0, -7.0, 0), "scale": Vector2(0.6, 1.3),
+			"colors": Vfx.ramp([[0.0, Color(1.0, 0.9, 0.5, 1.0)], [0.35, Color(1.0, 0.5, 0.1, 1.0)], [1.0, Color(0.9, 0.2, 0.05, 0.0)]])})
+		e.position.y = 1.0
+		_parts.append(e)
+		# Embers streaming up off them, and a few hot crackles at the legs.
+		var e2 := Vfx.emitter(self, {"tex": Vfx.tex("spark"), "additive": false, "amount": 16, "life": 0.6, "size": Vector2(0.15, 0.15),
+			"shape": "disc", "radius": 0.42, "inner": 0.25, "dir": Vector3.UP, "spread": 12.0, "vel": Vector2(1.6, 2.8),
+			"scale": Vector2(0.6, 1.1),
+			"colors": Vfx.ramp([[0.0, Color(1.0, 0.6, 0.15, 0.0)], [0.2, Color(1.0, 0.55, 0.15, 1.0)], [1.0, Color(1.0, 0.25, 0.05, 0.0)]])})
+		e2.position.y = 0.1
+		_parts.append(e2)
+
+	func _follow() -> bool:
+		var b := caster()
+		if b == null or not is_instance_valid(b) or not b.health.alive:
+			visible = false
+			return false
+		visible = true
+		global_position = b.global_position
+		return true
+
+	func step(_dt: float) -> void:
+		if not _follow():
+			if authority:
+				finish()
+			return
+		if _halo:
+			# The halo turns and breathes gently; it fades in the last half second.
+			_halo.rotation.y = t * 1.6
+			_halo.position.y = 1.05 + sin(t * 3.0) * 0.05
+			var k := clampf((duration - t) / 0.5, 0.0, 1.0) * clampf(t / 0.15, 0.0, 1.0)
+			_halo_mat.albedo_color.a = 0.9 * k
+			_halo.scale = Vector3.ONE * (1.0 + 0.04 * sin(t * 6.0))
 
 
 ## Shifa's Blight Field: a placed zone where enemies move and shoot slower and take damage.

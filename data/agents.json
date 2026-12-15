@@ -136,6 +136,7 @@
         "C": {
           "name": "Stun Grenade",
           "type": "stun_grenade",
+          "held": "grenade",
           "targeting": "throw",
           "price": 200,
           "max": 1,
@@ -147,7 +148,7 @@
             "gravity": 10.0,
             "bounces": 1
           },
-          "description": "Throw a grenade that bangs on landing: enemies close by who can see it are deafened and dazed for 2 seconds."
+          "description": "Take the grenade out, tap again to throw it. It bangs on landing: enemies close by who can see it are deafened and dazed for 2 seconds."
         },
         "Q": {
           "name": "Molotov",
@@ -237,14 +238,15 @@
           "max": 1,
           "start": 0,
           "params": {
-            "duration": 5.0,
+            "duration": 4.0,
             "speed": 14.0,
+            "pilot_speed": 7.5,
             "range": 16.0,
             "scan_range": 40.0,
             "health": 100,
             "reveal": 5.0
           },
-          "description": "Launch a camera drone that flies out where you aim, hovers, and marks the first enemy it sees (revealed through walls) for as long as it stays up: 5 seconds. Enemies can shoot it down."
+          "description": "Launch a camera drone and fly it yourself for 4 seconds (like Sova's Owl Drone): move to fly, look to turn, FIRE to shoot a tracking dart that reveals the enemy it hits. Your body stands still and can be shot. Enemies can shoot the drone down."
         },
         "Q": {
           "name": "Seeker",
@@ -273,7 +275,6 @@
           "max": 1,
           "start": 1,
           "params": {
-            "drive": 3.0,
             "pulses": 2,
             "interval": 1.2,
             "radius": 30.0,
@@ -284,7 +285,7 @@
             "recharge": 40.0,
             "health": 80
           },
-          "description": "Fire a recon ball and steer it for 3 seconds (you stand still and can be shot). It then pings every enemy in its line of sight on the map, twice. The ball can be shot down (80 HP).",
+          "description": "Fire a recon dart (like Sova's Recon Bolt). It can bounce once, sticks where it lands and pings every enemy in its line of sight on the map, twice. The dart can be shot down (80 HP).",
           "signature": true
         },
         "X": {

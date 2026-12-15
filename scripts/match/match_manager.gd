@@ -1282,6 +1282,8 @@ func apply_remote_input(peer: int, d: Dictionary) -> void:
 	b.set_net_aim(float(d.get("y", 0.0)), float(d.get("pt", 0.0)))
 	b.wants_interact = bool(d.get("i", false))
 	b.net_on_floor = bool(d.get("f", true))
+	var dm: Variant = d.get("dm", Vector2.ZERO)
+	b.drone_move = (dm as Vector2).limit_length(1.0) if dm is Vector2 else Vector2.ZERO
 
 
 ## Validates and resolves a client's shot on the host. Returns hit-confirm info for the shooter.
@@ -1371,7 +1373,8 @@ func on_peer_left(peer: int) -> void:
 func local_input() -> Dictionary:
 	var h := human
 	return {"p": h.global_position, "y": h.global_rotation.y + PI, "c": h.crouched, "w": h.current_weapon_id(),
-		"v": h.velocity, "i": h.wants_interact, "f": h.is_on_floor(), "pt": deg_to_rad(h.head.rotation_degrees.x)}
+		"v": h.velocity, "i": h.wants_interact, "f": h.is_on_floor(), "pt": deg_to_rad(h.head.rotation_degrees.x),
+		"dm": PlayerInput.move if h.drone != null and is_instance_valid(h.drone) else Vector2.ZERO}
 
 
 func _client_tick(dt: float) -> void:
