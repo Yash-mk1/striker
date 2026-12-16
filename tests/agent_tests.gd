@@ -141,7 +141,6 @@ func _effect_tests() -> void:
 	var ab_in: AbilityInput = range_scene.ability_input
 	check(ab_in != null, "player has an AbilityInput")
 	if ab_in != null:
-		var charges_before := int(p.kit.charges.get("C", 0))
 		p.weapons.ads = true
 		PlayerInput.ads_active = true
 		ab_in._pressed("C", false)
@@ -154,7 +153,11 @@ func _effect_tests() -> void:
 		await _wait(45)
 		check(ab_in.holding == "C", "and stays there until you tap again")
 		ab_in._pressed("C", false)
-		check(ab_in.holding == "" and int(p.kit.charges.get("C", 0)) == charges_before - 1, "the second tap throws it")
+		await _wait(2)
+		# (Training may have infinite ability charges, the default on a fresh install, so count the grenade in the air.)
+		var thrown := w.effects.values().filter(func(e): return e is AbilityWorld.Projectile and is_instance_valid(e) \
+			and str(e.spec.get("look", "")) == "grenade")
+		check(ab_in.holding == "" and thrown.size() == 1, "the second tap throws it")
 		w.clear_all()
 
 	# --- Deon's Innate Hunter stays in the pack (slot 4) while you hold another gun, until its 5 bullets are gone
