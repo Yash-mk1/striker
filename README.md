@@ -9,7 +9,9 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
   spectating teammates after death, minimap, scoreboard, end screen.
 - **Play with friends** (same Wi-Fi or the host phone's hotspot): one phone hosts a room with a
   4-letter code; friends join with the code (found automatically on the network), by tapping the room, or by IP.
-  The host picks teams, mode and bot difficulty; empty slots become bots. If a friend disconnects, a bot takes over.
+  The host picks teams, mode and bot difficulty; empty slots become bots. If a friend disconnects, a bot takes over
+  their slot, and they can tap **REJOIN THE MATCH** (same name) to get it back as it stands: team, agent, score,
+  money, guns, health and ultimate points.
   After the match the host can bring everyone back to the room.
 - **Agents** (8): Aria, Blaze (Assault agents) · Major, Vatic (Control agents) · Scout, Tremor (Recon agents) ·
   Shifa, Deon (Anchor agents), each with three abilities (one is the signature) and an ultimate. Every ability has its own icon. Pick your agent in Training (switch any time), in the main menu for bot

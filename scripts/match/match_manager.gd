@@ -172,11 +172,13 @@ func setup(cfg: Dictionary) -> void:
 			body.health.died.connect(_on_body_died.bind(s))
 			body.health.damaged.connect(_on_body_damaged.bind(s))
 			if net_mode == "host" and not s.is_bot and s.peer != my_peer:
-				var peer := s.peer
-				var sid := s.id
+				var st := s
 				body.health.damaged.connect(func(info):
-					Net.send_damage(peer, body.health.health, body.health.armor, info)
-					_hp_sent[sid] = [int(body.health.health), int(body.health.armor)])
+					# Looks the phone up each time: a friend who rejoins comes back with a new peer id.
+					if st.is_bot or st.peer == 0:
+						return
+					Net.send_damage(st.peer, body.health.health, body.health.armor, info)
+					_hp_sent[st.id] = [int(body.health.health), int(body.health.armor)])
 	ai = [TeamAI.new(self, 0), TeamAI.new(self, 1)]
 	if net_mode == "offline":
 		start_round()
@@ -1361,6 +1363,7 @@ func on_peer_left(peer: int) -> void:
 		return
 	s.is_bot = true
 	s.peer = 0
+	s.left_name = s.display_name
 	s.display_name += " (bot)"
 	var b: BotCombatant = bodies[s.id]
 	b.controller = "ai"
@@ -1368,7 +1371,85 @@ func on_peer_left(peer: int) -> void:
 	announce.emit("%s left — a bot takes over" % s.display_name.replace(" (bot)", ""), Color(1, 0.85, 0.4))
 
 
+## Host: the slot a friend who dropped out left behind (a bot plays it meanwhile), found by their name.
+func left_slot_for(player_name: String) -> CombatantStats:
+	if phase == Phase.MATCH_END:
+		return null
+	for s in stats:
+		if s.is_bot and s.left_name != "" and s.left_name.to_lower() == player_name.to_lower():
+			return s
+	return null
+
+
+## Host: the match as a rejoining phone must build it — everyone as they are now, with their slot handed back.
+func rejoin_roster(peer: int, sid: int) -> Array:
+	var out := []
+	for s in stats:
+		var mine := s.id == sid
+		out.append({"id": s.id, "team": s.team, "peer": peer if mine else s.peer, "is_bot": false if mine else s.is_bot,
+			"name": s.left_name if mine else s.display_name, "agent": s.agent_id})
+	return out
+
+
+## Host: a friend who dropped out is back. The bot gives them their slot as it is right now: team, agent,
+## score, money, guns, health, ability charges and ultimate points.
+func on_peer_rejoined(peer: int, sid: int) -> void:
+	if sid < 0 or sid >= stats.size():
+		return
+	var s: CombatantStats = stats[sid]
+	if not s.is_bot or s.left_name == "":
+		return
+	s.is_bot = false
+	s.peer = peer
+	s.display_name = s.left_name
+	s.left_name = ""
+	var b: BotCombatant = bodies[s.id]
+	b.controller = "remote"
+	b.display_name = s.display_name
+	b.set_meta("move_free_until", Time.get_ticks_msec() + 2000)   # their first position report is accepted as is
+	guard.last_move.erase(peer)
+	announce.emit("%s is back" % s.display_name, Color(0.55, 1.0, 0.7))
+	Net.send_rejoin_state(peer, rejoin_state(s))
+
+
+func rejoin_state(s: CombatantStats) -> Dictionary:
+	var b: Node3D = bodies[s.id]
+	var lo: Dictionary = b.loadout()
+	return {"rn": round_no, "ph": phase, "t": time_left, "hist": round_history.duplicate(true),
+		"alive": s.alive and b.health.alive, "hp": int(b.health.health), "armor": int(b.health.armor),
+		"pos": b.global_position, "yaw": b.global_rotation.y + PI, "pri": str(lo.primary), "sec": str(lo.sidearm),
+		"credits": s.credits}
+
+
 # --- Client side ------------------------------------------------------------------------------
+
+## Client: we rejoined a match in progress. Pick up at the current round, where our slot stands.
+func apply_rejoin(d: Dictionary) -> void:
+	if human == null:
+		return
+	round_no = int(d.rn)
+	round_history = d.get("hist", [])
+	if not is_ffa():
+		_spawn_orbs()
+	phase = int(d.ph) as Phase
+	time_left = float(d.t)
+	map.set_barriers(phase == Phase.BUY)
+	human_stats.credits = int(d.credits)
+	human_stats.primary = str(d.pri)
+	human_stats.sidearm = str(d.sec)
+	if bool(d.alive):
+		human_stats.alive = true
+		human.match_spawn(Transform3D(Basis(Vector3.UP, float(d.yaw)), d.pos), str(d.pri), str(d.sec), int(d.armor))
+		human.health.apply_remote(int(d.hp), int(d.armor), {"sync": true})
+	else:
+		# Dead this round: watch your team until the next one.
+		human_stats.alive = false
+		human.health.apply_remote(0, 0, {"sync": true})
+	human.camera.current = bool(d.alive)
+	announce.emit("BACK IN THE MATCH", Color(0.55, 1.0, 0.7))
+	if phase == Phase.BUY and bool(d.alive):
+		round_started.emit(round_no)     # opens the shop, as at a round start
+
 
 func local_input() -> Dictionary:
 	var h := human

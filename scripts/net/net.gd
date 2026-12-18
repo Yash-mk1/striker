@@ -13,7 +13,7 @@ signal session_ended(reason: String)
 const GAME_PORT := 24556
 const DISCOVERY_PORT := 24557
 const MAX_CLIENTS := 9
-const PROTOCOL := 4
+const PROTOCOL := 5
 const TEAM_SIZE := 5
 const STATE_RATE := 0.1      # match state snapshot interval (s)
 const BODY_RATE := 0.05      # body transform snapshot interval (s)
@@ -28,9 +28,13 @@ var rooms: Dictionary = {}            # code -> {ip, name, n, open, seen}
 var cur_match: Node = null                # current MatchManager (set by the match scene)
 var match_overrides: Dictionary = {}      # optional rule overrides (used by tests)
 var last_end_reason := ""                 # shown by the lobby after being sent back
+var last_host_ip := ""                    # client: the host we last joined (REJOIN tries it again)
+var dropped_from_match := false           # client: our connection to a match in progress was lost
 var in_match := false
 
 var _ready_peers: Dictionary = {}
+var _match_cfg: Dictionary = {}       # host: the setup the current match started with
+var _rejoin_pending: Dictionary = {}  # host: peer -> the match slot (stats id) they are rejoining
 var _ready_deadline := 0
 var _udp_tx: PacketPeerUDP
 var _udp_rx: PacketPeerUDP
@@ -177,12 +181,15 @@ func start_match() -> void:
 	}
 	_ready_peers = {1: true}
 	_ready_deadline = Time.get_ticks_msec() + 20000
+	_match_cfg = cfg.duplicate(true)
+	_rejoin_pending.clear()
 	_rpc_start.rpc(cfg)
 	_begin_match(cfg)
 
 
 func _begin_match(cfg: Dictionary) -> void:
 	in_match = true
+	dropped_from_match = false
 	var setup := cfg.duplicate(true)
 	setup["net"] = "host" if hosting else "client"
 	setup["my_peer"] = my_peer()
@@ -255,6 +262,7 @@ func join_code(code: String) -> void:
 func join_ip(ip: String) -> void:
 	_pending_code = ""
 	leave()
+	last_host_ip = ip.strip_edges()
 	var peer := ENetMultiplayerPeer.new()
 	if peer.create_client(ip.strip_edges(), GAME_PORT) != OK:
 		_fail("Invalid address.")
@@ -288,6 +296,7 @@ func _fail(reason: String) -> void:
 
 func _end_session(reason: String) -> void:
 	var was_match := in_match
+	dropped_from_match = was_match and not hosting and last_host_ip != ""
 	last_end_reason = reason
 	leave()
 	session_ended.emit(reason)
@@ -311,6 +320,7 @@ func _on_peer_disconnected(id: int) -> void:
 		return
 	players.erase(id)
 	_ready_peers.erase(id)
+	_rejoin_pending.erase(id)
 	if in_match and cur_match:
 		cur_match.on_peer_left(id)
 		_check_all_ready()
@@ -514,7 +524,7 @@ func _rpc_hello(player_name: String, protocol: int) -> void:
 		_rpc_rejected.rpc_id(id, "Different game version. Update the app on both phones.")
 		return
 	if in_match:
-		_rpc_rejected.rpc_id(id, "That match has already started.")
+		_try_rejoin(id, player_name.substr(0, 16))
 		return
 	if players.size() >= TEAM_SIZE * 2:
 		_rpc_rejected.rpc_id(id, "The room is full.")
@@ -525,6 +535,36 @@ func _rpc_hello(player_name: String, protocol: int) -> void:
 	var team := 0 if counts[0] <= counts[1] else 1
 	players[id] = {"name": player_name.substr(0, 16), "team": team, "agent": ""}
 	_push_lobby()
+
+
+## Host: someone joined while a match is on. If they are a friend who dropped out (same player name),
+## they get their slot back from the bot playing it; anyone else has to wait for the next match.
+func _try_rejoin(id: int, player_name: String) -> void:
+	var slot: CombatantStats = null
+	if cur_match and cur_match.has_method("left_slot_for"):
+		slot = cur_match.left_slot_for(player_name)
+	if slot != null and _rejoin_pending.values().has(slot.id):
+		slot = null
+	if slot == null:
+		_rpc_rejected.rpc_id(id, "That match has already started.")
+		return
+	players[id] = {"name": player_name, "team": slot.team, "agent": slot.agent_id}
+	_rejoin_pending[id] = slot.id
+	var cfg := _match_cfg.duplicate(true)
+	cfg["roster"] = cur_match.rejoin_roster(id, slot.id)
+	cfg["rejoin"] = true
+	_rpc_start.rpc_id(id, cfg)
+
+
+func send_rejoin_state(peer: int, data: Dictionary) -> void:
+	if _human_peer_ok(peer):
+		_rpc_rejoin.rpc_id(peer, data)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_rejoin(data: Dictionary) -> void:
+	if cur_match:
+		cur_match.apply_rejoin(data)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -555,7 +595,12 @@ func _rpc_to_lobby() -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_ready() -> void:
 	if is_host():
-		_ready_peers[_sender()] = true
+		var id := _sender()
+		_ready_peers[id] = true
+		if _rejoin_pending.has(id) and cur_match:
+			cur_match.on_peer_rejoined(id, int(_rejoin_pending[id]))
+			_rejoin_pending.erase(id)
+			return
 		_check_all_ready()
 
 

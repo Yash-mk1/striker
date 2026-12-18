@@ -8,6 +8,7 @@ var display_name: String = ""
 var team: int = 0
 var is_bot: bool = true
 var peer: int = 0               # network peer id for humans (1 = host), 0 for bots
+var left_name := ""             # a friend who dropped out: their name, so they can rejoin this slot (a bot plays it meanwhile)
 var agent_id: String = ""
 var kit: AbilityKit = null
 var death_primary := ""          # loadout at death, restored by a revive

@@ -135,6 +135,13 @@ func _build_choose() -> void:
 	_name_edit = _edit("Your name", Settings.player_name)
 	_name_edit.max_length = 16
 	_content.add_child(_name_edit)
+	if Net.dropped_from_match:
+		# Lost the connection mid-match: a bot is holding your slot. Same name, same host -> you get it back.
+		_content.add_child(_button("REJOIN THE MATCH", func():
+			_save_name()
+			_set_status("Rejoining...")
+			Net.join_ip(Net.last_host_ip), Color(0.25, 0.7, 0.4), 72))
+		_content.add_child(_label("A bot is playing for you until you're back. Keep the same name.", 16, Color(0.6, 1.0, 0.7, 0.8)))
 	_content.add_child(_button("HOST A ROOM", func():
 		_save_name()
 		var err := Net.host_room()
