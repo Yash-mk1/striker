@@ -175,6 +175,8 @@ static func is_statue_cover(c: Array) -> bool:
 
 
 func build() -> void:
+	Footsteps.on_foundry = true
+	tree_exiting.connect(func(): Footsteps.on_foundry = false)
 	sun = WorldStyle.environment(self, Vector3(-55, -30, 0))
 	_mats["floor"] = WorldStyle.surface(Color(0.42, 0.44, 0.47), 1.0, 0.25)
 	_mats["wall"] = WorldStyle.surface(Color(0.74, 0.7, 0.64), 2.0, 0.14)

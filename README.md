@@ -33,6 +33,21 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
    To try the phone controls on PC: Project → Project Settings → Run → Main Run Args: `--touch`
    and enable *Input Devices → Pointing → Emulate Touch From Mouse*.
 
+## Comms (ping and quick chat)
+- The **COMMS** button sits next to the scoreboard button (desktop: hold **T** and move the mouse).
+  **Tap** it to ping what you aim at — it becomes **ENEMY SPOTTED** when an enemy is under the crosshair.
+  **Hold and slide** toward one of eight choices: ENEMY SPOTTED, GOING HERE, WATCH HERE (pings where you aim),
+  NEED BACKUP (a ping on you; the two closest bots come and say so), ROTATE, LET'S GO, GOT IT, NICE ONE (chat).
+- Teammates see pings floating in the world (edge arrows when off screen) and on the minimap for 5 s, and every
+  comm in the chat feed right of the minimap, with a sound. Comms work between phones; not in Deathmatch.
+
+## Sound
+- Every ability has its own sound, heard where it happens by everyone (enemies included), so you can tell
+  a smoke from a molly or a flash by ear; an ultimate going up plays a heavy rising swell. Drones buzz while flying.
+- Footsteps change with the floor (stone, tile or wood) and other players' running steps are heard from where
+  they are. The sounds are synthesized by `tools/audio/make_ability_sfx.py` and `tools/audio/make_ui_sfx.py`
+  (free to use); swap any `audio/sfx/*.wav` to change one.
+
 ## Match controls
 - **BUY** (bottom-left, buy phase only) opens the buy menu. It also opens automatically each round. Tap an item to buy it; tap it again to sell it back.
 - **USE** (yellow, appears when possible): hold it to plant on a site with the Core, or to defuse near a planted Core.
@@ -62,7 +77,8 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
   way). A smoke is a solid violet disc at its true size, tagged with its number and place; if it will move into a
   doorway, the disc is drawn there. Your team's smokes also show on the minimap and the zoomed map. Smokes in the
   world are completely solid and only turn see-through while they fade out (last 0.6 s).
-- **Recon Drone**: you steer it with your aim, FIRE tags an enemy, and it ends after 7 s or when shot down.
+- **Recon Drone**: you fly it yourself for 4 s (move to fly, look to turn), FIRE tags an enemy; your body stays put
+  and can be shot. It ends early if shot down.
 - **Healing Orb** heals the teammate you aim at, or yourself. **Resurrection** revives the fallen teammate you aim at.
 - **Flashes** (Flashorb, Shatterflash): when a flash pops, each player in range with a clear view of it (walls and smokes
   block it) is blinded. Looking straight at it gives the full blind, seeing it from the side a shorter one, the edge of

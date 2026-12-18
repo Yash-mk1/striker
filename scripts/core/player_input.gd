@@ -23,6 +23,9 @@ var swipe_throw := 0              # Flashorb swipe: 1 = to the right, -1 = to th
 var put_away := false             # tapped the held flash's button again
 var trap_note := ""             # what the Watcher button will do (PICK UP / PLACED / "")
 var rift_note := ""               # what the Zap Rift button does right now
+var comms_open := false           # the comms wheel is open (COMMS held / T held)
+var comms_dir := Vector2.ZERO     # finger / mouse offset from where it opened, in wheel radii (y down)
+var comms_send := false           # let go: send what comms_dir points at (Comms.pick; centre = smart ping)
 var enabled := true
 
 var _mouse_captured := false
@@ -71,6 +74,9 @@ func reset() -> void:
 	held_kind = ""
 	swipe_throw = 0
 	put_away = false
+	comms_open = false
+	comms_dir = Vector2.ZERO
+	comms_send = false
 
 
 # --- Desktop keyboard & mouse (for testing in the editor) -------------------
@@ -101,6 +107,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			ads_active = not ads_active
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			cycle_requested = true
+	elif event is InputEventMouseMotion and _mouse_captured and comms_open:
+		# The comms wheel is open: the mouse picks a slice instead of turning.
+		comms_dir = (comms_dir + Vector2(event.relative.x, event.relative.y) / 120.0).limit_length(1.4)
+	elif event is InputEventKey and event.physical_keycode == KEY_T and not event.echo:
+		if event.pressed:
+			comms_open = true
+			comms_dir = Vector2.ZERO
+		elif comms_open:
+			comms_open = false
+			comms_send = true
 	elif event is InputEventMouseMotion and _mouse_captured:
 		var s := Settings.mouse_sensitivity * (Settings.ads_sensitivity if ads_active else 1.0)
 		look_delta += Vector2(event.relative.x, event.relative.y) * s

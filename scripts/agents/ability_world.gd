@@ -157,6 +157,14 @@ static func ult_length(ab: Dictionary) -> float:
 	return 1.0
 
 
+## An ability sound everyone hears at `pos` (3D). Effect nodes run on every phone and call Sfx themselves;
+## this is for moments only the host runs (dashes, heals, teleports, ultimate casts...).
+func sound(name: String, pos: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
+	Sfx.play_at(name, pos, volume_db, pitch)
+	if authority and Net.is_host():
+		Net.broadcast_sound(name, pos, volume_db, pitch)
+
+
 ## aim: {origin: Vector3, dir: Vector3, targets: Array[Vector3] (map abilities)}
 func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 	var kit: AbilityKit = caster.kit
@@ -166,6 +174,8 @@ func activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 		return false
 	if _activate(caster, slot, aim):
 		if slot == "X":
+			# Everyone hears an ultimate go up (as in Valorant): a heavy rising swell where it was cast.
+			sound("ab_ult", caster.global_position, 2.0)
 			var ab := kit.ability("X")
 			_ult_until[caster.get_instance_id()] = [Time.get_ticks_msec() + int(ult_length(ab) * 1000.0), kit]
 			if str(ab.get("type", "")) == "ult_weapon":
@@ -233,7 +243,7 @@ func _activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 		"updraft":
 			kit.consume(slot)
 			caster.apply_impulse("up", Vector3.UP * float(p.velocity), 0.0)
-			Sfx.play_at("jump", caster.global_position, 2.0, 0.7)
+			sound("ab_updraft", caster.global_position, 2.0)
 		"dash":
 			kit.consume(slot)
 			var mv: Vector3 = caster.move_direction()
@@ -241,7 +251,7 @@ func _activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 				mv = Vector3(dir.x, 0, dir.z)
 			mv = mv.normalized()
 			caster.apply_impulse("dash", mv * float(p.distance) / float(p.duration), float(p.duration))
-			Sfx.play_at("shot_knife", caster.global_position, 4.0, 0.6)
+			sound("ab_dash", caster.global_position, 3.0)
 		"ult_weapon":
 			kit.consume(slot)
 			caster.equip_ult_weapon(str(p.weapon))
@@ -348,7 +358,7 @@ func _activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 				# Close by, or recalled from any distance (hold the button): the rift comes back to the hand.
 				caster.remove_meta("anchor")
 				anchor.finish()
-				Sfx.play_at("equip", caster.global_position, 0.0, 1.1)
+				sound("ab_trap", caster.global_position, -2.0, 0.8)
 				return true
 			if dist > float(p.range) + ANCHOR_RANGE_SLACK:
 				return false   # out of range: can't teleport
@@ -381,12 +391,13 @@ func _activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 				caster.status.apply("heal", dur, float(p.self) / dur, caster)
 				_notify_status(caster, "heal", dur, float(p.self) / dur)
 				aura(caster, "heal", dur)
-			Sfx.play_at("spike_defuse", caster.global_position, -6.0, 1.6)
+			sound("ab_heal", caster.global_position, 0.0)
 		"revive":
 			var dead: Node3D = _dead_ally_in_front(caster, origin, dir, float(p.range))
 			if dead == null:
 				return false
 			kit.consume(slot)
+			sound("ab_revive", dead.global_position, 2.0)
 			host.revive_body(dead, caster)
 		"gust":
 			kit.consume(slot)
@@ -659,7 +670,7 @@ func _teleport(caster: Node3D, dest: Vector3, p: Dictionary, style := "void") ->
 	_notify_status(caster, "channel", total, 1.0)
 	spawn({"kind": "marker", "pos": dest, "duration": windup + transit, "team": caster.team, "style2": style})
 	var epoch := _epoch
-	Sfx.play_at("equip", caster.global_position, 2.0, 0.6)
+	sound("ab_tele_out", caster.global_position, 2.0)
 	# Charging: energy winds up round the feet while the gate forms.
 	spawn({"kind": "tele", "phase": "charge", "style": style, "pos": caster.global_position, "duration": windup + 0.2})
 	if caster is Player:
@@ -680,7 +691,7 @@ func _teleport(caster: Node3D, dest: Vector3, p: Dictionary, style := "void") ->
 	spawn({"kind": "tele", "phase": "in", "style": style, "pos": dest, "duration": 1.6})
 	if caster is Player:
 		Events.screen_fx.emit("in", _tele_color(style), recover + 0.25)
-	Sfx.play_at("land", dest, 2.0, 0.7)
+	sound("ab_tele_in", dest, 3.0)
 
 
 static func _tele_color(style: String) -> Color:
@@ -815,7 +826,7 @@ func _pick_up_trap(caster: Node3D, slot: String) -> bool:
 	var kit: AbilityKit = caster.kit
 	kit.charges[slot] = mini(int(kit.charges[slot]) + 1, kit.max_charges(slot))
 	caster.remove_meta("trap")
-	Sfx.play_at("equip", t.global_position, 0.0, 1.2)
+	sound("ab_trap", t.global_position, 0.0, 0.85)
 	t.finish()
 	return true
 
@@ -1128,7 +1139,7 @@ class SmokeCloud extends Effect:
 		_body.add_child(cs)
 		add_child(_body)
 		_billow = Vfx.smoke_billow(self, radius, color)
-		Sfx.play_at("land", global_position, 2.0, 0.6)
+		Sfx.play_at("ab_smoke", global_position, 2.0)
 
 	var _billow: Node3D
 
@@ -1166,7 +1177,7 @@ class SmokeCloud extends Effect:
 			"scale": Vector2(0.8, 1.3),
 			"colors": Vfx.ramp([[0.0, Color(color, 0.0)], [0.3, Color(color.lightened(0.1), 0.35)], [1.0, Color(color, 0.0)]]),
 			"pos": Vector3(0, radius * 0.55, 0)})
-		Sfx.play_at("land", global_position, 2.0, 0.6)
+		Sfx.play_at("ab_smoke", global_position, 2.0)
 
 	func step(_dt: float) -> void:
 		if _mesh != null and not hollow:
@@ -1222,7 +1233,7 @@ class AreaZone extends Effect:
 			add_child(_beam)
 		else:
 			_begin_burning()
-		Sfx.play_at("spike_explode" if orbital else "land", global_position, -6.0 if orbital else 0.0, 1.4)
+		Sfx.play_at("ab_artillery" if orbital else "ab_fire", global_position, 2.0 if orbital else 1.0)
 
 	func _begin_burning() -> void:
 		_started = true
@@ -1351,7 +1362,7 @@ class Barrier extends Effect:
 		Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 30, "life": 0.9, "size": Vector2(0.18, 0.18), "one_shot": true, "burst": 0.6,
 			"shape": "box", "radius": n * w * 0.5, "dir": Vector3.UP, "spread": 35.0, "vel": Vector2(1.5, 4.0), "gravity": Vector3(0, -6.0, 0),
 			"colors": Vfx.ramp([[0.0, Color(0.85, 0.97, 1.0, 1.0)], [1.0, Color(0.4, 0.8, 1.0, 0.0)]]), "pos": Vector3(0, 0.1, 0)})
-		Sfx.play_at("spike_plant", global_position, -2.0, 1.4)
+		Sfx.play_at("ab_lock" if str(spec.get("style", "")) == "lock" else "ab_wall", global_position, 2.0)
 
 	func step(_dt: float) -> void:
 		if spec.get("style", "") == "lock":
@@ -1379,7 +1390,7 @@ class Barrier extends Effect:
 			Effects.impact(world, s.body.global_position, Vector3.UP)
 			s.body.queue_free()
 		s.body = null
-		Sfx.play_at("hit_head", global_position, 0.0, 0.5)
+		Sfx.play_at("ab_shatter", global_position, 0.0, 0.8)
 
 	func on_event(event: String, data: Variant) -> void:
 		if event == "break":
@@ -1415,6 +1426,8 @@ class Projectile extends Effect:
 
 	func build() -> void:
 		vel = spec.vel
+		# Leaves the hand: a dart's twang, anything thrown a whoosh.
+		Sfx.play_at("ab_dart" if str(spec.get("look", "")) == "recon" else "ab_throw", global_position, 0.0)
 		_drive = float(spec.get("drive", 0.0))
 		if _drive > 0.0 and authority:
 			var c := caster()
@@ -1487,7 +1500,7 @@ class Projectile extends Effect:
 		_release_driver()
 		_destroyed = true
 		Effects.impact(world, global_position, Vector3.UP)
-		Sfx.play_at("hit_head", global_position, 0.0, 0.6)
+		Sfx.play_at("ab_shatter", global_position, 0.0, 1.1)
 		super.finish()     # gone: no payload
 
 	func _release_driver() -> void:
@@ -1569,7 +1582,7 @@ class ShockBlast extends Effect:
 		tw.set_parallel(true)
 		tw.tween_property(m, "scale", Vector3.ONE * r, 0.25)
 		tw.tween_property(mat, "albedo_color:a", 0.0, 0.45)
-		Sfx.play_at("shot_sniper", global_position, -4.0, 1.6)
+		Sfx.play_at("ab_blast", global_position, 0.0, 1.1)
 		if not authority:
 			return
 		var c := caster()
@@ -1672,7 +1685,7 @@ class ReconPulse extends Effect:
 		tw.tween_property(dome, "scale", Vector3.ONE * rr, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(mat, "albedo_color:a", 0.0, 0.9)
 		tw.chain().tween_callback(dome.queue_free)
-		Sfx.play_at("spike_beep", global_position, 0.0, 0.6)
+		Sfx.play_at("ab_ping", global_position, 2.0)
 
 
 class Beam extends Effect:
@@ -1691,7 +1704,7 @@ class Beam extends Effect:
 		m.look_at_from_position((from + to) * 0.5, to, Vector3.UP)
 		var tw := m.create_tween()
 		tw.tween_property(mat, "albedo_color:a", 0.0, 0.55)
-		Sfx.play_at("shot_sniper", from, 2.0, 0.7)
+		Sfx.play_at("ab_dart", from, 2.0, 1.2)
 
 
 class Drone extends Effect:
@@ -1750,7 +1763,9 @@ class Drone extends Effect:
 		shape.radius = 0.38
 		_hitbox = Hitbox.make("body", self, shape, Vector3.ZERO)
 		add_child(_hitbox)
-		Sfx.play_at("equip", global_position, 0.0, 1.5)
+		Sfx.play_at("ab_drone", global_position, 0.0)
+		# Its rotors buzz for as long as it flies, so anyone near can hear it coming.
+		Sfx.loop_on(self, "ab_drone_loop", -2.0)
 		if authority:
 			var c := caster()
 			if pilotable(c) and c.health.alive:
@@ -1867,7 +1882,7 @@ class Drone extends Effect:
 			best_d = d
 		if best != null:
 			_mark = best
-			Sfx.play_at("hit_head", global_position, 0.0, 1.8)
+			Sfx.play_at("ab_ping", global_position, 0.0, 1.4)
 			world.spawn({"kind": "beam", "from": global_position, "to": best.global_position + Vector3(0, 1.2, 0)})
 
 	func net_target(pos: Vector3, yaw: float, pitch: float) -> void:
@@ -1977,7 +1992,7 @@ class FireWall extends Effect:
 			glow.position = Vector3(0, 0.04, z)
 			_segments.append([i * length / n, [parts, glow], b])
 		_grow()
-		Sfx.play_at("land", global_position, 2.0, 1.5)
+		Sfx.play_at("ab_firewall", global_position, 3.0)
 
 	## Lights each piece as the front of the fire reaches it ("travel" 0 = all at once).
 	func _grow() -> void:
@@ -2046,6 +2061,7 @@ class Curveball extends Effect:
 	func build() -> void:
 		vel = spec.vel
 		duration = float(spec.pop) + 0.05
+		Sfx.play_at("ab_throw", global_position, 0.0, 1.2)
 		# Blaze's Flashorb flies as a ball of fire (like Phoenix's Curveball), trailing flames.
 		add_child(AbilityModels.fireball(0.12))
 
@@ -2131,7 +2147,7 @@ class FlashBurst extends Effect:
 		Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 16, "life": 0.45, "size": Vector2(0.9, 0.9), "one_shot": true, "burst": 1.0,
 			"shape": "point", "dir": Vector3.UP, "spread": 180.0, "vel": Vector2(6.0, 10.0), "damping": 4.0, "scale": Vector2(2.0, 4.0),
 			"colors": Vfx.ramp([[0.0, Color(1.0, 1.0, 0.95, 1.0)], [1.0, Color(1.0, 0.9, 0.6, 0.0)]])})
-		Sfx.play_at("hit_head", global_position, 4.0, 0.5)
+		Sfx.play_at("ab_flash_pop", global_position, 4.0)
 
 
 class FlashCharge extends Effect:
@@ -2188,7 +2204,7 @@ class FlashCharge extends Effect:
 		_far_light.light_energy = 0.0
 		add_child(_far_light)
 		_far_light.global_position = (spec.get("far", global_position) as Vector3) + (spec.get("far_normal", Vector3.UP) as Vector3) * 0.4
-		Sfx.play_at("equip", global_position, 3.0, 1.4)
+		Sfx.play_at("ab_flash_charge", global_position, 2.0, 0.8)
 
 	## Points the node's local +Y along the wall normal (so discs lie flat on the wall).
 	func _orient(n: Node3D, normal: Vector3) -> void:
@@ -2237,7 +2253,7 @@ class Paranoia extends Effect:
 			"extents": Vector3(w * 0.5, 0.9, 0.2), "vel": Vector2(0.0, 0.4), "scale": Vector2(0.6, 1.3),
 			"colors": Vfx.ramp([[0.0, Color(0.55, 0.2, 1.0, 0.0)], [0.4, Color(0.6, 0.25, 1.0, 0.7)], [1.0, Color(0.4, 0.1, 0.8, 0.0)]])})
 		look_at(global_position + Vector3(_dir.x, 0.0001, _dir.z), Vector3.UP)
-		Sfx.play_at("death", global_position, -4.0, 1.4)
+		Sfx.play_at("ab_dread", global_position, 3.0)
 
 	func step(dt: float) -> void:
 		global_position += _dir * float(spec.speed) * dt
@@ -2288,7 +2304,7 @@ class Aftershock extends Effect:
 		var wr := Vfx.ground_quad(self, Vfx.tex("ring"), float(spec.radius), Color(1.0, 0.6, 0.25, 0.8), true, 0.06)
 		wr.global_position = Vector3((spec.center as Vector3).x, 0.06, (spec.center as Vector3).z)
 		wr.add_child(Vfx.Pulse.new(wr.material_override, 0.8, 0.2, 10.0))
-		Sfx.play_at("equip", global_position, 2.0, 0.8)
+		Sfx.play_at("ab_charge", global_position, 2.0)
 
 	func step(_dt: float) -> void:
 		if _left <= 0 or t < _next:
@@ -2350,13 +2366,13 @@ class Quake extends Effect:
 		add_child(m)
 		# Local +Z runs along the quake: look_at points -Z, so look the opposite way.
 		look_at(global_position - Vector3(dir.x, 0, dir.z), Vector3.UP)
-		Sfx.play_at("land", global_position, 4.0, 0.5)
+		Sfx.play_at("ab_quake", global_position, 4.0)
 
 	func step(_dt: float) -> void:
 		if _fired or t < float(spec.delay):
 			return
 		_fired = true
-		Sfx.play_at("spike_explode", global_position + (spec.dir as Vector3) * float(spec.length) * 0.5, -6.0, 1.8)
+		Sfx.play_at("ab_quake", global_position + (spec.dir as Vector3) * float(spec.length) * 0.5, 0.0, 0.8)
 		var qlen := float(spec.length)
 		Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 40, "life": 0.9, "size": Vector2(0.3, 0.3), "one_shot": true, "burst": 0.6,
 			"shape": "box", "radius": 0.6, "dir": Vector3.UP, "spread": 35.0, "vel": Vector2(4.0, 9.0), "gravity": Vector3(0, -18.0, 0),
@@ -2408,6 +2424,7 @@ class Trap extends Effect:
 	func build() -> void:
 		duration = 9999.0
 		team = int(spec.team)
+		Sfx.play_at("ab_trap", global_position, 0.0)
 		var base := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
 		cm.top_radius = 0.16
@@ -2491,7 +2508,7 @@ class Trap extends Effect:
 				armed = true
 				_arm_left = float(spec.arm)
 				b.status.apply("revealed", float(spec.reveal))
-				Sfx.play_at("spike_beep", global_position, 4.0, 1.5)
+				Sfx.play_at("ab_alert", global_position, 4.0)
 				world.effect_event.emit(int(spec.id), "armed", null)
 				_light.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.2, 0.15))
 				return
@@ -2500,7 +2517,7 @@ class Trap extends Effect:
 		if event == "armed":
 			armed = true
 			_light.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.2, 0.15))
-			Sfx.play_at("spike_beep", global_position, 4.0, 1.5)
+			Sfx.play_at("ab_alert", global_position, 4.0)
 		else:
 			super.on_event(event, data)
 
@@ -2509,6 +2526,7 @@ class Anchor extends Effect:
 	## Deon's teleport anchor: a small device on the floor with a gold ring and beacon.
 	func build() -> void:
 		duration = 9999.0
+		Sfx.play_at("ab_tele_in", global_position, -2.0, 1.5)    # the rift opens with a soft electric pop
 		var base := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
 		cm.top_radius = 0.2
@@ -2748,7 +2766,7 @@ class GustBurst extends Effect:
 		pt.initial_velocity_max = 14.0
 		pt.one_shot = true
 		pt.explosiveness = 0.6
-		Sfx.play_at("jump", global_position, 6.0, 0.45)
+		Sfx.play_at("ab_gust", global_position, 5.0)
 		if not authority:
 			return
 		var c := caster()
@@ -2799,7 +2817,7 @@ class HolyfireAura extends Effect:
 			"dir": Vector3.UP, "spread": 40.0, "vel": Vector2(0.5, 1.6), "gravity": Vector3(0, 0.4, 0), "scale": Vector2(0.5, 1.2),
 			"colors": Vfx.ramp([[0.0, Color(1.0, 0.95, 0.6, 1.0)], [1.0, Color(1.0, 0.6, 0.2, 0.0)]]), "pos": Vector3(0, 1.0, 0), "local": true})
 		Vfx.glow(self, Color(1.0, 0.7, 0.3), 1.6, 4.0, 1.0, 0.25, duration)
-		Sfx.play_at("round_start", global_position, -4.0, 1.4)
+		Sfx.play_at("ab_fire", global_position, 2.0, 0.8)
 
 	func step(_dt: float) -> void:
 		var c := caster()
@@ -2823,7 +2841,7 @@ class StunBurst extends Effect:
 		flash.position.y = 0.6
 		add_child(flash)
 		flash.create_tween().tween_property(flash, "light_energy", 0.0, 0.4)
-		Sfx.play_at("shot_sniper", global_position, 2.0, 1.9)
+		Sfx.play_at("ab_stun", global_position, 4.0)
 		if not authority:
 			return
 		var stun := float(spec.stun)
@@ -2847,7 +2865,7 @@ class BoostPulse extends Effect:
 		var r := float(spec.radius)
 		AbilityWorld.ring_fx(self, r, Color(0.35, 1.0, 0.6), 0.6)
 		Vfx.rise(self, r, Color(0.45, 1.0, 0.65))
-		Sfx.play_at("buy", global_position, 2.0, 0.8)
+		Sfx.play_at("ab_boost", global_position, 2.0)
 		if not authority:
 			return
 		var bt := float(spec.boost_time)
@@ -2968,7 +2986,7 @@ class BlightField extends Effect:
 		var r := float(spec.radius)
 		Vfx.toxic_patch(self, r, duration)
 		Vfx.shock_ring(self, r, Color(0.7, 1.0, 0.4, 0.8), 0.5, 0.1)
-		Sfx.play_at("spike_plant", global_position, -2.0, 0.7)
+		Sfx.play_at("ab_blight", global_position, 2.0)
 
 	func step(dt: float) -> void:
 		if not authority:
@@ -3017,7 +3035,7 @@ class Cataclysm extends Effect:
 		var tw := _warn.create_tween().set_loops(int(ceil(float(spec.delay) / 0.3)))
 		tw.tween_property(mat, "albedo_color:a", 0.6, 0.15)
 		tw.tween_property(mat, "albedo_color:a", 0.25, 0.15)
-		Sfx.play_at("land", global_position, 6.0, 0.4)
+		Sfx.play_at("ab_quake", global_position, 6.0, 0.7)
 
 	func step(_dt: float) -> void:
 		if _fired or t < float(spec.delay):
@@ -3035,7 +3053,7 @@ class Cataclysm extends Effect:
 			"vel": Vector2(r * 0.4, r * 1.1), "gravity": Vector3(0, -1.0, 0), "scale": Vector2(1.0, 2.0), "spin": 30.0,
 			"colors": Vfx.ramp([[0.0, Color(0.45, 0.38, 0.3, 0.0)], [0.15, Color(0.4, 0.34, 0.28, 0.75)], [1.0, Color(0.5, 0.45, 0.4, 0.0)]]),
 			"pos": Vector3(0, 0.3, 0)})
-		Sfx.play_at("spike_explode", global_position, -2.0, 0.7)
+		Sfx.play_at("ab_blast", global_position, 6.0, 0.7)
 		if not authority:
 			return
 		var c := caster()
@@ -3107,7 +3125,7 @@ class Seeker extends Effect:
 		trail.initial_velocity_max = 0.3
 		health = AbilityWorld.make_shootable(self, float(spec.hp), 0.35)
 		health.died.connect(func(_i): _explode(false))
-		Sfx.play_at("shot_sniper", global_position, -4.0, 0.7)
+		Sfx.play_at("ab_seeker", global_position, 2.0)
 
 	func _orient() -> void:
 		if vel.length() > 0.01:
@@ -3187,7 +3205,7 @@ class Seeker extends Effect:
 			return
 		_done = true
 		Effects.impact(world, global_position, Vector3.UP)
-		Sfx.play_at("spike_explode" if loud else "hit_head", global_position, -8.0, 1.8)
+		Sfx.play_at("ab_blast" if loud else "ab_shatter", global_position, 0.0 if loud else -2.0, 1.4)
 		finish()
 
 	func net_target(pos: Vector3, yaw: float, pitch: float) -> void:

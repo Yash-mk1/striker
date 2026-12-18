@@ -120,6 +120,10 @@ func _client() -> void:
 	check(m2.score == [2, 1] or m2.score[0] + m2.score[1] >= 3, "the score is the match's real score")
 	check(m2.human_stats.kills >= 3, "your kills from while you were away are there")
 	results.alive = m2.human_stats.alive
+	# Comms over the network: ask for backup; the host's bots on our team answer, and we see it.
+	m2.request_comm("help", m2.human.global_position)
+	var got_ack := func(): return m2.comm_chat.any(func(c): return c.id == "ok" and c.by != "Friend")
+	check(await _wait_until(got_ack, 8), "comms reach the host and the bots' answers come back")
 	# Walk so the host sees us move.
 	PlayerInput.move = Vector2(0, 1)
 	await get_tree().create_timer(6.0).timeout

@@ -44,6 +44,16 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -
 			ci.draw_line(c + Vector2(-s * 0.45, -s * 0.02), c + Vector2(s * 0.75, -s * 0.02), Color(col, col.a * 0.6), w * 0.8, true)
 			ci.draw_circle(c + Vector2(-s * 0.2, s * 0.62), s * 0.13, col)
 			ci.draw_circle(c + Vector2(s * 0.5, s * 0.62), s * 0.13, col)
+		"comms":
+			# Comms: a speech bubble with a ping diamond inside.
+			var bub := PackedVector2Array()
+			for k in 25:
+				bub.append(c + Vector2(cos(TAU * k / 24.0) * s * 0.82, sin(TAU * k / 24.0) * s * 0.62 - s * 0.08))
+			ci.draw_polyline(bub, col, w, true)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.32, s * 0.44), c + Vector2(-s * 0.05, s * 0.5),
+				c + Vector2(-s * 0.45, s * 0.85)]), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 0.42), c + Vector2(s * 0.24, -s * 0.08),
+				c + Vector2(0, s * 0.26), c + Vector2(-s * 0.24, -s * 0.08)]), col)
 		"score":
 			# Scoreboard: three rows, each a dot and a bar.
 			for k in 3:

@@ -36,6 +36,7 @@ func _ready() -> void:
 	touch.visible = Settings.use_touch_ui()
 	ui.add_child(touch)
 	touch.set_shown("score", true)
+	touch.set_shown("comms", not manager.is_ffa())
 	touch.kit_provider = func(): return manager.human.kit if manager.human and not manager.is_ffa() else null
 	touch.weapon_provider = func(): return manager.human.weapons if manager.human else null
 	tactical = TacticalMap.new()
@@ -93,6 +94,9 @@ func _process(_dt: float) -> void:
 			can_use = true     # ultimate orb
 	touch.set_shown("use", can_use)
 	touch.set_shown("buy", manager.human_can_buy())
+	if PlayerInput.comms_send:
+		PlayerInput.comms_send = false
+		_send_comm()
 	if PlayerInput.consume_buy() and manager.human_can_buy():
 		if buy_menu.visible:
 			buy_menu.visible = false
@@ -103,6 +107,45 @@ func _process(_dt: float) -> void:
 	touch.visible = Settings.use_touch_ui() and not menu_open
 	if menu_open:
 		PlayerInput.fire_held = false
+
+
+## The comms wheel was let go: send the chosen comm. Aimed pings go where the crosshair points
+## (an enemy right under it makes a tap an ENEMY SPOTTED ping on that enemy).
+func _send_comm() -> void:
+	var hs := manager.human_stats
+	if manager.is_ffa() or hs == null:
+		return
+	var pick := Comms.pick(PlayerInput.comms_dir)
+	PlayerInput.comms_dir = Vector2.ZERO
+	var id: String = Comms.LOOK.id if pick == -1 else str(Comms.WHEEL[pick].id)
+	var at := str(Comms.info(id).get("at", ""))
+	var h := manager.human
+	var pos := h.global_position
+	if at == "aim" or pick == -1:
+		var eye := h.eye_position()
+		var dir := h.aim_direction()
+		var hit := h.get_world_3d().direct_space_state.intersect_ray(
+			PhysicsRayQueryParameters3D.create(eye, eye + dir * Comms.RANGE, 1))
+		pos = hit.position if not hit.is_empty() else eye + dir * 30.0
+		# An enemy right under the crosshair, in plain sight: ping them.
+		var best: Node3D = null
+		var best_dot := 0.995
+		for b in manager.enemies_of(hs.team):
+			if not b.health.alive or b.get("intangible") == true:
+				continue
+			var chest: Vector3 = b.global_position + Vector3(0, 1.2, 0)
+			var dot := dir.dot((chest - eye).normalized())
+			if dot > best_dot and eye.distance_to(chest) < Comms.RANGE:
+				var block := h.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, chest, 1))
+				if block.is_empty():
+					best = b
+					best_dot = dot
+		if best and (pick == -1 or id == "enemy"):
+			id = "enemy"
+			pos = best.global_position
+	if pos.y < 0.0:
+		pos.y = 0.0
+	manager.request_comm(id, pos)
 
 
 ## Match over: no game controls or menus, only the results and the way out.

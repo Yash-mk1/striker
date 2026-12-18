@@ -230,7 +230,7 @@ func _physics_process(dt: float) -> void:
 		_step_accum += horizontal_speed() * dt
 		if _step_accum > 2.3:
 			_step_accum = 0.0
-			Sfx.play("step", -9.0)
+			Footsteps.play_self(global_position)
 
 	weapons.tick(dt)
 

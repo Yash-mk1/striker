@@ -1,6 +1,9 @@
 """Agent-select sounds for IRONX, synthesized (free to use) as 16-bit mono WAVs.
 Run: python3 tools/audio/make_ui_sfx.py audio/sfx
   agent_pick  - tapping an agent's portrait: a quick bright digital blip.
+  comm_ping   - a teammate pinged a spot: two quick soft blips.
+  comm_enemy  - a teammate pinged an enemy: sharper, urgent double tone.
+  comm_chat   - a quick-chat line from a teammate: a soft pop.
   agent_lock  - LOCK IN: a rising whoosh into a heavy metallic slam with a ringing shimmer
                 (its own sound, no longer the round-win jingle).
 """
@@ -83,6 +86,40 @@ def agent_lock():
     return echo(np.tanh(out * 1.3))
 
 
+def _blip(f, dur, decay):
+    t = np.arange(int(SR * dur)) / SR
+    return (np.sin(2 * np.pi * f * t) + 0.25 * np.sin(2 * np.pi * 2 * f * t)) * np.exp(-t / decay)
+
+
+def comm_ping():
+    n = int(SR * 0.32)
+    out = np.zeros(n)
+    a = _blip(1180, 0.12, 0.035)
+    b = _blip(1580, 0.14, 0.045)
+    out[:len(a)] += a
+    out[int(SR * 0.09):int(SR * 0.09) + len(b)] += b
+    return echo(out, taps=((0.07, 0.25), (0.14, 0.1)))
+
+
+def comm_enemy():
+    n = int(SR * 0.36)
+    out = np.zeros(n)
+    for i, f in enumerate([1900, 1900]):
+        t = np.arange(int(SR * 0.08)) / SR
+        sq = np.tanh(np.sin(2 * np.pi * f * t) * 3.0) * np.exp(-t / 0.03)
+        out[int(SR * 0.11 * i):int(SR * 0.11 * i) + len(t)] += sq
+    return echo(out, taps=((0.05, 0.2),))
+
+
+def comm_chat():
+    t = np.arange(int(SR * 0.16)) / SR
+    f = 700 + 500 * np.exp(-t / 0.02)
+    return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.04)
+
+
 if __name__ == "__main__":
+    write("comm_ping", comm_ping(), 0.55)
+    write("comm_enemy", comm_enemy(), 0.6)
+    write("comm_chat", comm_chat(), 0.5)
     write("agent_pick", agent_pick(), 0.6)
     write("agent_lock", agent_lock(), 0.92)

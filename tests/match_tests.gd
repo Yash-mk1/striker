@@ -115,6 +115,17 @@ func _simulation() -> void:
 		if s.has_spike:
 			carrier_count += 1
 	check(carrier_count == 1, "exactly one Spike carrier")
+	# Footsteps by surface (Foundry floors: courtyard wood, sites tiles; cover tops wood or stone).
+	var mid_of := func(k: String) -> Vector3:
+		var r: Array = FoundryMap.AREAS[k]
+		return Vector3((r[0] + r[1]) * 0.5, 0.0, (r[2] + r[3]) * 0.5)
+	check(Footsteps.on_foundry, "the match knows it is on Foundry (for footstep surfaces)")
+	check(Footsteps.sound_for(mid_of.call("courtyard")) == "step_wood", "the courtyard's wooden floor sounds like wood")
+	check(Footsteps.sound_for(mid_of.call("site_a")) == "step_tile", "site A's tiles sound like tiles")
+	check(Footsteps.sound_for(mid_of.call("site_a") + Vector3(0, 1.0, 0)) == "step_stone", "on top of A's stone cover: stone")
+	var steps_before := 0
+	for k in ["step_stone", "step_tile", "step_wood"]:
+		steps_before += int(Sfx.counts.get(k, 0))
 
 	var ended := []
 	m.match_ended.connect(func(info): ended.append(info))
@@ -141,6 +152,10 @@ func _simulation() -> void:
 		for s in m.stats:
 			if s.credits < 0 or s.credits > 9000:
 				credit_violation = true
+	var steps_heard := -steps_before
+	for k in ["step_stone", "step_tile", "step_wood"]:
+		steps_heard += int(Sfx.counts.get(k, 0))
+	check(steps_heard > 20, "bots' running footsteps are heard, by surface (%d steps)" % steps_heard)
 	check(not ended.is_empty(), "match finished (%d simulated seconds)" % (frames / 60))
 	if ended.is_empty():
 		root.queue_free()

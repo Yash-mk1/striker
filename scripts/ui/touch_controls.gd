@@ -76,7 +76,10 @@ func _ready() -> void:
 	buy.shown = false
 	var sb := TButton.new("score", "TAB", Vector2(0.885, 0.06), 22)
 	sb.shown = false
-	buttons = [fire, fire2, ads, jump, crouch, reload, menu, use, buy, sb]
+	# Comms: tap = ping where you aim; hold and slide = the ping / quick-chat wheel.
+	var cm := TButton.new("comms", "COMMS", Vector2(0.805, 0.06), 22)
+	cm.shown = false
+	buttons = [fire, fire2, ads, jump, crouch, reload, menu, use, buy, sb, cm]
 	buttons.append_array(slot_btns)
 	# Agent abilities (an arc along the bottom, left of centre)
 	for spec in [["C", 0.395, 0.776], ["Q", 0.467, 0.787], ["E", 0.546, 0.79], ["X", 0.618, 0.82]]:
@@ -245,6 +248,11 @@ func _on_drag(e: InputEventScreenDrag) -> void:
 		PlayerInput.move = Vector2(n.x, -n.y)
 		queue_redraw()
 		return
+	for b in buttons:
+		if b.id == "comms" and b.touch == e.index and PlayerInput.comms_open:
+			# Sliding off the COMMS button picks a slice of the wheel (a wheel radius = 110 px at 720p).
+			PlayerInput.comms_dir = ((e.position - b.center) / (110.0 * sz.y / 720.0)).limit_length(1.4)
+			return
 	if _flash_swipe(e, sz):
 		return
 	var aiming := e.index == _look_touch
@@ -332,6 +340,9 @@ func _press(b: TButton) -> void:
 		"use": PlayerInput.interact_held = true
 		"buy": PlayerInput.buy_requested = true
 		"score": PlayerInput.scoreboard_held = true
+		"comms":
+			PlayerInput.comms_open = true
+			PlayerInput.comms_dir = Vector2.ZERO
 		_:
 			if b.id.begins_with("ab_"):
 				b.again = PlayerInput.held_kind == "flash" and PlayerInput.held_slot == b.id.substr(3)
@@ -358,6 +369,10 @@ func _release(b: TButton) -> void:
 	match b.id:
 		"use": PlayerInput.interact_held = false
 		"score": PlayerInput.scoreboard_held = false
+		"comms":
+			if PlayerInput.comms_open:
+				PlayerInput.comms_open = false
+				PlayerInput.comms_send = true
 		"fire", "fire2":
 			var other_held := false
 			for o in buttons:

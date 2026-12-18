@@ -10,6 +10,7 @@ signal round_ended(info: Dictionary)
 signal match_ended(info: Dictionary)
 signal announce(text: String, color: Color)
 signal marker_ack(text: String)   # which bots are answering your marker
+signal comm_shown(id: String, by: String)   # a team comm reached this phone (HUD, tests)
 
 enum Phase { BUY, COMBAT, ROUND_END, MATCH_END, WAITING }
 
@@ -49,6 +50,9 @@ var ai: Array[TeamAI] = []
 var _ai_t := 0.0
 var _pickups: Array = []             # [{node, id}]
 var spotted_until: Dictionary = {}   # stats.id -> msec time
+var comm_pings: Array = []          # this phone: team pings on show [{id, pos, by, until}]
+var comm_chat: Array = []           # this phone: the team chat feed [{by, id, until}]
+var comm_time := 0.0                # game-time clock the comms expire by (advanced by the HUD)
 var spec_cam: Camera3D
 var world: AbilityWorld
 var _orbs: Array = []                 # [{node, taken}]
@@ -1207,6 +1211,75 @@ func request_marker(pos: Vector3, clear: bool) -> void:
 		Net.send_marker(pos, clear)
 	else:
 		place_marker(human_stats.team, pos, human_stats.display_name, clear, my_peer)
+
+
+# --- Team comms (ping / quick-chat wheel) ------------------------------------------------------------
+
+## You used the comms wheel. Shown on your screen at once; the host passes it to your team.
+func request_comm(id: String, pos: Vector3) -> void:
+	if human_stats == null or is_ffa() or Comms.info(id).is_empty():
+		return
+	show_comm(id, pos, human_stats.display_name)
+	if net_mode == "client":
+		Net.send_comm(id, pos)
+	else:
+		place_comm(human_stats.team, id, pos, human_stats.display_name, my_peer)
+
+
+## A friend's comm reaches the host.
+func remote_comm(peer: int, id: String, pos: Vector3) -> void:
+	var s := stats_for_peer(peer)
+	if s == null or is_ffa() or Comms.info(id).is_empty() or not guard.rate_ok(peer, "comm", 350):
+		return
+	place_comm(s.team, id, pos, s.display_name, peer)
+
+
+## Host / offline: hand a comm to the rest of the team, and let the bots answer it.
+func place_comm(team: int, id: String, pos: Vector3, by: String, from_peer: int) -> void:
+	if net_mode == "client":
+		return
+	for s in stats:
+		if s.team == team and not s.is_bot and s.peer != my_peer and s.peer != from_peer and net_mode == "host":
+			Net.send_comm_to(s.peer, id, pos, by)
+	if human_stats != null and human_stats.team == team and from_peer != my_peer:
+		show_comm(id, pos, by)
+	match id:
+		"help":
+			# The two closest bots come to you, and say so.
+			for n in ai[team].on_marker(pos, by):
+				place_comm(team, "ok", pos, str(n), -1)
+		"enemy":
+			# A pinged enemy is spotted for the team (minimap) and the bots look that way.
+			var best: Node3D = null
+			for b in team_bodies(1 - team) if not is_ffa() else []:
+				if b.health.alive and b.global_position.distance_to(pos) < 4.0:
+					best = b
+			if best:
+				report_spotted(team, best)
+			else:
+				ai[team].on_enemy_spotted(pos)
+
+
+## This phone: show a teammate's comm (ping in the world + minimap, line in the chat feed, a sound).
+func show_comm(id: String, pos: Vector3, by: String) -> void:
+	var now := comm_time
+	if Comms.is_ping(id):
+		comm_pings.append({"id": id, "pos": pos, "by": by, "until": now + Comms.PING_LIFE})
+		while comm_pings.size() > Comms.MAX_PINGS:
+			comm_pings.pop_front()
+	comm_chat.append({"by": by, "id": id, "pos": pos, "until": now + Comms.CHAT_LIFE})
+	while comm_chat.size() > 5:
+		comm_chat.pop_front()
+	Sfx.play("comm_enemy" if id == "enemy" else ("comm_ping" if Comms.is_ping(id) else "comm_chat"), -4.0)
+	comm_shown.emit(id, by)
+
+
+## Advance the comms clock and drop the comms that have run out (called by the HUD each frame).
+func expire_comms(dt: float) -> void:
+	comm_time += dt
+	var now := comm_time
+	comm_pings = comm_pings.filter(func(p): return float(p.until) > now)
+	comm_chat = comm_chat.filter(func(c): return float(c.until) > now)
 
 
 ## Host / offline: a player's team marker. Human teammates are sent it; the closest bots go and hold it.

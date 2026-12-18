@@ -105,9 +105,11 @@ func _process(dt: float) -> void:
 		if key != "" and key != _loc_key:
 			_loc_key = key
 			_loc_t = 2.4
+	manager.expire_comms(dt)
 	# Clock, scores and minimap repaint ~30 times a second; that is plenty for them.
+	# (The comms wheel follows the finger every frame while it is open.)
 	_redraw_acc += dt
-	if _redraw_acc >= 0.03:
+	if _redraw_acc >= 0.03 or PlayerInput.comms_open:
 		_redraw_acc = 0.0
 		queue_redraw()
 
@@ -133,6 +135,8 @@ func _draw() -> void:
 	_draw_minimap(sz, u, my_team)
 	_draw_location(sz, u)
 	_draw_marker_beacon(sz, u)
+	_draw_comm_pings(sz, u)
+	_draw_comm_feed(sz, u)
 	if Settings.footstep_hints:
 		_draw_footsteps(sz, u, my_team)
 
@@ -204,11 +208,14 @@ func _draw() -> void:
 
 	if PlayerInput.scoreboard_held or manager.phase == MatchManager.Phase.ROUND_END and manager._match_over:
 		_draw_scoreboard(sz, u, my_team)
+	if PlayerInput.comms_open and manager.human != null and not manager.is_ffa():
+		draw_comms_wheel(self, sz, u)
 
 
 ## Footstep markers: a small chevron on a ring round the crosshair points to every enemy that is
 ## running nearby (walking, crouching, jumping and dashing show nothing). Brighter = closer.
 const STEP_RANGE := 26.0
+
 func _draw_footsteps(sz: Vector2, u: float, my_team: int) -> void:
 	var me: Node3D = manager.human
 	if me == null or not manager.human_stats.alive or manager.phase != MatchManager.Phase.COMBAT:
@@ -371,6 +378,114 @@ func _draw_location(sz: Vector2, u: float) -> void:
 		_text(Vector2(0, y + 34 * u), name, int(30 * u), Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 
 
+## Team pings floating in the world: a diamond in the ping's colour with who sent it, what it is and how far.
+## Off screen they stick to the edge, pointing the way (like the map pin).
+func _draw_comm_pings(sz: Vector2, u: float) -> void:
+	if manager.comm_pings.is_empty() or manager.human == null:
+		return
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var now := manager.comm_time
+	var margin := 46.0 * u
+	var box := Rect2(Vector2(margin, margin + 90 * u), Vector2(sz.x - margin * 2.0, sz.y - margin - 90 * u - 150 * u))
+	for pg in manager.comm_pings:
+		var col := Comms.color(pg.id)
+		col.a = clampf((float(pg.until) - now) / 0.6, 0.0, 1.0)
+		var wp: Vector3 = pg.pos + Vector3(0, 0.9, 0)
+		var sp := cam.unproject_position(wp)
+		var behind := cam.is_position_behind(wp)
+		var off := behind or not box.has_point(sp)
+		var arrow := Vector2.ZERO
+		if off:
+			var dir := (sp - box.get_center()).normalized()
+			if behind:
+				dir = -dir
+			if dir.length() < 0.01:
+				dir = Vector2.DOWN
+			var k := minf(box.size.x * 0.5 / maxf(absf(dir.x), 0.001), box.size.y * 0.5 / maxf(absf(dir.y), 0.001))
+			sp = box.get_center() + dir * k
+			arrow = dir
+		# A pulse ring when it is fresh, so a new ping catches the eye.
+		var age := Comms.PING_LIFE - (float(pg.until) - now)
+		if age < 0.8 and not off:
+			draw_arc(sp, (14 + age * 40) * u, 0, TAU, 28, Color(col, (0.8 - age) * col.a), 2.5 * u, true)
+		var r := 12.0 * u
+		draw_colored_polygon(PackedVector2Array([sp + Vector2(0, -r * 1.35), sp + Vector2(r * 1.05, 0), sp + Vector2(0, r * 1.35),
+			sp + Vector2(-r * 1.05, 0)]), Color(0, 0, 0, 0.55 * col.a))
+		draw_colored_polygon(PackedVector2Array([sp + Vector2(0, -r), sp + Vector2(r * 0.78, 0), sp + Vector2(0, r),
+			sp + Vector2(-r * 0.78, 0)]), col)
+		if pg.id == "enemy":
+			draw_line(sp + Vector2(-r * 0.32, -r * 0.32), sp + Vector2(r * 0.32, r * 0.32), Color(0, 0, 0, col.a), 2.0 * u)
+			draw_line(sp + Vector2(r * 0.32, -r * 0.32), sp + Vector2(-r * 0.32, r * 0.32), Color(0, 0, 0, col.a), 2.0 * u)
+		if off:
+			var tip := sp + arrow * (r * 2.0)
+			var side := Vector2(-arrow.y, arrow.x) * r * 0.5
+			draw_colored_polygon(PackedVector2Array([tip, sp + arrow * (r * 1.3) + side, sp + arrow * (r * 1.3) - side]), col)
+		var dist := Vector2(cam.global_position.x - pg.pos.x, cam.global_position.z - pg.pos.z).length()
+		var label := "%dm" % int(round(dist)) if off else "%s  •  %s  •  %dm" % [str(pg.by).to_upper(), Comms.text(pg.id), int(round(dist))]
+		_text(sp + Vector2(-120 * u, r * 1.35 + 18 * u), label, int(13 * u), col, HORIZONTAL_ALIGNMENT_CENTER, 240 * u)
+
+
+## The team chat feed, right of the minimap (clear of the left FIRE button and the area name):
+## "NAME: ROTATE", newest at the bottom, fading out.
+func _draw_comm_feed(sz: Vector2, u: float) -> void:
+	if manager.comm_chat.is_empty():
+		return
+	var now := manager.comm_time
+	var y := 96.0 * u
+	var x0 := 196.0 * u
+	for line in manager.comm_chat:
+		var a := clampf((float(line.until) - now) / 0.8, 0.0, 1.0)
+		var col := Comms.color(line.id)
+		var place := ""
+		if Comms.is_ping(line.id) and FoundryMap.place_name(line.pos) != "":
+			place = "  (%s)" % FoundryMap.place_name(line.pos)
+		var who := "%s: " % str(line.by)
+		draw_rect(Rect2(x0 - 6 * u, y - 17 * u, 300 * u, 23 * u), Color(0, 0, 0, 0.35 * a))
+		_text(Vector2(x0, y), who, int(15 * u), Color(0.75, 0.9, 1.0, a))
+		_text(Vector2(x0 + _font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, int(15 * u)).x, y),
+			Comms.text(line.id) + place, int(15 * u), Color(col, a))
+		y += 26 * u
+
+
+## The comms wheel (COMMS held / T held): eight choices round a ring in the middle of the screen; the one
+## your finger points at lights up. Let go in the middle for a smart ping where you aim.
+func draw_comms_wheel(ci: CanvasItem, sz: Vector2, u: float) -> void:
+	var c := sz * 0.5
+	var R := 150.0 * u
+	var sel := Comms.pick(PlayerInput.comms_dir)
+	ci.draw_circle(c, R * 1.08, Color(0.03, 0.04, 0.06, 0.62))
+	for i in 8:
+		var e: Dictionary = Comms.WHEEL[i]
+		var col: Color = e.color
+		var a0 := i * TAU / 8.0 - PI / 8.0 - PI / 2.0
+		var pts := PackedVector2Array([c + Vector2.from_angle(a0) * R * 0.38])
+		for k in 9:
+			pts.append(c + Vector2.from_angle(a0 + k * (TAU / 8.0) / 8.0) * R)
+		pts.append(c + Vector2.from_angle(a0 + TAU / 8.0) * R * 0.38)
+		ci.draw_colored_polygon(pts, Color(col, 0.75) if i == sel else Color(0.15, 0.17, 0.21, 0.82))
+		ci.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(col, 0.9 if i == sel else 0.35), 1.5 * u, true)
+		var lp := c + Comms.slice_dir(i) * R * 0.69
+		var tcol := Color(0.05, 0.05, 0.07) if i == sel else Color(col, 1.0)
+		# Two-word labels go on two lines so they fit the slice.
+		var words: PackedStringArray = str(e.text).split(" ")
+		var lines: Array = [str(e.text)] if words.size() == 1 else [words[0], " ".join(words.slice(1))]
+		var fs := int(14 * u)
+		for li in lines.size():
+			var tw := _font.get_string_size(lines[li], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var oy := (li - (lines.size() - 1) * 0.5) * fs * 1.05
+			ci.draw_string(_font, lp + Vector2(-tw * 0.5, fs * 0.35 + oy), lines[li], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tcol)
+	ci.draw_circle(c, R * 0.33, Color(0.08, 0.09, 0.12, 0.92) if sel != -1 else Color(0.85, 0.85, 0.9, 0.85))
+	var mid := "PING" if sel == -1 else ""
+	if mid != "":
+		var tw2 := _font.get_string_size(mid, HORIZONTAL_ALIGNMENT_LEFT, -1, int(17 * u)).x
+		ci.draw_string(_font, c + Vector2(-tw2 * 0.5, 6 * u), mid, HORIZONTAL_ALIGNMENT_LEFT, -1, int(17 * u), Color(0.05, 0.05, 0.07))
+	# Where the finger points.
+	var d := PlayerInput.comms_dir.limit_length(1.0)
+	ci.draw_circle(c + d * R * 0.95, 5 * u, Color(1, 1, 1, 0.9))
+
+
 ## The dropped marker, as a pin floating in the world with its distance. Off screen it sticks to the edge, pointing the way.
 func _draw_marker_beacon(sz: Vector2, u: float) -> void:
 	if not MapMarker.active or manager.human == null or not manager.human_stats.alive:
@@ -461,6 +576,11 @@ func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 		MapPaint.spike_at(self, to_map.call(manager.spike.global_position), u * 0.6, manager.spike.state == Spike.State.PLANTED, false)
 	if MapMarker.active:
 		MapPaint.pin(self, to_map.call(MapMarker.pos), u * 0.55)
+	for pg in manager.comm_pings:
+		var mp: Vector2 = to_map.call(pg.pos)
+		var pr := 5.5 * u
+		draw_colored_polygon(PackedVector2Array([mp + Vector2(0, -pr), mp + Vector2(pr, 0), mp + Vector2(0, pr), mp + Vector2(-pr, 0)]),
+			Comms.color(pg.id))
 	# Combatants
 	for s in manager.stats:
 		if not s.alive:

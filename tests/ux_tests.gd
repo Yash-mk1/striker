@@ -26,6 +26,7 @@ func _ready() -> void:
 	await _match_tests()
 	await _crouch_interact_tests()
 	await _outline_tests()
+	await _comms_tests()
 	await _training_tests()
 	await _aim_tests()
 	await _mobile_tests()
@@ -723,6 +724,85 @@ func _outline_tests() -> void:
 	check(not foe.health.alive and not _outlined(foe), "no outline on a dead body")
 	Settings.enemy_outline = was
 	Settings.save_settings()
+	m.phase = MatchManager.Phase.BUY
+
+
+func _comms_tests() -> void:
+	section("Comms wheel: pings and quick chat")
+	check(Comms.pick(Vector2(0, -1)) == 0 and Comms.WHEEL[0].id == "enemy", "slide up: ENEMY SPOTTED")
+	check(Comms.pick(Vector2(1, 0)) == 2 and Comms.pick(Vector2(0, 1)) == 4 and Comms.pick(Vector2(-0.7, -0.7)) == 7,
+		"each direction picks its slice (right WATCH, down ROTATE, up-left NICE ONE)")
+	check(Comms.pick(Vector2(0.1, 0.05)) == -1, "letting go in the middle is a plain tap (smart ping)")
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "blaze",
+		"overrides": {"buy_time": 60.0}}
+	get_tree().change_scene_to_file("res://scenes/match.tscn")
+	await _wait(30)
+	var ms = get_tree().current_scene
+	var m: MatchManager = ms.manager
+	var p: Player = m.human
+	m.phase = MatchManager.Phase.COMBAT
+	m.time_left = 9999.0
+	m.map.set_barriers(false)
+	var foe: BotCombatant = null
+	var parked := 0
+	for s in m.stats:
+		var o: Node3D = m.bodies[s.id]
+		o.set_physics_process(false)
+		if o == p:
+			continue
+		if s.team != p.team and foe == null:
+			foe = o
+		else:
+			o.global_position = Vector3(36.0, 0.05, 30.0 + parked)
+			parked += 1
+	p.global_position = Vector3(-31.0, 0.05, 32.0)
+	foe.global_position = Vector3(-31.0, 0.05, 12.0)
+	await _wait(5)
+	var cbtn = ms.touch.buttons.filter(func(b): return b.id == "comms")
+	check(cbtn.size() == 1 and cbtn[0].shown, "a COMMS button sits by the scoreboard button")
+	# Tap with an enemy under the crosshair: an ENEMY SPOTTED ping on them, and the team sees them.
+	var heard := []
+	m.comm_shown.connect(func(id, by): heard.append([id, by]))
+	PlayerInput.comms_open = true
+	await _wait(2)
+	PlayerInput.comms_open = false
+	PlayerInput.comms_send = true
+	await _wait(3)
+	var pg: Array = m.comm_pings.filter(func(x): return x.id == "enemy")
+	check(pg.size() == 1 and (pg[0].pos as Vector3).distance_to(foe.global_position) < 1.0, "a tap on an enemy pings ENEMY SPOTTED on them")
+	check(m.is_spotted(foe.stats), "the pinged enemy shows on the team's minimap")
+	check(Sfx.played.has("comm_enemy"), "with the urgent ping sound")
+	# Slide to GOING HERE: a ping where you aim (the floor ahead), not on the enemy.
+	p.rotation_degrees.y = 25.0
+	await _wait(2)
+	PlayerInput.comms_dir = Comms.slice_dir(1)
+	PlayerInput.comms_send = true
+	await _wait(3)
+	var going: Array = m.comm_pings.filter(func(x): return x.id == "going")
+	check(going.size() == 1 and (going[0].pos as Vector3).distance_to(p.global_position) > 3.0, "GOING HERE pings the spot you aim at")
+	# NEED BACKUP: the two closest bots come, and say so in the chat feed.
+	PlayerInput.comms_dir = Comms.slice_dir(3)
+	PlayerInput.comms_send = true
+	await _wait(3)
+	var acks: Array = m.comm_chat.filter(func(c): return c.id == "ok" and c.by != m.human_stats.display_name)
+	check(acks.size() == 2, "NEED BACKUP: two bots answer GOT IT (%d)" % acks.size())
+	check(m.comm_pings.any(func(x): return x.id == "help" and (x.pos as Vector3).distance_to(p.global_position) < 1.0), "and a ping marks where you are")
+	# Quick chat: a line in the feed, no ping.
+	var pings_before := m.comm_pings.size()
+	PlayerInput.comms_dir = Comms.slice_dir(4)
+	PlayerInput.comms_send = true
+	await _wait(3)
+	check(m.comm_chat.back().id == "rotate" and m.comm_pings.size() == pings_before, "ROTATE is a chat line, not a ping")
+	# The wheel draws while held, and pings fade away on their own.
+	PlayerInput.comms_open = true
+	PlayerInput.comms_dir = Comms.slice_dir(2)
+	await _wait(3)
+	check(Comms.pick(PlayerInput.comms_dir) == 2, "the wheel follows the finger")
+	PlayerInput.comms_open = false
+	PlayerInput.comms_dir = Vector2.ZERO
+	m.comm_time += Comms.CHAT_LIFE + 1.0     # time passes
+	await _wait(3)
+	check(m.comm_pings.is_empty() and m.comm_chat.is_empty(), "pings and chat lines expire")
 	m.phase = MatchManager.Phase.BUY
 
 

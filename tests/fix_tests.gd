@@ -682,6 +682,51 @@ func _round_three_tests() -> void:
 	if is_instance_valid(cb2):
 		var v: Vector3 = cb2.vel
 		check(v.normalized().dot(fw) < 0.85, "thrown straight it hooks to the side it was thrown")
+
+	section("Every ability has its own sound")
+	# The generic sounds abilities used to borrow; none of these may come from an ability any more.
+	# ("land" and "jump" are left out: those are you landing / jumping after Highglide, which is right.)
+	var borrowed := ["equip", "shot_knife", "shot_sniper", "spike_plant", "spike_explode", "spike_defuse", "buy", "round_start"]
+	var skip_types := ["revive", "ability_weapon", "ult_weapon"]   # need a dead ally / are guns, not sounds
+	var missing: Array = []
+	var bad: Array = []
+	for aid in GameData.agent_order:
+		w.clear_all()
+		rs.set_agent(aid)
+		await _wait(3)
+		p.global_position = Vector3(p.global_position.x, p.global_position.y, p.global_position.z)
+		for slot in ["C", "Q", "E", "X"]:
+			var ab: Dictionary = p.kit.ability(slot)
+			if str(ab.get("type", "")) in skip_types:
+				continue
+			p.kit.fill_for_training()
+			p.health.health = 50                 # so a heal has something to heal
+			Sfx.played.clear()
+			# Turn round until the ability can be used (wall charges need a wall in front of them).
+			for k in 12:
+				var look := Vector3(sin(k * TAU / 12.0), 0, cos(k * TAU / 12.0))
+				var spot := p.global_position + look * 8.0
+				if w.activate(p, slot, {"origin": p.eye_position(), "dir": (look + Vector3(0, -0.15, 0)).normalized(),
+						"targets": [spot], "confirm": true}):
+					break
+			await _wait(150)
+			var heard: Array = Sfx.played.filter(func(n): return str(n).begins_with("ab_"))
+			if heard.is_empty():
+				missing.append("%s %s (%s)" % [aid, ab.get("name", slot), ab.get("type", "")])
+			for n in Sfx.played:
+				if n in borrowed:
+					bad.append("%s %s: %s" % [aid, ab.get("name", slot), n])
+			if slot == "X" and not "ab_ult" in Sfx.played:
+				missing.append("%s ultimate cast swell" % aid)
+			if p.get("drone") != null:
+				p.drone = null
+			if not p.health.alive:
+				p.health.reset(0)
+		w.clear_all()
+	check(missing.is_empty(), "every ability makes an ability sound%s" % ("" if missing.is_empty() else ": silent " + str(missing)))
+	check(bad.is_empty(), "no ability borrows a footstep / gun / Core sound any more%s" % ("" if bad.is_empty() else ": " + str(bad)))
+	var dl: AudioStreamWAV = load("res://audio/sfx/ab_drone_loop.wav")
+	check(dl != null and dl.loop_mode == AudioStreamWAV.LOOP_FORWARD, "the drone's rotor buzz loops")
 	rs.queue_free()
 	await _wait(5)
 

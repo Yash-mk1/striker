@@ -492,9 +492,34 @@ func at_goal(radius := 1.2) -> bool:
 
 # --- Main loop -----------------------------------------------------------------
 
+var _step_accum := 0.0
+var _step_last := Vector3.INF
+
+
+## Running bodies make footsteps you hear from where they are (stone, tile or wood by the floor).
+## Measured from how far the body moved, so it works the same for bots, friends and puppets.
+func _tick_footsteps() -> void:
+	var p := global_position
+	if not is_running():
+		_step_last = p
+		_step_accum = 0.0
+		return
+	if _step_last != Vector3.INF:
+		var moved := Vector2(p.x - _step_last.x, p.z - _step_last.z).length()
+		if moved < 3.0:      # a teleport or respawn is not a step
+			_step_accum += moved
+	_step_last = p
+	if _step_accum >= Footsteps.STRIDE:
+		_step_accum = 0.0
+		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+		if cam != null:
+			Footsteps.play_other(p, cam.global_position)
+
+
 func _physics_process(dt: float) -> void:
 	_sync_crouch()
 	_update_anim(dt)
+	_tick_footsteps()
 	if not health.alive:
 		if _anim == null:
 			_death_t = minf(_death_t + dt * 3.0, 1.0)

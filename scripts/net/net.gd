@@ -13,7 +13,7 @@ signal session_ended(reason: String)
 const GAME_PORT := 24556
 const DISCOVERY_PORT := 24557
 const MAX_CLIENTS := 9
-const PROTOCOL := 5
+const PROTOCOL := 6
 const TEAM_SIZE := 5
 const STATE_RATE := 0.1      # match state snapshot interval (s)
 const BODY_RATE := 0.05      # body transform snapshot interval (s)
@@ -462,6 +462,18 @@ func _apply_agent_pick(peer: int, agent_id: String) -> void:
 
 
 ## Host: show a shot (tracer + sound) on every client except `except_peer`.
+## Host: an ability sound only the host's code makes (a dash, a heal, a teleport...): every phone plays it.
+func broadcast_sound(sound: String, pos: Vector3, volume_db: float, pitch: float) -> void:
+	if is_host():
+		_rpc_sound.rpc(sound, pos, volume_db, pitch)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_sound(sound: String, pos: Vector3, volume_db: float, pitch: float) -> void:
+	if cur_match:
+		Sfx.play_at(sound, pos, volume_db, pitch)
+
+
 func broadcast_fx(from: Vector3, to: Vector3, sound: String, except_peer: int = 0) -> void:
 	if not is_host():
 		return
@@ -747,6 +759,28 @@ func send_marker(pos: Vector3, clear: bool) -> void:
 func send_marker_to(peer: int, pos: Vector3, clear: bool, round_no: int, by: String) -> void:
 	if is_host():
 		_rpc_marker_show.rpc_id(peer, pos, clear, round_no, by)
+
+
+func send_comm(id: String, pos: Vector3) -> void:
+	if is_client():
+		_rpc_comm.rpc_id(1, id, pos)
+
+
+func send_comm_to(peer: int, id: String, pos: Vector3, by: String) -> void:
+	if _human_peer_ok(peer):
+		_rpc_comm_show.rpc_id(peer, id, pos, by)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_comm(id: String, pos: Vector3) -> void:
+	if is_host() and cur_match:
+		cur_match.remote_comm(_sender(), id, pos)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_comm_show(id: String, pos: Vector3, by: String) -> void:
+	if cur_match:
+		cur_match.show_comm(id, pos, by)
 
 
 @rpc("any_peer", "call_remote", "reliable")
