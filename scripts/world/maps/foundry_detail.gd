@@ -371,19 +371,20 @@ static func _floor(b: Dictionary, cells: Array, q: int) -> void:
 			_decal(fd, p + Vector3(0, 0.016, 0), ax * 1.2, az * 1.2, 1, 4, Vector3.UP)
 		elif h1 < 0.15:
 			_decal(fd, p + Vector3(0, 0.012, 0), ax * 1.0, az * 1.0, 2, 4, Vector3.UP)
-		elif h1 < 0.2 and area not in ["courtyard", "atk_spawn", "def_spawn"]:
+		elif h1 < 0.2 and area not in FoundryMap.LAYOUT.plain_floor:
 			_decal(fd, p + Vector3(0, 0.018, 0), ax * 1.1, az * 1.1, 4, 4, Vector3.UP)
 		# worn foot lane down the middle of the long streets
-		if area in ["a_main", "b_main", "mid_s", "mid_n"]:
+		if area in FoundryMap.LAYOUT.lanes:
 			var r: Array = FoundryMap.AREAS[area]
 			var cx := (float(r[0]) + float(r[1])) * 0.5
 			if absf(p.x - cx) < 1.0:
 				_decal(fd, Vector3(cx, 0.011, p.z), Vector3(1.9, 0, 0), Vector3(0, 0, 1.0), 5, 4, Vector3.UP)
 	# manhole covers
-	for m in [Vector2(0, 28), Vector2(0, -28), Vector2(-31, 14), Vector2(31, 14), Vector2(-8, 40), Vector2(8, 40), Vector2(-14, -33), Vector2(14, -33)]:
-		_decal(fd, Vector3(m.x, 0.02, m.y), Vector3(0.6, 0, 0), Vector3(0, 0, 0.6), 3, 4, Vector3.UP)
+	for m in FoundryMap.LAYOUT.manholes:
+		_decal(fd, Vector3(m[0], 0.02, m[1]), Vector3(0.6, 0, 0), Vector3(0, 0, 0.6), 3, 4, Vector3.UP)
 	# mosaic medallions on the sites
-	for site in [["mosaic_a", Vector3(-32.5, 0.022, -17.0)], ["mosaic_b", Vector3(32.5, 0.022, -17.0)]]:
+	var mos: Array = FoundryMap.LAYOUT.mosaics
+	for site in [["mosaic_a", Vector3(mos[0][0], 0.022, mos[0][1])], ["mosaic_b", Vector3(mos[1][0], 0.022, mos[1][1])]]:
 		var mb := _b(b, "mos_%s|%s" % [site[0], site[0]])
 		var c: Vector3 = site[1]
 		FoundryDressing.quad(mb, [c + Vector3(-4, 0, -4), c + Vector3(4, 0, -4), c + Vector3(4, 0, 4), c + Vector3(-4, 0, 4)],
@@ -462,14 +463,9 @@ static func _covers(b: Dictionary, q: int) -> void:
 
 static func _bunting(b: Dictionary) -> void:
 	var lines := []
-	for z in [14.0, 24.0, 30.0]:
-		lines.append([Vector3(-36, 4.5, z), Vector3(-26, 4.5, z)])
-		lines.append([Vector3(26, 4.5, z), Vector3(36, 4.5, z)])
-	for z in [16.0, 26.0, -16.0, -24.0]:
-		lines.append([Vector3(-4, 4.55, z), Vector3(4, 4.55, z)])
-	for z in [-14.0, -22.0]:
-		lines.append([Vector3(-42, 4.5, z), Vector3(-22, 4.5, z)])
-		lines.append([Vector3(22, 4.5, z), Vector3(42, 4.5, z)])
+	for ln in FoundryMap.LAYOUT.bunting:   # [x0, z0, x1, z1], strung just under the wall tops
+		var y := 4.55 if absf(float(ln[2]) - float(ln[0])) <= 8.0 else 4.5
+		lines.append([Vector3(ln[0], y, ln[1]), Vector3(ln[2], y, ln[3])])
 	var bt := _b(b, "bunting|_paint")
 	var k := 0
 	for ln in lines:
@@ -499,7 +495,8 @@ static func _bunting(b: Dictionary) -> void:
 # ------------------------------------------------------------------ dust motes in the sun
 
 static func _motes(parent: Node3D) -> void:
-	for spec in [[Vector3(-32, 2.5, -17), Vector3(9, 2.5, 8)], [Vector3(32, 2.5, -17), Vector3(9, 2.5, 8)], [Vector3(0, 2.5, 0), Vector3(8, 2.5, 8)]]:
+	for m in FoundryMap.LAYOUT.motes:
+		var spec := [Vector3(m[0], 2.5, m[1]), Vector3(m[2], 2.5, m[3])]
 		var em := Vfx.emitter(parent, {"tex": Vfx.tex("soft"), "amount": 36 if Settings.quality >= 2 else 20, "life": 9.0, "size": Vector2(0.07, 0.07),
 			"shape": "box", "extents": spec[1], "dir": Vector3(0.4, 0.2, 0.2), "spread": 180.0, "vel": Vector2(0.03, 0.12),
 			"gravity": Vector3(0.02, 0.01, 0.0), "scale": Vector2(0.6, 1.4),

@@ -32,6 +32,10 @@ func _ready() -> void:
 	await _sightlines(m)
 	await _knife_switch(m)
 	await _map_view(scene, m)
+	scene.queue_free()
+	await _wait(5)
+	await _monsoon()
+	FoundryMap.use("foundry")
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -148,3 +152,145 @@ func _map_view(scene, m: MatchManager) -> void:
 	await _wait(2)
 	check(not mv.visible, "the minimap does not open under the pause menu")
 	scene.pause.visible = false
+
+
+# ------------------------------------------------------------------ the second map
+
+func _monsoon() -> void:
+	print("-- Monsoon (second map)")
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "map": "monsoon"}
+	var scene = load("res://scenes/match.tscn").instantiate()
+	get_tree().root.add_child.call_deferred(scene)
+	await _wait(40)
+	var m: MatchManager = scene.manager
+	scene.buy_menu.visible = false
+	m.time_left = 9999.0
+	check(m.map_id == "monsoon" and FoundryMap.MAP_ID == "monsoon" and FoundryMap.AREAS.has("market"), "the match is played on Monsoon")
+	check(MapLayouts.resolve("random") in MapLayouts.IDS and MapLayouts.resolve("monsoon") == "monsoon", "a random map is one of the real maps")
+	var L := MapLayouts.MONSOON
+	m.map.set_barriers(false)   # buy-phase barriers are not walls
+	await _wait(2)
+	# Every table refers to things that exist.
+	var bad := []
+	for w in L.waypoints:
+		var p: Array = L.waypoints[w]
+		if not m.map.open_floor(Vector3(p[0], 0, p[1])):
+			bad.append(w)
+	check(bad.is_empty(), "every bot waypoint is on open floor %s" % str(bad))
+	bad.clear()
+	for e in L.edges:
+		if not (L.waypoints.has(e[0]) and L.waypoints.has(e[1])) or not m.map.clear_walk(m.map.wp(e[0]), m.map.wp(e[1])):
+			bad.append("%s-%s" % [e[0], e[1]])
+	check(bad.is_empty(), "all waypoint edges are clear of walls, cover and ledges %s" % str(bad))
+	var names: Array = []
+	for d in [L.staging, L.site_waypoint, L.plant_waypoint, L.lurk]:
+		names.append_array(d.values())
+	names.append_array(L.recon)
+	for side in [L.defense_holds, L.post_plant_holds]:
+		for k in side:
+			for h in side[k]:
+				names.append(h[0])
+	bad.clear()
+	for n in names:
+		if not L.waypoints.has(n):
+			bad.append(n)
+	check(bad.is_empty(), "every hold / staging / lurk spot is a waypoint %s" % str(bad))
+	check(L.entrances.size() == L.entrance_names.size(), "every doorway has a name")
+	var all_ok := true
+	for k in L.callouts:
+		all_ok = all_ok and L.areas.has(k)
+	for k in L.area_order:
+		all_ok = all_ok and L.areas.has(k)
+	check(all_ok and L.area_order.size() == L.areas.size(), "callouts and the area lookup cover exactly the map's areas")
+	for site in ["A", "B"]:
+		var z: Array = L.plant_zones[site]
+		var c := Vector3((z[0] + z[1]) * 0.5, 0, (z[2] + z[3]) * 0.5)
+		check(FoundryMap.area_at(c) == ("site_a" if site == "A" else "site_b") and FoundryMap.plant_site_at(c) == site,
+			"plant zone %s sits on site %s" % [site, site])
+	# Routes for bots from both spawns to both plant spots and the market.
+	for to in ["a_plant", "b_plant", "market"]:
+		var ok := true
+		for from in ["atk_spawn", "def_spawn"]:
+			ok = ok and m.map.path_to(m.map.wp(from), m.map.wp(to)).size() >= 2
+		check(ok, "a route exists from both spawns to %s" % to)
+	# Sightlines (barriers are down).
+	var mid_pts: Array[Vector3] = []
+	for x in [-10.0, -5.0, 0.0, 5.0, 10.0]:
+		for z in [-4.0, 1.0, 8.0, 13.0]:
+			if m.map.open_floor(Vector3(x, 0, z)):
+				mid_pts.append(Vector3(x, 0, z))
+	for z in [-30.0, -20.0, -10.0]:
+		mid_pts.append(Vector3(0, 0, z))
+	for z in [18.0, 26.0]:
+		mid_pts.append(Vector3(8, 0, z))
+	var site_pts := {"A": [], "B": []}
+	for site in ["A", "B"]:
+		var r: Array = L.areas["site_a" if site == "A" else "site_b"]
+		for i in 5:
+			for j in 4:
+				var p := Vector3(lerpf(r[0] + 1.5, r[1] - 1.5, i / 4.0), 0, lerpf(r[2] + 1.5, r[3] - 1.5, j / 3.0))
+				if m.map.open_floor(p):
+					site_pts[site].append(p)
+	var seen := {"A": 0, "B": 0}
+	for p in mid_pts:
+		for site in ["A", "B"]:
+			for q in site_pts[site]:
+				if _clear(m, p, q):
+					seen[site] += 1
+					print("    open %s line %s -> %s" % [site, p, q])
+	check(seen.A == 0, "nobody in the market, the lane or the canal can see onto A site (%d open lines)" % seen.A)
+	check(seen.B == 0, "nobody in the market, the lane or the canal can see onto B site (%d open lines)" % seen.B)
+	var cross := 0
+	for a in site_pts.A:
+		for b in site_pts.B:
+			if _clear(m, a, b):
+				cross += 1
+	check(cross == 0, "A site and B site cannot see each other (%d open lines)" % cross)
+	var spawn_lines := 0
+	for a in L.spawns.attack:
+		for d in L.spawns.defend:
+			if _clear(m, Vector3(a[0], 0, a[1]), Vector3(d[0], 0, d[1])):
+				spawn_lines += 1
+	check(spawn_lines == 0, "the two spawns cannot see each other (%d open lines)" % spawn_lines)
+	# Buy-phase barriers keep each team on its side: flood-fill the walkable grid with barriers as walls.
+	var reach := func(start: Vector2, side: String) -> Dictionary:
+		var blocked: Array = L.barriers[side]
+		var seen_c := {}
+		var todo := [Vector2i(roundi(start.x), roundi(start.y))]
+		while not todo.is_empty():
+			var c: Vector2i = todo.pop_back()
+			if seen_c.has(c):
+				continue
+			var x := float(c.x)
+			var z := float(c.y)
+			if not FoundryMap.is_walkable_point(x, z):
+				continue
+			var in_barrier := false
+			for b in blocked:
+				if absf(x - float(b[0])) <= float(b[2]) * 0.5 + 0.5 and absf(z - float(b[1])) <= float(b[3]) * 0.5 + 0.5:
+					in_barrier = true
+			if in_barrier:
+				continue
+			seen_c[c] = true
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				todo.append(c + d)
+		return seen_c
+	var atk: Dictionary = reach.call(Vector2(0, 42), "attack")
+	check(not atk.has(Vector2i(0, 30)) and atk.size() < 300, "attackers are held in their spawn during the buy phase (%d cells)" % atk.size())
+	var dfd: Dictionary = reach.call(Vector2(0, -42), "defend")
+	check(dfd.has(Vector2i(-34, -24)) and dfd.has(Vector2i(33, -22)), "defenders can set up on both sites in the buy phase")
+	check(not dfd.has(Vector2i(0, 4)) and not dfd.has(Vector2i(-42, 10)) and not dfd.has(Vector2i(38, 16)),
+		"but cannot reach the market, A long or B main")
+	# Total Lock and the smoke doorways use this map's doorways.
+	check(FoundryMap.snap_to_entrance(Vector3(-41, 0, -13.5)).snapped, "a smoke at A long's door snaps flush into it")
+	for k in ["A", "B", "Mid"]:
+		check(AbilityWorld.lock_area_for(L.lock_centres[k]) == k, "Total Lock picks %s from a tap there" % k)
+	# Look: floors and walls have their own textures, and the map has its baked floor shading.
+	check(FoundryDressing.FLOOR["a_long"] == "asphalt_02" and FoundryDressing.WALL["site_a"] == "red_brick_03",
+		"Monsoon is dressed in brick and asphalt, not Foundry's stucco")
+	check(ResourceLoader.exists(L.floor_ao), "Monsoon has its baked floor shading")
+	check(Footsteps.sound_for(Vector3(-17, 0, 3)) == "step_wood", "the tea house's wooden floor sounds like wood")
+	var ms: Dictionary = m.map.dressing_stats
+	check(int(ms.get("meshes", 0)) > 30, "the map is dressed (%d meshes)" % int(ms.get("meshes", 0)))
+	scene.queue_free()
+	await _wait(5)

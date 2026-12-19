@@ -282,7 +282,7 @@ func _effect_tests() -> void:
 	for n in w.effects.values():
 		if n is AbilityWorld.Barrier and n.spec.get("style", "") == "lock":
 			locks += 1
-	check(locks == AbilityWorld.LOCK_ENTRANCES["A"].size(), "a wall at each A entrance (%d)" % locks)
+	check(locks == FoundryMap.LAYOUT.lock_entrances["A"].size(), "a wall at each A entrance (%d)" % locks)
 	check(AbilityWorld.lock_area_for(Vector3(30, 0, -20)) == "B" and AbilityWorld.lock_area_for(Vector3(2, 0, 3)) == "Mid", "taps pick the nearest area")
 	await _wait(_secs_a(6.3))
 	locks = 0

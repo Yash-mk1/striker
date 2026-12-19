@@ -19,33 +19,15 @@ const TILE := {   # metres per texture repeat
 	"terracotta_tiles": 2.2, "stone_blocks": 2.0, "roof_tiles": 2.4, "wood_planks": 1.6,
 }
 # Lookup order matters where areas overlap (e.g. mid top runs into defender spawn).
-const AREA_ORDER := ["site_a", "site_b", "atk_spawn", "def_spawn", "courtyard", "a_link", "b_link", "a_link2", "b_link2", "a_link3", "b_link3",
-	"a_choke", "b_choke", "a_main", "b_main", "mid_s", "mid_n", "lobby_w", "lobby_e", "def_w", "def_e"]
+# The look of the map in play (MapLayouts: "dress_order", "floor", "wall", "wainscot"); FoundryMap.use() sets them.
+# Lookup order matters where areas overlap (e.g. mid top runs into defender spawn).
+static var AREA_ORDER: Array = MapLayouts.FOUNDRY.dress_order
 # Colour identity: A side = terracotta, B side = lavender, middle + links = cream.
-const FLOOR := {
-	"site_a": "terracotta_tiles", "site_b": "sandstone_tiles", "courtyard": "wood_floor",
-	"mid_s": "terracotta_tiles", "mid_n": "terracotta_tiles", "atk_spawn": "sandstone_tiles", "lobby_w": "sandstone_tiles",
-	"lobby_e": "sandstone_tiles", "a_main": "sandstone_tiles", "b_main": "sandstone_tiles", "a_choke": "sandstone_tiles",
-	"b_choke": "sandstone_tiles", "a_link": "wood_planks", "b_link": "wood_planks", "a_link2": "terracotta_tiles", "b_link2": "terracotta_tiles", "a_link3": "terracotta_tiles", "b_link3": "terracotta_tiles",
-	"def_spawn": "terracotta_tiles", "def_w": "sandstone_tiles", "def_e": "sandstone_tiles",
-}
-const WALL := {
-	"site_a": "stucco_terracotta", "site_b": "stucco_lavender", "courtyard": "stucco_cream",
-	"mid_s": "stucco_cream", "mid_n": "stucco_cream", "atk_spawn": "stucco_cream",
-	"lobby_w": "stucco_terracotta", "lobby_e": "stucco_lavender", "a_main": "stucco_terracotta",
-	"a_choke": "stucco_terracotta", "b_main": "stucco_lavender", "b_choke": "stucco_lavender", "a_link": "stucco_cream",
-	"b_link": "stucco_cream", "a_link2": "stucco_cream", "b_link2": "stucco_cream", "a_link3": "stucco_cream", "b_link3": "stucco_cream", "def_spawn": "stucco_lavender", "def_w": "stucco_terracotta", "def_e": "stucco_lavender",
-}
+static var FLOOR: Dictionary = MapLayouts.FOUNDRY.floor
+static var WALL: Dictionary = MapLayouts.FOUNDRY.wall
 # Lower band of the wall (height m, texture): bookshelves in the library, wood panelling in the mid halls,
 # sandstone blocks everywhere else.
-const WAINSCOT := {
-	"courtyard": [3.4, "_bookshelf"], "mid_s": [1.2, "dark_wood"], "mid_n": [1.2, "dark_wood"],
-	"a_main": [1.0, "stone_blocks"], "b_main": [1.0, "stone_blocks"], "site_a": [1.0, "stone_blocks"],
-	"site_b": [1.0, "stone_blocks"], "def_spawn": [1.0, "stone_blocks"], "atk_spawn": [1.0, "stone_blocks"],
-	"a_choke": [1.0, "stone_blocks"], "b_choke": [1.0, "stone_blocks"], "lobby_w": [1.0, "stone_blocks"],
-	"lobby_e": [1.0, "stone_blocks"], "def_w": [1.0, "stone_blocks"], "def_e": [1.0, "stone_blocks"],
-	"a_link": [1.0, "stone_blocks"], "b_link": [1.0, "stone_blocks"], "a_link2": [1.0, "stone_blocks"], "b_link2": [1.0, "stone_blocks"], "a_link3": [1.0, "stone_blocks"], "b_link3": [1.0, "stone_blocks"],
-}
+static var WAINSCOT: Dictionary = MapLayouts.FOUNDRY.wainscot
 const TRIM_H := 0.45        # cream cornice band under the roof line
 const TRIM_OUT := 0.07
 const WINDOW_ATLAS := "res://assets/textures/window_atlas/window_atlas.png"
@@ -65,7 +47,17 @@ static var _mat_cache: Dictionary = {}
 
 ## Baked contact shadow for the floor (tools/art/bake_floor_mask.gd + bake_floor_ao.py): floors darken into every
 ## wall base and crate. Sampled through UV2, so it costs one extra texture read and no extra draw call.
-const FLOOR_AO := "res://assets/textures/ao/foundry_floor_ao.png"
+static var FLOOR_AO: String = MapLayouts.FOUNDRY.floor_ao
+static var COVER_TEX: Dictionary = MapLayouts.FOUNDRY.cover_tex
+
+
+static func use(L: Dictionary) -> void:
+	AREA_ORDER = L.dress_order
+	FLOOR = L.floor
+	WALL = L.wall
+	WAINSCOT = L.wainscot
+	FLOOR_AO = L.floor_ao
+	COVER_TEX = L.cover_tex
 const AO_SHADE := Color(0.42, 0.35, 0.55)   # wall / crate base tint (multiplies the albedo): cool and dark, not grey
 
 
@@ -93,8 +85,10 @@ static func material(id: String) -> BaseMaterial3D:
 	var key := "%s@%d" % [id, Settings.quality]
 	if _mat_cache.has(key):
 		return _mat_cache[key]
+	if id.begins_with("ao:") and not id.contains("|"):   # the baked shadow layer differs per map
+		return material(id + "|" + FLOOR_AO)
 	if id.begins_with("ao:"):   # floor material + the baked contact-shadow layer (UV2 = position on the map)
-		var fm2: BaseMaterial3D = material(id.substr(3)).duplicate()
+		var fm2: BaseMaterial3D = material(id.substr(3).split("|")[0]).duplicate()
 		if Settings.quality >= 1 and ResourceLoader.exists(FLOOR_AO):
 			fm2.detail_enabled = true
 			fm2.detail_albedo = load(FLOOR_AO)
@@ -423,10 +417,8 @@ static func cover_texture(c: Array) -> String:
 	var z := float(c[1])
 	var area := area_of(x, z)
 	var tall := float(c[3]) >= 2.5
-	match area:
-		"site_a", "a_link", "a_link2", "a_link3", "def_w": return "stone_blocks"
-		"site_b", "b_link", "b_link2", "b_link3", "def_e": return "wood_planks"
-		"courtyard", "mid_s", "mid_n": return "dark_wood"
+	if COVER_TEX.has(area):
+		return COVER_TEX[area]
 	if x < -8.0:
 		return "stone_blocks"
 	if x > 8.0:

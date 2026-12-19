@@ -38,6 +38,7 @@ func _report(code: int) -> void:
 func _host() -> void:
 	Settings.player_name = "Host"
 	results.hosted = Net.host_room() == OK
+	Net.settings["map"] = "foundry"   # (the test walks to Foundry spots; a room picks a random map by default)
 	results.code = Net.room_code
 	while Net.players.size() < 2 and _secs() < 40:
 		await get_tree().create_timer(0.2).timeout

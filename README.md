@@ -2,7 +2,7 @@
 
 A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer).
 
-- **Bot Match** (main menu): full 5v5 on the original two-site map *Foundry*, against bots and with bot teammates.
+- **Bot Match** (main menu): full 5v5 on one of two original two-site maps, *Foundry* or *Monsoon* (or a random one), against bots and with bot teammates.
   Swiftplay (first to 5) or Standard (first to 13, side swap at 12, overtime win-by-2).
   Buy phase with spawn barriers, credits economy (win/loss streak/kill/plant bonuses, 9000 cap),
   Core carry/drop/plant (4 s) / defuse (7 s, half-way checkpoint) / detonation, weapon drops,
@@ -32,6 +32,29 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
    **1/2/3** or **Q/wheel** switch, **Tab** menu, **Esc** release mouse.
    To try the phone controls on PC: Project → Project Settings → Run → Main Run Args: `--touch`
    and enable *Input Devices → Pointing → Emulate Touch From Mouse*.
+
+## Maps
+Two original maps. Pick one (or Random map) under BOT MATCH on the main menu, or in your room as host (everyone
+plays the host's pick; it is kept if a friend rejoins).
+
+- **Foundry**: sunny old town. Sites A (west) and B (east), a library courtyard in the middle, mains up both
+  sides, bent covered links from the courtyard into each site, heaven paths from the defenders' spawn.
+- **Monsoon** (new): rain-washed brick quarter in the late afternoon. Three ways onto each site:
+  - A: **A Long** (a straight 8 m lane up the west side, long sightlines), **A Short** (market -> Tea House ->
+    up the short -> site, bent so the market can't see the site), and the **A Backstreet** from the defenders' spawn.
+  - B: **B Main** -> the covered **Garage** -> **B Gate** (twisty and close-range), the **Spice Arcade** ->
+    **B Window** (a narrow 2 m gap into the site's side), and the **B Backstreet**.
+  - Middle: the **Market** with a tall shrine (it blocks the long look from the canal down the market lane),
+    **Canal Walk** to the defenders, **Market Lane** to the attackers' **Station Yard**.
+  - Defenders can set up on both sites, the canal and the arcade in the buy phase, but not reach the market.
+  - Monsoon has its own look (red brick, painted plaster, asphalt streets, a low warm sun from the other side, more haze), its own
+    baked floor shading, callouts on the minimap and in the kill feed, bot routes and holds, smoke doorways and
+    Total Lock doors. Deathmatch works on both.
+- All of a map's data (walkable areas, callouts, cover, bot waypoints, holds, doorways, barriers and its look)
+  is one dictionary in `scripts/world/maps/map_layouts.gd`; `FoundryMap.use(id)` switches to it before the
+  match builds the map. Tests check every Monsoon route, edge and hold, that the market can't see either site,
+  that the sites and spawns can't see each other, that the buy-phase barriers hold, and play a full bots-only
+  match on it.
 
 ## Guns
 Ten buyable guns. Prices in credits; damage is body / head per bullet at close range.

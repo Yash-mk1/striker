@@ -30,6 +30,8 @@ const RESKIN := {
 
 
 static func _skin(tex: String) -> String:
+	if FoundryMap.MAP_ID != "foundry":   # (Monsoon keeps its brick and metal)
+		return tex
 	if tex.begins_with("far_"):
 		return "far_" + str(RESKIN.get(tex.substr(4), tex.substr(4)))
 	return str(RESKIN.get(tex, tex))
@@ -78,10 +80,13 @@ static func build(map: FoundryMap, root: Node3D) -> void:
 	var props := Node3D.new()
 	props.name = "Props"
 	root.add_child(props)
-	_furnace_hall(b, props)
-	_loading_dock(b, props)
-	_library(b, props)
-	_halls_and_spawns(b, props)
+	if FoundryMap.LAYOUT.props == "monsoon":
+		_monsoon(b, props)
+	else:
+		_furnace_hall(b, props)
+		_loading_dock(b, props)
+		_library(b, props)
+		_halls_and_spawns(b, props)
 	_surroundings(b, props)
 	for key in b:
 		var batch: FoundryDressing.Batch = b[key]
@@ -255,6 +260,40 @@ static func _halls_and_spawns(b: Dictionary, root: Node3D) -> void:
 	_light(root, Vector3(0, 4.0, 45), Color(1.0, 0.75, 0.5), 1.2, 12.0)
 
 
+# ------------------------------------------------------------------ Monsoon
+## Monsoon's lamps and spawn rooms: warm wall lamps down the long streets and the canal, strip lights in the
+## garage, the same spawn-room kit as Foundry (floodlights, control screens, lockers).
+static func _monsoon(b: Dictionary, root: Node3D) -> void:
+	for z in [20.0, 8.0, -4.0]:          # A long, west wall
+		_glow(b, "warm", Vector3(-45.93, 2.7, z), Vector3(0.12, 0.35, 0.5))
+	for z in [22.0, 12.0]:               # B main, east wall
+		_glow(b, "warm", Vector3(41.93, 2.7, z), Vector3(0.12, 0.35, 0.5))
+	for z in [-14.0, -20.0, -26.0, -32.0]:   # canal walk, both walls
+		for x in [-3.93, 3.93]:
+			_glow(b, "warm", Vector3(x, 2.6, z), Vector3(0.12, 0.35, 0.5))
+	for z in [18.0, 24.0]:               # market lane
+		for x in [4.07, 11.93]:
+			_glow(b, "warm", Vector3(x, 2.6, z), Vector3(0.12, 0.35, 0.5))
+	for spec in [[-11.93, 10.0], [-11.93, -4.0], [11.93, 8.0], [11.93, -5.0]]:   # market walls
+		_glow(b, "warm", Vector3(spec[0], 3.0, spec[1]), Vector3(0.12, 0.4, 0.6))
+	for x in [29.0, 34.0, 39.0]:          # garage strip lights under the roof
+		_glow(b, "blue", Vector3(x, 4.85, 0.0), Vector3(2.4, 0.08, 0.25))
+	# Attacker spawn: floodlights on the wall tops.
+	for x in [-6.0, 6.0]:
+		_box(b, "rusty_metal_sheet", Vector3(x, 6.0, 48.6), Vector3(0.2, 2.0, 0.2))
+		_glow(b, "warm", Vector3(x, 7.05, 48.3), Vector3(1.0, 0.4, 0.2))
+	# Defender spawn: control room screens + lockers on the back wall (z = -48).
+	for i in 4:
+		_glow(b, "blue", Vector3(-5.4 + i * 3.6, 2.4, -47.92), Vector3(2.6, 1.3, 0.04))
+		_box(b, "rusty_metal_sheet", Vector3(-5.4 + i * 3.6, 2.4, -47.97), Vector3(2.8, 1.5, 0.06))
+	for i in 6:
+		_box(b, "green_metal_rust", Vector3(-7.85, 1.0, -46.0 + i * 0.8), Vector3(0.3, 2.0, 0.75))
+	_light(root, Vector3(0, 3.0, -45), Color(0.5, 0.8, 1.0), 1.4, 12.0)
+	_light(root, Vector3(0, 4.0, 45), Color(1.0, 0.75, 0.5), 1.2, 12.0)
+	_light(root, Vector3(-2, 3.4, 4), Color(1.0, 0.72, 0.45), 1.2, 14.0)     # market
+	_light(root, Vector3(34, 4.0, 0), Color(0.6, 0.8, 1.0), 1.0, 10.0)      # garage
+
+
 # ------------------------------------------------------------------ beyond the walls
 ## Ground around the map and low-detail factory silhouettes, so the intro flyover and the
 ## view over the walls show an industrial district instead of the sky photo's ground.
@@ -322,13 +361,13 @@ static func _surroundings(b: Dictionary, root: Node3D) -> void:
 	g.position = Vector3(0, -0.02, 0)
 	var gm := FoundryDressing.material("sandstone_tiles").duplicate() as BaseMaterial3D
 	gm.uv1_scale = Vector3(60, 60, 1)
-	gm.albedo_color = Color(0.9, 0.86, 0.84)
+	gm.albedo_color = FoundryMap.LAYOUT.light.ground
 	g.material_override = gm
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(g)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
-	var texs := ["stucco_terracotta", "stucco_lavender", "stucco_cream", "stucco_terracotta", "stucco_lavender"]
+	var texs: Array = FoundryMap.LAYOUT.light.far
 	for i in 22:
 		var a := TAU * i / 22.0 + rng.randf_range(-0.08, 0.08)
 		var dist := rng.randf_range(72.0, 110.0)
@@ -352,33 +391,34 @@ static func lighting(map: FoundryMap) -> void:
 	if we == null:
 		return
 	var env := we.environment
+	var L: Dictionary = FoundryMap.LAYOUT.light
 	var sky_mat := PanoramaSkyMaterial.new()
 	sky_mat.panorama = load(SKY)
-	sky_mat.energy_multiplier = 1.0
+	sky_mat.energy_multiplier = float(L.sky_energy)
 	env.sky.sky_material = sky_mat
 	# Bright blue-sky ambient with a lavender tint in the shade: warm sun against cool shadows.
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.6, 0.62, 0.9)
-	env.ambient_light_energy = 0.52
+	env.ambient_light_color = L.ambient
+	env.ambient_light_energy = float(L.ambient_energy)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.92
+	env.tonemap_exposure = float(L.exposure)
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.95, 0.82, 0.76)
-	env.fog_density = 0.0024
+	env.fog_light_color = L.fog
+	env.fog_density = float(L.fog_density)
 	env.fog_sky_affect = 0.0
 	env.glow_enabled = Settings.quality >= 2
 	env.glow_intensity = 0.4
 	env.glow_hdr_threshold = 1.1
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.2
-	env.adjustment_contrast = 1.1
+	env.adjustment_saturation = float(L.saturation)
+	env.adjustment_contrast = float(L.contrast)
 	# Sun: high and warm, but low enough that walls still throw readable shadows.
-	var az := deg_to_rad(58.7)
-	var el := deg_to_rad(42.0)
+	var az := deg_to_rad(float(L.sun_az))
+	var el := deg_to_rad(float(L.sun_el))
 	var to_sun := Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
 	var sun := map.sun
 	sun.basis = Basis.looking_at(-to_sun, Vector3.UP)
-	sun.light_color = Color(1.0, 0.88, 0.68)
-	sun.light_energy = 1.55
+	sun.light_color = L.sun_color
+	sun.light_energy = float(L.sun_energy)
 	Settings.apply_sun(sun)

@@ -52,6 +52,7 @@ func _wait_until(cond: Callable, limit: float) -> bool:
 func _host() -> void:
 	Settings.player_name = "Host"
 	check(Net.host_room() == OK, "room hosted")
+	Net.settings["map"] = "foundry"   # (the test walks to Foundry spots; a room picks a random map by default)
 	check(await _wait_until(func(): return Net.players.size() == 2, 40), "friend joined the room")
 	if not failed.is_empty():
 		_report()

@@ -453,7 +453,7 @@ func _activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 				return false
 			kit.consume(slot)
 			var area := lock_area_for(lt[0])
-			for e in LOCK_ENTRANCES[area]:
+			for e in FoundryMap.LAYOUT.lock_entrances[area]:
 				var ent: Array = FoundryMap.ENTRANCES[e]
 				var w := float(ent[3]) + 1.0
 				spawn({"kind": "wall", "pos": Vector3(ent[0], 0.0, ent[1]), "yaw": float(ent[2]), "segments": 3,
@@ -485,13 +485,10 @@ func _clear_doorway(centre: Vector3, yaw: float, width: float) -> void:
 		b.global_position = dest
 
 
-## Total Lock: which entrances (indices into FoundryMap.ENTRANCES) each area closes.
-const LOCK_ENTRANCES := {"A": [1, 4, 10], "B": [3, 5, 11], "Mid": [6, 7, 8, 9]}
-
-
+## Total Lock: which entrances (indices into FoundryMap.ENTRANCES) each area closes: the layout's "lock_entrances".
 ## The area (A, B or Mid) a tapped map point belongs to: the closest of the three centres.
 static func lock_area_for(p: Vector3) -> String:
-	var centres := {"A": Vector3(-32, 0, -16), "B": Vector3(32, 0, -16), "Mid": Vector3(0, 0, 0)}
+	var centres: Dictionary = FoundryMap.LAYOUT.lock_centres
 	var best := "Mid"
 	var bd := INF
 	for k in centres:

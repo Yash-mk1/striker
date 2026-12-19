@@ -4,6 +4,7 @@ extends Control
 var _mode := "swiftplay"
 var _side := "random"
 var _diff := "normal"
+var _map := "random"
 var _agent := ""
 var _groups: Dictionary = {}
 
@@ -68,6 +69,7 @@ func _ready() -> void:
 	col.add_child(_choice("mode", [["swiftplay", "Swiftplay"], ["standard", "Standard"], ["deathmatch", "Deathmatch"]], _mode))
 	col.add_child(_choice("side", [["attack", "Attack"], ["defend", "Defend"], ["random", "Random"]], _side))
 	col.add_child(_choice("diff", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], _diff))
+	col.add_child(_choice("map", [["foundry", "Foundry"], ["monsoon", "Monsoon"], ["random", "Random map"]], _map))
 	col.add_child(_section("MORE"))
 	col.add_child(_big_button("PLAY WITH FRIENDS", Color(0.85, 0.55, 0.2), func():
 		LoadingScreen.go(get_tree(), "res://scenes/lobby.tscn")))
@@ -212,13 +214,16 @@ func _set_choice(key: String, v: String) -> void:
 		_side = v
 	elif key == "agent":
 		_agent = v
+	elif key == "map":
+		_map = v
 	else:
 		_diff = v
 
 
 func _start_match() -> void:
 	Net.leave()
-	GameData.match_setup = {"mode": _mode, "side": _side, "difficulty": _diff, "human": true, "human_name": Settings.player_name, "agent": _agent}
+	GameData.match_setup = {"mode": _mode, "side": _side, "difficulty": _diff, "human": true, "human_name": Settings.player_name, "agent": _agent,
+		"map": MapLayouts.resolve(_map)}
 	LoadingScreen.go(get_tree(), "res://scenes/match.tscn")
 
 

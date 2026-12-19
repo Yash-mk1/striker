@@ -113,7 +113,7 @@ static func _sova(bot, m, kit, side, ai, fighting, tdist) -> void:
 		elif side == MatchRules.Side.DEFEND and ai._spotted_site != "" and m.elapsed > 15.0:
 			lock_at = ai._spotted_site
 		if lock_at != "":
-			var centre: Vector3 = {"A": Vector3(-32, 0, -16), "B": Vector3(32, 0, -16), "Mid": Vector3.ZERO}[lock_at]
+			var centre: Vector3 = FoundryMap.LAYOUT.lock_centres[lock_at]
 			_use(bot, m, "X", {"targets": [centre]}, "scout_ult")
 			return
 	if kit.can_use("E"):
@@ -121,7 +121,7 @@ static func _sova(bot, m, kit, side, ai, fighting, tdist) -> void:
 			_use(bot, m, "E", _aim_at(bot, _site_point(m, ai)), "sova_recon")
 			return
 		if side == MatchRules.Side.DEFEND and m.elapsed > 10.0:
-			var main: Vector3 = m.map.wp("a_main_mid" if randf() < 0.5 else "b_main_mid")
+			var main: Vector3 = m.map.wp(FoundryMap.LAYOUT.recon[0 if randf() < 0.5 else 1])
 			_use(bot, m, "E", _aim_at(bot, main), "sova_recon")
 			return
 	# Seeker: fire it toward an enemy we know about but can't see, or mid-fight.

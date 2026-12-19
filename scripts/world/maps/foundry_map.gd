@@ -1,9 +1,9 @@
 class_name FoundryMap
 extends Node3D
-## "Foundry": an original two-site competitive map.
-## The layout is defined as walkable rectangles; walls are generated as the
+## Builds a two-site competitive map: "Foundry" (the first one, drawn below) or any other layout in MapLayouts
+## (Monsoon). The layout is defined as walkable rectangles; walls are generated as the
 ## complement on a 2 m grid, so geometry, bot waypoints and the minimap all
-## come from the same data.
+## come from the same data. FoundryMap.use(id) picks the layout before a match builds it.
 ##
 ##          Defender spawn (north, -Z)
 ##     def_w ──┘   mid_n   └── def_e
@@ -16,146 +16,42 @@ extends Node3D
 
 const SITE_ENTRY_WIDTH := 8.0   # = 2 x controller smoke radius (Smokes / Veil, 4 m)
 
-const BOUNDS := Rect2(-50, -50, 100, 100)
+# The layout in play (see MapLayouts). These read like constants everywhere (FoundryMap.AREAS, ...); FoundryMap.use()
+# swaps them all to another map before a match builds it. Foundry is the default.
+static var MAP_ID := "foundry"
+static var LAYOUT: Dictionary = MapLayouts.FOUNDRY
+static var BOUNDS: Rect2 = LAYOUT.bounds
+static var AREAS: Dictionary = LAYOUT.areas
+static var CALLOUTS: Dictionary = LAYOUT.callouts
+# [center x, center z, size x, height, size z]
+static var COVER: Array = LAYOUT.cover
+# Ledges Vatic and Deon can teleport onto.
+static var PERCHES: Array = LAYOUT.perches
+# Plant zones in XZ: [x0, x1, z0, z1]
+static var PLANT_ZONES: Dictionary = LAYOUT.plant_zones
+static var WAYPOINTS: Dictionary = LAYOUT.waypoints
+static var EDGES: Array = LAYOUT.edges
+# Hold spots: [waypoint, look-at x, look-at z]
+static var DEFENSE_HOLDS: Dictionary = LAYOUT.defense_holds
+static var POST_PLANT_HOLDS: Dictionary = LAYOUT.post_plant_holds
+static var STAGING: Dictionary = LAYOUT.staging
+static var SITE_WAYPOINT: Dictionary = LAYOUT.site_waypoint
+static var PLANT_WAYPOINT: Dictionary = LAYOUT.plant_waypoint
+# Everyone starts in their own spawn room.
+static var SPAWNS: Dictionary = LAYOUT.spawns
+# Every way into a site or the middle, where a smoke or Shifa wall should sit flush:
+# [centre x, centre z, wall yaw (0 = wall runs along X, PI/2 = along Z), opening width].
+static var ENTRANCES: Array = LAYOUT.entrances
+## What each doorway in ENTRANCES is called (same order).
+static var ENTRANCE_NAMES: Array = LAYOUT.entrance_names
+# Rooms with a ceiling (drawn by FoundryDressing: wooden underside + tiled roof).
+static var ROOFED: Array = LAYOUT.roofed
+# Buy-phase barriers: [center x, center z, size x, size z]. Each team waits behind its own until the round starts.
+static var BARRIERS: Dictionary = LAYOUT.barriers
+
 const CELL := 2.0
 const WALL_HEIGHT := 5.0
-
-# name: [x0, x1, z0, z1]
-const AREAS := {
-	"atk_spawn": [-10, 10, 36, 48],
-	"lobby_w": [-36, -10, 34, 44],
-	"a_main": [-36, -26, 2, 44],
-	"a_choke": [-34, -26, -6, 2],
-	"lobby_e": [10, 36, 34, 44],
-	"b_main": [26, 36, 2, 44],
-	"b_choke": [26, 34, -6, 2],
-	"mid_s": [-4, 4, 10, 36],
-	"courtyard": [-10, 10, -10, 10],
-	"mid_n": [-4, 4, -36, -10],
-	# Links are bent twice: from the courtyard you step into a small arch hall, turn north up a narrow covered
-	# passage, then turn west into the site. No sightline runs from mid into a site (or from site to site).
-	"a_link": [-22, -16, -24, -16],
-	"a_link3": [-16, -12, -24, -10],
-	"a_link2": [-16, -10, -10, -4],
-	"b_link": [16, 22, -24, -16],
-	"b_link3": [12, 16, -24, -10],
-	"b_link2": [10, 16, -10, -4],
-	"site_a": [-42, -22, -28, -6],
-	"site_b": [22, 42, -28, -6],
-	"def_spawn": [-10, 10, -48, -30],
-	"def_w": [-30, -10, -38, -28],
-	"def_e": [10, 30, -38, -28],
-}
-
-const CALLOUTS := {
-	"atk_spawn": "Attacker Spawn", "lobby_w": "A Lobby", "a_main": "A Main", "lobby_e": "B Lobby",
-	"b_main": "B Main", "mid_s": "Mid Bottom", "courtyard": "Courtyard", "mid_n": "Mid Top",
-	"a_link": "A Link", "b_link": "B Link", "a_link2": "A Arch", "b_link2": "B Arch", "a_link3": "A Passage", "b_link3": "B Passage", "site_a": "A Site", "site_b": "B Site",
-	"def_spawn": "Defender Spawn", "def_w": "A Heaven Path", "def_e": "B Heaven Path",
-	"a_choke": "A Main Choke", "b_choke": "B Main Choke",
-}
-
-# [center x, center z, size x, height, size z]
-const COVER := [
-	[-29, -18, 2.4, 1.3, 2.4], [-38, -10, 2.0, 2.0, 2.0], [-26, -24, 3.0, 1.2, 1.5],
-	[-38, -24, 1.5, 2.6, 1.5], [-27, -10, 1.2, 1.2, 1.2],
-	[29, -18, 2.4, 1.3, 2.4], [38, -10, 2.0, 2.0, 2.0], [26, -24, 3.0, 1.2, 1.5],
-	[38, -24, 1.5, 2.6, 1.5], [27, -10, 1.2, 1.2, 1.2],
-	# Library centre: tiger statue = marble plinth + the tiger's body (same 3x3 m footprint as before).
-	[0, 0, 3.0, 1.4, 3.0], [0, 0.1, 1.6, 3.95, 2.2], [-7, 1, 1.5, 1.5, 1.5], [7, -1, 1.5, 1.5, 1.5],
-	[-33, 22, 1.6, 1.6, 1.6], [-29, 6, 2.0, 1.2, 1.2],
-	[33, 22, 1.6, 1.6, 1.6], [29, 6, 2.0, 1.2, 1.2],
-	[2.3, -22, 3.0, 1.2, 0.6], [-2.4, 22, 3.0, 1.2, 0.6],
-	[-20, 35.5, 1.4, 1.4, 1.4], [20, 35.5, 1.4, 1.4, 1.4],
-]
-
-# Plant zones in XZ: [x0, x1, z0, z1]
-const PERCHES := [[-37.0, -21.0], [37.0, -21.0], [-27.0, -26.5], [27.0, -26.5]]
-
-const PLANT_ZONES := {"A": [-40, -24, -26, -8], "B": [24, 40, -26, -8]}
-
-const WAYPOINTS := {
-	"atk_spawn": [0, 42], "lobby_w": [-22, 39], "a_main_s": [-31, 39], "a_main_mid": [-31, 20],
-	"a_main_n": [-31, 2], "a_site_entry": [-31, -8], "a_site": [-32, -14], "a_plant": [-33, -17],
-	"a_site_back": [-30, -25], "a_site_w": [-40, -16], "a_site_e": [-25, -15],
-	"a_link_g": [-22, -20], "a_link_w": [-18, -20], "a_link_m": [-14, -20], "a_link_e": [-13, -7],
-	"courtyard": [0, 6], "court_w": [-7, -7], "court_e": [7, -7], "court_n": [0, -8],
-	"mid_s_low": [0, 15], "mid_s_high": [0, 30], "mid_n_low": [0, -15], "mid_n_high": [0, -26],
-	"def_spawn": [0, -40], "def_w_e": [-14, -33], "def_w_w": [-28, -33],
-	"lobby_e": [22, 39], "b_main_s": [31, 39], "b_main_mid": [31, 20],
-	"b_main_n": [31, 2], "b_site_entry": [31, -8], "b_site": [32, -14], "b_plant": [33, -17],
-	"b_site_back": [30, -25], "b_site_e": [40, -16], "b_site_w": [25, -15],
-	"b_link_g": [22, -20], "b_link_e": [18, -20], "b_link_m": [14, -20], "b_link_w": [13, -7],
-	"def_e_w": [14, -33], "def_e_e": [28, -33],
-}
-
-const EDGES := [
-	["atk_spawn", "lobby_w"], ["lobby_w", "a_main_s"], ["a_main_s", "a_main_mid"], ["a_main_mid", "a_main_n"],
-	["a_main_n", "a_site_entry"], ["a_site_entry", "a_site"], ["a_site", "a_plant"], ["a_site", "a_site_back"],
-	["a_site", "a_site_w"], ["a_site", "a_site_e"], ["a_plant", "a_site_back"], ["a_plant", "a_site_w"],
-	["a_site_e", "a_link_g"], ["a_link_g", "a_link_w"], ["a_link_w", "a_link_m"], ["a_link_m", "a_link_e"], ["a_link_e", "court_w"], ["court_w", "courtyard"],
-	["courtyard", "mid_s_low"], ["mid_s_low", "mid_s_high"], ["mid_s_high", "atk_spawn"],
-	["court_w", "court_n"], ["court_n", "mid_n_low"], ["mid_n_low", "mid_n_high"], ["mid_n_high", "def_spawn"],
-	["def_spawn", "def_w_e"], ["def_w_e", "def_w_w"], ["def_w_w", "a_site_back"],
-	["atk_spawn", "lobby_e"], ["lobby_e", "b_main_s"], ["b_main_s", "b_main_mid"], ["b_main_mid", "b_main_n"],
-	["b_main_n", "b_site_entry"], ["b_site_entry", "b_site"], ["b_site", "b_plant"], ["b_site", "b_site_back"],
-	["b_site", "b_site_e"], ["b_site", "b_site_w"], ["b_plant", "b_site_back"], ["b_plant", "b_site_e"],
-	["b_site_w", "b_link_g"], ["b_link_g", "b_link_e"], ["b_link_e", "b_link_m"], ["b_link_m", "b_link_w"], ["b_link_w", "court_e"], ["court_e", "courtyard"],
-	["court_e", "court_n"], ["def_spawn", "def_e_w"], ["def_e_w", "def_e_e"], ["def_e_e", "b_site_back"],
-]
-
-# Hold spots: [waypoint, look-at x, look-at z]
-const DEFENSE_HOLDS := {
-	"A": [["a_site_back", -31, -6], ["a_site_w", -31, -4], ["a_site_e", -19, -20]],
-	"B": [["b_site_back", 31, -6], ["b_site_e", 31, -4], ["b_site_w", 19, -20]],
-	"mid": [["mid_n_low", 0, 12]],
-}
-const POST_PLANT_HOLDS := {
-	"A": [["a_site_entry", -33, -17], ["a_link_w", -33, -17], ["a_site_w", -24, -24], ["a_main_n", -31, -14]],
-	"B": [["b_site_entry", 33, -17], ["b_link_e", 33, -17], ["b_site_e", 24, -24], ["b_main_n", 31, -14]],
-}
-const STAGING := {"A": "a_main_n", "B": "b_main_n"}
-const SITE_WAYPOINT := {"A": "a_site", "B": "b_site"}
-const PLANT_WAYPOINT := {"A": "a_plant", "B": "b_plant"}
-
-# Everyone starts in their own spawn room. Defenders mirror the attackers at the north end.
-const SPAWNS := {
-	"attack": [[-6, 43], [-3, 41], [0, 43], [3, 41], [6, 43]],
-	"defend": [[-6, -43], [-3, -41], [0, -43], [3, -41], [6, -43]],
-}
-# Every way into a site or the courtyard, where a smoke or Shifa wall should sit flush:
-# [centre x, centre z, wall yaw (0 = wall runs along X, PI/2 = along Z), opening width].
-const ENTRANCES := [
-	[-30, 1.5, 0.0, 8.0], [30, 1.5, 0.0, 8.0],            # A / B main choke (where attackers come out of main)
-	[-30, -6.0, 0.0, 8.0], [30, -6.0, 0.0, 8.0],          # main choke -> site
-	[-22, -20.0, PI * 0.5, 8.0], [22, -20.0, PI * 0.5, 8.0],  # link -> site
-	[-10, -7.0, PI * 0.5, 6.0], [10, -7.0, PI * 0.5, 6.0],    # link -> courtyard
-	[0, -10.0, 0.0, 8.0], [0, 10.0, 0.0, 8.0],            # mid top / mid bottom -> courtyard
-	[-26, -28.0, 0.0, 8.0], [26, -28.0, 0.0, 8.0],        # heaven path -> site
-]
 const SNAP_RADIUS := 4.5
-## What each doorway in ENTRANCES is called (same order).
-const ENTRANCE_NAMES := [
-	"A Main Choke", "B Main Choke", "A Site: Main Door", "B Site: Main Door",
-	"A Site: Link Door", "B Site: Link Door", "Courtyard: A Door", "Courtyard: B Door",
-	"Courtyard: Top Door", "Courtyard: Bottom Door", "A Site: Heaven Door", "B Site: Heaven Door",
-]
-
-# Rooms with a ceiling (drawn by FoundryDressing: wooden underside + tiled roof): Haven-style covered passages,
-# spawns and lobbies. Sites, the courtyard and the long mains stay open to the sky.
-const ROOFED := ["a_link", "a_link2", "a_link3", "b_link", "b_link2", "b_link3", "def_w", "def_e", "a_choke", "b_choke",
-	"atk_spawn", "def_spawn", "lobby_w", "lobby_e"]
-
-# Buy-phase barriers: [center x, center z, size x, size z]. Each team waits in its own spawn
-# behind its own barriers (red for attackers, blue for defenders) until the round starts.
-const BARRIERS := {
-	"attack": [[-10.25, 40, 0.5, 8], [10.25, 40, 0.5, 8], [0, 35.75, 8, 0.5]],
-	# The defenders' barrier is pushed out to where the attackers enter: across both
-	# main chokes, both links and mid top, so defenders can hold sites and heaven paths in the
-	# buy phase but never reach the courtyard. Each span is one 8 m entrance (links are 6 m).
-	"defend": [[-30, 1.5, 8, 0.5], [30, 1.5, 8, 0.5], [0, -10.25, 8, 0.5],
-			[-10.25, -7, 0.5, 6], [10.25, -7, 0.5, 6]],
-}
 
 var sun: DirectionalLight3D
 var graph := AStar3D.new()
@@ -171,7 +67,34 @@ static var plain := false           # true = keep the grey prototype look (debug
 
 
 static func is_statue_cover(c: Array) -> bool:
-	return absf(float(c[0])) < 0.01 and absf(float(c[1])) < 0.5
+	return bool(LAYOUT.get("statue", false)) and absf(float(c[0])) < 0.01 and absf(float(c[1])) < 0.5
+
+
+## Switches every layout table (FoundryMap.AREAS, WAYPOINTS, ... and the look in FoundryDressing) to map `id`.
+## Call before FoundryMap.new().build(); a match does it from its setup ("map").
+static func use(id: String) -> void:
+	var L := MapLayouts.get_layout(id)
+	MAP_ID = str(L.id)
+	LAYOUT = L
+	BOUNDS = L.bounds
+	AREAS = L.areas
+	CALLOUTS = L.callouts
+	COVER = L.cover
+	PERCHES = L.perches
+	PLANT_ZONES = L.plant_zones
+	WAYPOINTS = L.waypoints
+	EDGES = L.edges
+	DEFENSE_HOLDS = L.defense_holds
+	POST_PLANT_HOLDS = L.post_plant_holds
+	STAGING = L.staging
+	SITE_WAYPOINT = L.site_waypoint
+	PLANT_WAYPOINT = L.plant_waypoint
+	SPAWNS = L.spawns
+	ENTRANCES = L.entrances
+	ENTRANCE_NAMES = L.entrance_names
+	ROOFED = L.roofed
+	BARRIERS = L.barriers
+	FoundryDressing.use(L)
 
 
 func build() -> void:
@@ -211,7 +134,7 @@ func build() -> void:
 	for c in COVER:
 		var mat: Material = _mats["crate"] if c[3] < 2.5 else _mats["wall_dark"]
 		proto_visuals.append(WorldStyle.static_box(self, Vector3(c[0], c[3] * 0.5, c[1]), Vector3(c[2], c[3], c[4]), mat))
-	# Ledges Vatic and Deon can teleport onto (one on each site's outer edge, one in each heaven path).
+	# Ledges Vatic and Deon can teleport onto (on each site and in each back path to a site).
 	for pr in PERCHES:
 		Perch.make(self, Vector2(pr[0], pr[1]), Vector3(2.6, 2.8, 2.6))
 	_labels()
@@ -277,8 +200,7 @@ static func is_walkable_point(x: float, z: float) -> bool:
 
 
 static func area_at(pos: Vector3) -> String:
-	for k in ["site_a", "site_b", "atk_spawn", "def_spawn", "courtyard", "a_link", "b_link", "a_link2", "b_link2", "a_link3", "b_link3",
-			"a_main", "b_main", "mid_s", "mid_n", "lobby_w", "lobby_e", "def_w", "def_e"]:
+	for k in LAYOUT.area_order:
 		var r: Array = AREAS[k]
 		if pos.x >= r[0] and pos.x <= r[1] and pos.z >= r[2] and pos.z <= r[3]:
 			return k
@@ -344,14 +266,14 @@ func _build_walls() -> void:
 
 
 func _labels() -> void:
-	for spec in [["A", Vector3(-42.0, 3.2, -17), 90], ["B", Vector3(42.0, 3.2, -17), -90]]:
+	for spec in LAYOUT.site_labels:
 		var l := Label3D.new()
 		l.text = spec[0]
 		l.font_size = 420
 		l.outline_size = 24
 		l.pixel_size = 0.01
 		l.modulate = Color(1, 0.85, 0.4)
-		l.position = spec[1] + Vector3(0.05 if spec[0] == "A" else -0.05, 0, 0)
+		l.position = spec[1]
 		l.rotation_degrees.y = spec[2]
 		add_child(l)
 	for k in CALLOUTS:

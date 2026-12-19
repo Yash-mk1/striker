@@ -23,7 +23,7 @@ var online := false
 var hosting := false
 var room_code := ""
 var players: Dictionary = {}          # peer id -> {name, team}
-var settings := {"mode": "swiftplay", "difficulty": "normal", "side": "random"}
+var settings := {"mode": "swiftplay", "difficulty": "normal", "side": "random", "map": "random"}
 var rooms: Dictionary = {}            # code -> {ip, name, n, open, seen}
 var cur_match: Node = null                # current MatchManager (set by the match scene)
 var match_overrides: Dictionary = {}      # optional rule overrides (used by tests)
@@ -175,6 +175,7 @@ func start_match() -> void:
 		_: team0_start = MatchRules.Side.ATTACK if rng.randf() < 0.5 else MatchRules.Side.DEFEND
 	var cfg := {
 		"mode": settings.mode, "difficulty": settings.difficulty, "team0_start": team0_start,
+		"map": MapLayouts.resolve(str(settings.get("map", "random")), rng),
 		"roster": DeathmatchManager.build_roster_ffa(humans, int(GameData.mode("deathmatch").get("players", 8)), rng) \
 			if GameData.mode(str(settings.mode)).get("free_for_all", false) else MatchManager.build_roster(humans, TEAM_SIZE, rng),
 		"overrides": match_overrides,

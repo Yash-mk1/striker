@@ -68,9 +68,9 @@ func on_round_start() -> void:
 
 func on_enemy_spotted(pos: Vector3) -> void:
 	var area := FoundryMap.area_at(pos)
-	if area in ["site_a", "a_main", "a_link", "a_link2", "a_link3", "lobby_w"]:
+	if area in FoundryMap.LAYOUT.side_areas.A:
 		_spotted_site = "A"
-	elif area in ["site_b", "b_main", "b_link", "b_link2", "b_link3", "lobby_e"]:
+	elif area in FoundryMap.LAYOUT.side_areas.B:
 		_spotted_site = "B"
 
 
@@ -183,7 +183,7 @@ func _think_attack(elapsed: float, time_left: float) -> void:
 				lurk = false
 			var tag := ("lurk" if lurk else "stage") + "_" + stage_site
 			if b.order.get("tag") != tag:
-				var p := map.wp("a_link_e" if target_site == "A" else "b_link_w") if lurk else stage
+				var p := map.wp(FoundryMap.LAYOUT.lurk[target_site]) if lurk else stage
 				b.set_order({"type": "hold", "tag": tag, "pos": _jitter(p, 2.0),
 					"look": map.wp(FoundryMap.SITE_WAYPOINT[stage_site])})
 		idx += 1

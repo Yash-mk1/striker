@@ -22,6 +22,7 @@ var mode_id := "swiftplay"
 var mode: Dictionary = {}
 var difficulty: Dictionary = {}
 var map: FoundryMap
+var map_id := "foundry"          # which layout (MapLayouts) this match is played on
 var spike: Spike
 var stats: Array[CombatantStats] = []
 var bodies: Dictionary = {}          # stats.id -> Node3D (Player or BotCombatant)
@@ -99,6 +100,8 @@ func setup(cfg: Dictionary) -> void:
 			"defend": team0_start = MatchRules.Side.DEFEND
 			_: team0_start = MatchRules.Side.ATTACK if rng.randf() < 0.5 else MatchRules.Side.DEFEND
 
+	map_id = MapLayouts.resolve(str(cfg.get("map", "foundry")))
+	FoundryMap.use(map_id)
 	map = FoundryMap.new()
 	map.name = "Map"
 	add_child(map)

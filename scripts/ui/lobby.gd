@@ -316,9 +316,12 @@ func _build_room() -> void:
 		_content.add_child(_setting_row("mode", [["swiftplay", "Swiftplay"], ["standard", "Standard"], ["deathmatch", "Deathmatch"]]))
 		_content.add_child(_setting_row("difficulty", [["easy", "Easy bots"], ["normal", "Normal bots"], ["hard", "Hard bots"]]))
 		_content.add_child(_setting_row("side", [["attack", "Team A attacks"], ["defend", "Team A defends"], ["random", "Random"]]))
+		_content.add_child(_setting_row("map", [["foundry", "Foundry"], ["monsoon", "Monsoon"], ["random", "Random map"]]))
 		_content.add_child(_button("START MATCH", func(): Net.start_match(), Color(1, 0.33, 0.3), 76))
 	else:
-		_content.add_child(_label("Mode: %s   •   Bots: %s" % [str(Net.settings.mode).capitalize(), str(Net.settings.difficulty).capitalize()], 18))
+		var map_s := str(Net.settings.get("map", "random"))
+		_content.add_child(_label("Mode: %s   •   Bots: %s   •   Map: %s" % [str(Net.settings.mode).capitalize(), str(Net.settings.difficulty).capitalize(),
+			"Random" if map_s == "random" else MapLayouts.map_name(map_s)], 18))
 	_content.add_child(_button("LEAVE ROOM", func():
 		Net.leave()
 		_view = "choose"

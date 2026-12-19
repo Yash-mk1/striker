@@ -13,6 +13,7 @@ func _ready() -> void:
 	_economy_tests()
 	_buy_tests()
 	await _simulation()
+	await _simulation_monsoon()
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -186,3 +187,53 @@ func _simulation() -> void:
 	check(reasons.get("time", 0) <= info.rounds / 2, "most rounds are decided by fights/objective, not the timer (%d timeouts)" % reasons.get("time", 0))
 	root.queue_free()
 	await get_tree().process_frame
+
+
+
+func _simulation_monsoon() -> void:
+	section("Full bots-only Swiftplay match on Monsoon")
+	var root := Node3D.new()
+	add_child(root)
+	var m := MatchManager.new()
+	root.add_child(m)
+	m.setup({"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": false, "map": "monsoon",
+		"overrides": {"buy_time": 2.0, "round_end_time": 1.0, "match_end_time": 1.0}})
+	check(m.map_id == "monsoon" and m.stats.size() == 10, "10 bots on Monsoon")
+	var ended := []
+	m.match_ended.connect(func(info): ended.append(info))
+	var counts := {"plants": 0, "kills": 0}
+	m.announce.connect(func(t, _c):
+		if t.begins_with("CORE PLANTED"):
+			counts.plants += 1)
+	var frames := 0
+	var round_frames := 0
+	var longest_round := 0
+	var last_round := m.round_no
+	var sites := {}
+	while ended.is_empty() and frames < 60 * 60 * 25:
+		await get_tree().physics_frame
+		frames += 1
+		round_frames += 1
+		if m.round_no != last_round:
+			longest_round = maxi(longest_round, round_frames)
+			round_frames = 0
+			last_round = m.round_no
+		if frames % 30 == 0:
+			for b in m.bodies.values():
+				var a := FoundryMap.area_at((b as Node3D).global_position)
+				if a in ["site_a", "site_b"]:
+					sites[a] = true
+	check(not ended.is_empty(), "the match finishes (%d simulated seconds)" % (frames / 60))
+	if not ended.is_empty():
+		var info: Dictionary = ended[0]
+		print("    Monsoon: %d-%d in %d rounds, %d plants" % [info.score[0], info.score[1], info.rounds, counts.plants])
+		var kills := 0
+		for s in m.stats:
+			kills += s.kills
+		check(kills > int(info.rounds) * 2, "bots find each other and fight (%d kills)" % kills)
+		check(counts.plants >= 1 or mini(info.score[0], info.score[1]) <= 1, "attackers get the Core planted (%d plants)" % counts.plants)
+	check(sites.size() == 2, "bots go onto both sites")
+	check(longest_round < 60 * (2 + 100 + 45 + 5), "no round got stuck (longest %.0f s)" % (longest_round / 60.0))
+	root.queue_free()
+	await get_tree().process_frame
+	FoundryMap.use("foundry")
