@@ -12,6 +12,11 @@ Weapon models (Creative Commons Attribution 4.0, https://creativecommons.org/lic
 | Raptor | Sci Fi Weapon. Gameready Gun / Rifle. | gbarzu | https://sketchfab.com/3d-models/sci-fi-weapon-gameready-gun-rifle-eca46c628f49410081eb73391c62b4ca |
 | Longbow | Sci-FI Sniper Rifle | Matija Švaco | https://sketchfab.com/3d-models/sci-fi-sniper-rifle-2d1bef3aa9ae47c5aee26cc3f032ab31 |
 | Leech | Lazer Gun AEP 9 | Milin Andrei | https://sketchfab.com/3d-models/lazer-gun-aep-9-4603956c1f824e49a1ffe8c6263317cd |
+| Hornet | C5-P Submachine Gun | Bl4ckGh0st | https://sketchfab.com/3d-models/c5-p-submachine-gun-784fcb36ecc14d1a85250a323c09229e |
+| Boar | R45 Ranger Shotgun | Bl4ckGh0st | https://sketchfab.com/3d-models/r45-ranger-shotgun-b3488f01c2d2497fb4cd3df6304e47ec |
+| Heron | E1 Kinetic Rifle | Bl4ckGh0st | https://sketchfab.com/3d-models/e1-kinetic-rifle-23d0090c77264051ae58853bbbd594af |
+| Falcon | Nexus Heavy Assault Rifle | Bl4ckGh0st | https://sketchfab.com/3d-models/nexus-heavy-assault-rifle-bb52b94b5f9a442e808e15d7a6ed156b |
+| Rhino | BREACHER Tactical Shotgun | Bl4ckGh0st | https://sketchfab.com/3d-models/breacher-tactical-shotgun-0109e716a7234127ae750d546ca37480 |
 
 ## Agent voice lines
 

@@ -188,9 +188,12 @@ func cycle() -> void:
 
 func move_multiplier() -> float:
 	var s := state()
-	if s and ads:
-		return float(s.def.get("ads", {}).get("move_mult", 1.0))
-	return 1.0
+	if s == null:
+		return 1.0
+	var carry := float(s.def.get("carry_mult", 1.0))   # heavy guns (Rhino) slow you a little while held
+	if ads:
+		return carry * float(s.def.get("ads", {}).get("move_mult", 1.0))
+	return carry
 
 
 func is_scoped() -> bool:
@@ -222,6 +225,14 @@ func is_iron_view() -> bool:
 
 
 func current_spread() -> float:
+	return _last_spread
+
+
+## What the crosshair shows: the bullet spread, plus a shotgun's pellet cone.
+func crosshair_spread() -> float:
+	var s := state()
+	if s and s.def.has("pellets"):
+		return _last_spread + float(s.def.get("pellet_spread", 0.0))
 	return _last_spread
 
 
@@ -259,6 +270,7 @@ func tick(dt: float) -> void:
 			st.tick(dt)
 		else:
 			st.cooldown = maxf(st.cooldown - dt, 0.0)
+			st.burst_queue = 0   # a burst stops when the gun is put away
 
 	equip_left = maxf(equip_left - dt, 0.0)
 	_update_climb(dt, s)
@@ -294,7 +306,9 @@ func tick(dt: float) -> void:
 		_fire_after_cast = false
 	var wants_fire := PlayerInput.fire_held and (s.is_auto() or s.trigger_released) and not player.interacting \
 		and player.status.can_act() and not casting and not _fire_after_cast
-	if wants_fire and equip_left <= 0.0:
+	# Burst rifles: once a burst starts, its other shots follow on their own.
+	var burst_go := s.burst_pending() and not casting and not player.interacting and player.status.can_act()
+	if (wants_fire or burst_go) and equip_left <= 0.0:
 		if s.can_fire():
 			_fire(s)
 		elif not s.is_melee() and s.ammo <= 0 and s.trigger_released and s.cooldown <= 0.0:
@@ -360,28 +374,34 @@ func _fire(s: WeaponState) -> void:
 	_kick = 1.0
 
 	var space := player.get_world_3d().direct_space_state
-	var res := Ballistics.trace(space, origin, dir, 250.0, s.def.get("penetration", "low"),
-		GameData.penetration, player.hitbox_rids(), player.team)
+	# One trace per pellet (shotguns), one for every other gun.
+	var shots := Ballistics.trace_shot(space, origin, dir, 250.0, s.def, GameData.penetration,
+		player.hitbox_rids(), player.team)
+	var res: Dictionary = shots[0]
 
 	var muzzle := _muzzle_position()
 	var mz := _muzzle_node()
 	if mz:
 		Effects.muzzle_flash(mz, Vector3.ZERO, s.def.get("sound", "") in ["pistol_suppressed", "rifle_suppressed"], 1.0 / VM_SCALE)
 	_eject_casing(s)
-	Effects.tracer(player.get_parent(), muzzle, res.position)
-	for imp in res.impacts:
-		Effects.impact(player.get_parent(), imp.position, imp.normal)
+	for i in shots.size():
+		var r: Dictionary = shots[i]
+		if i == 0 or i % 2 == 1:   # a shotgun shows every other pellet's streak: enough to read the spread
+			Effects.tracer(player.get_parent(), muzzle, r.position)
+		for imp in r.impacts:
+			Effects.impact(player.get_parent(), imp.position, imp.normal)
 	Sfx.play("shot_" + str(s.def.get("sound", "rifle")), -2.0)
 
 	if Net.is_client():
-		# The host resolves damage; it confirms hits back to us.
+		# The host resolves damage (it traces the same pellets); it confirms hits back to us.
 		Net.send_fire(s.def["id"], origin, dir)
 	else:
 		Net.broadcast_fx(muzzle, res.position, "shot_" + str(s.def.get("sound", "rifle")))
-		if res.hitbox:
-			_apply_hit(s, res)
-		else:
-			AbilityWorld.damage_wall(res, DamageModel.damage_for(s.def, "body", res.distance))
+		for g in Ballistics.group_hits(s.def, shots):
+			_apply_hit(s, g)
+		for r in shots:
+			if r.hitbox == null:
+				AbilityWorld.damage_wall(r, DamageModel.damage_for(s.def, "body", r.distance))
 	if s.def.get("slot") == "ult" and s.ammo <= 0:
 		_drop_ult()
 
@@ -414,26 +434,32 @@ func _melee(s: WeaponState, origin: Vector3, forward: Vector3) -> void:
 		Effects.impact(player.get_parent(), res.position, res.normal)
 
 
-func _apply_hit(s: WeaponState, res: Dictionary) -> void:
-	var hb: Hitbox = res.hitbox
+## Applies one shot's damage to one player: `g` is an entry of Ballistics.group_hits (all pellets that struck them).
+## (A plain trace result works too: it counts as one bullet.)
+func _apply_hit(s: WeaponState, g: Dictionary) -> void:
+	if not g.has("pellets"):
+		var one := Ballistics.group_hits(s.def, [g])
+		if one.is_empty():
+			return
+		g = one[0]
+	var hb: Hitbox = g.hitbox
+	var res: Dictionary = g.res
 	var ent := hb.entity
 	if ent == null or not ("health" in ent):
 		return
 	var hc: HealthComponent = ent.health
 	if not hc.alive:
 		return
-	var base := DamageModel.damage_for(s.def, hb.zone, res.distance)
-	var amount := int(round(base * float(res.damage_mult)))
 	var out := hc.take_hit({
-		"amount": amount, "zone": hb.zone, "attacker": player.display_name, "attacker_node": player,
+		"amount": int(g.amount), "zone": g.zone, "attacker": player.display_name, "attacker_node": player,
 		"weapon": s.def.get("name", ""), "distance": res.distance,
-		"penetrated": float(res.damage_mult) < 0.999, "position": res.position,
+		"penetrated": bool(g.penetrated), "position": res.position,
 	})
 	if out.is_empty():
 		return
 	Effects.blood_puff(player.get_parent(), res.position, res.normal)
 	Events.player_hit_confirmed.emit(out)
-	if hb.zone == "head":
+	if g.zone == "head":
 		Sfx.play("hit_head", -3.0)
 	else:
 		Sfx.play("hit_body", -5.0)

@@ -130,9 +130,10 @@ static func bot_buy(stats: CombatantStats, team_avg: int, pistol_round: bool, rn
 		elif buy(stats, "weapon", "hammer"):
 			bought.append(["weapon", "hammer"])
 		return bought
-	var rifle := "raptor" if rng.randf() < 0.55 else "kestrel"
+	var pick := rng.randf()
+	var rifle := "raptor" if pick < 0.45 else ("kestrel" if pick < 0.8 else ("falcon" if pick < 0.92 else "rhino"))
 	var full_buy := stats.credits >= 3900 and team_avg >= 3400
-	if stats.primary in ["raptor", "kestrel", "longbow"]:
+	if stats.primary in ["raptor", "kestrel", "longbow", "rhino"]:
 		if stats.armor < 50 and buy(stats, "armor", "heavy"):
 			bought.append(["armor", "heavy"])
 		return bought
@@ -146,14 +147,23 @@ static func bot_buy(stats: CombatantStats, team_avg: int, pistol_round: bool, rn
 		elif buy(stats, "armor", "light"):
 			bought.append(["armor", "light"])
 	elif stats.credits >= 2400 and team_avg >= 2000:
-		# Half buy / force
-		if buy(stats, "weapon", "wasp"):
-			bought.append(["weapon", "wasp"])
+		# Half buy / force: a cheaper primary and a light shield.
+		var h := rng.randf()
+		var gun := "wasp" if h < 0.4 else ("falcon" if h < 0.65 else ("heron" if h < 0.85 else "boar"))
+		if gun == "falcon" and stats.credits < 2500:
+			gun = "wasp"
+		if buy(stats, "weapon", gun):
+			bought.append(["weapon", gun])
 		if buy(stats, "armor", "light"):
 			bought.append(["armor", "light"])
 	elif stats.credits >= 1300 and team_avg < 2000:
-		# Eco: save most, maybe a cheap pistol
-		if rng.randf() < 0.4 and buy(stats, "weapon", "hammer"):
+		# Eco: save most. Sometimes a cheap pistol, or a cheap shotgun / SMG when there is plenty to spare.
+		var e := rng.randf()
+		if stats.credits >= 2200 and e < 0.3:
+			var cheap := "boar" if rng.randf() < 0.5 else "hornet"
+			if buy(stats, "weapon", cheap):
+				bought.append(["weapon", cheap])
+		elif e < 0.55 and buy(stats, "weapon", "hammer"):
 			bought.append(["weapon", "hammer"])
 	return bought
 

@@ -14,6 +14,7 @@ func _ready() -> void:
 	await get_tree().create_timer(0.2).timeout
 	Settings.force_touch_ui = true
 	_data_tests()
+	_gun_data_tests()
 	_kit_tests()
 	_map_tests()
 	await _range_tests()
@@ -125,6 +126,151 @@ func _data_tests() -> void:
 		"guns are more accurate (Raptor first shot %.2f deg)" % float(GameData.weapon("raptor").spread.base))
 
 
+const NEW_GUNS := ["hornet", "boar", "heron", "falcon", "rhino"]
+
+
+func _gun_data_tests() -> void:
+	section("New guns: data, models, shop")
+	var credits: String = FileAccess.get_file_as_string("res://data/credits.json")
+	var shop: String = FileAccess.get_file_as_string("res://scripts/ui/buy_menu.gd")
+	for id in NEW_GUNS:
+		var d := GameData.weapon(id)
+		check(not d.is_empty() and d.get("slot") == "primary", "%s is a primary weapon" % id)
+		check(ResourceLoader.exists("res://models/weapons/%s.glb" % d.get("model", "")), "%s has its model" % id)
+		var m := ModelFactory.weapon_model(str(d.get("model", "")), false)
+		var marks := 0
+		for mk in ["Muzzle", "GripR", "GripL", "Mag", "Sight"]:
+			if m.find_child(mk, true, false) != null:
+				marks += 1
+		check(marks == 5, "%s model has all five hand / muzzle / sight markers" % id)
+		var mats := {}
+		for mi in m.find_children("*", "MeshInstance3D", true, false):
+			for i in (mi as MeshInstance3D).mesh.get_surface_count():
+				mats[(mi as MeshInstance3D).mesh.surface_get_material(i)] = true
+		check(mats.size() == 1, "%s model is one material (one draw call), has %d" % [id, mats.size()])
+		m.free()
+		check(ResourceLoader.exists("res://assets/icons/guns/%s.png" % id), "%s has its own shop / kill-feed icon" % id)
+		check(("shot_" + str(d.get("sound", ""))) in Sfx.ALL, "%s's shot sound is loaded at start-up" % id)
+		check(shop.contains('"%s"' % id), "%s is in the shop" % id)
+		check(credits.contains(str(d.get("name", ""))), "%s's model is credited" % id)
+	check(int(GameData.weapon("hornet").price) < int(GameData.weapon("wasp").price), "Hornet is the cheap SMG")
+	check(int(GameData.weapon("boar").price) < 1000 and int(GameData.weapon("heron").price) < 1300, "the shotgun and marksman fill the eco gap")
+	check(int(GameData.weapon("falcon").price) < int(GameData.weapon("kestrel").price), "Falcon is the cheaper rifle")
+
+	section("Burst fire (Falcon)")
+	var fw := WeaponState.new(GameData.weapon("falcon"))
+	fw.consume_shot()
+	check(fw.burst_pending() and fw.burst_queue == 2, "the first shot starts a three-round burst")
+	check(is_equal_approx(fw.cooldown, fw.fire_interval()), "the next round follows quickly")
+	fw.cooldown = 0.0
+	fw.consume_shot()
+	fw.cooldown = 0.0
+	fw.consume_shot()
+	check(not fw.burst_pending(), "after three rounds the burst is over")
+	check(fw.cooldown >= 0.3 and fw.ammo == int(GameData.weapon("falcon").mag) - 3, "then a pause before the next burst (%.2f s)" % fw.cooldown)
+	fw.consume_shot()
+	check(fw.start_reload() and not fw.burst_pending(), "reloading cancels the rest of a burst")
+
+	section("Shotgun pellets (Boar)")
+	var bd := GameData.weapon("boar")
+	var dirs := Ballistics.pellet_dirs(bd, Vector3.FORWARD)
+	check(dirs.size() == int(bd.pellets), "one shot is %d pellets" % dirs.size())
+	var widest := 0.0
+	for d2 in dirs:
+		widest = maxf(widest, rad_to_deg(d2.angle_to(Vector3.FORWARD)))
+	check(widest <= float(bd.pellet_spread) + 0.01 and widest > float(bd.pellet_spread) * 0.8, "pellets fill a %.1f-degree cone" % widest)
+	var again := Ballistics.pellet_dirs(bd, Vector3.FORWARD)
+	check(again == dirs, "the pattern is the same every time (the host traces the same pellets)")
+	check(Ballistics.pellet_dirs(GameData.weapon("raptor"), Vector3.FORWARD).size() == 1, "other guns fire one bullet")
+
+
+func _aim_at_chest(p: Player, bot: TrainingBot, dist: float) -> void:
+	p.global_position = bot.global_position + Vector3(0, 0, dist)
+	await _wait(3)
+	var chest := bot.global_position + Vector3(0, 1.25, 0)
+	p.rotation = Vector3.ZERO
+	p.look_at(Vector3(chest.x, p.global_position.y, chest.z), Vector3.UP)
+	var to := chest - p.eye_position()
+	var pitch := rad_to_deg(atan2(to.y, Vector2(to.x, to.z).length()))
+	p.head.rotation_degrees.x = pitch
+	p.set("_pitch", pitch)
+	await _wait(2)
+
+
+func _fire_once(p: Player, id: String) -> void:
+	p.weapons.set_loadout(id, "sidekick")
+	p.weapons.equip(0, true)
+	p.weapons.equip_left = 0.0
+	var s: WeaponState = p.weapons.state()
+	s.cooldown = 0.0
+	p.weapons._last_spread = 0.0
+	p.weapons._fire(s)
+
+
+func _new_gun_range_tests(rs, p: Player, bot: TrainingBot) -> void:
+	section("New guns in the range")
+	rs.set_agent("deon")
+	rs.set_bot_armor("none")
+	var hits := []
+	var cb := func(info: Dictionary): hits.append(info)
+	bot.health.damaged.connect(cb)
+	bot.health.reset(0)
+	await _aim_at_chest(p, bot, 4.0)
+	hits.clear()
+	_fire_once(p, "boar")
+	await _wait(2)
+	var close := 0
+	for h in hits:
+		close += int(h.get("amount", 0))
+	check(hits.size() == 1, "a point-blank Boar blast is one hit, not twelve (%d)" % hits.size())
+	check(close >= 150, "and it does most of a life's damage (%d)" % close)
+	if not bot.health.alive:
+		bot._respawn()   # stand the dummy back up
+	bot.health.reset(0)
+	await _aim_at_chest(p, bot, 22.0)
+	hits.clear()
+	_fire_once(p, "boar")
+	await _wait(2)
+	var far := 0
+	for h in hits:
+		far += int(h.get("amount", 0))
+	check(bot.health.alive and far < 60, "at 22 m the spread and fall-off leave little (%d)" % far)
+	bot.health.reset(0)
+	await _aim_at_chest(p, bot, 10.0)
+	hits.clear()
+	_fire_once(p, "heron")
+	await _wait(2)
+	var one := int(hits[0].get("amount", 0)) if hits.size() > 0 else 0
+	check(hits.size() == 1 and one >= 85, "Heron: one marksman round lands hard (%d)" % one)
+	# Falcon through the real trigger: a tap fires a whole burst, then it waits.
+	p.weapons.set_loadout("falcon", "sidekick")
+	p.weapons.equip(0, true)
+	p.weapons.equip_left = 0.0
+	var fs: WeaponState = p.weapons.state()
+	var inf: bool = Settings.infinite_ammo
+	Settings.infinite_ammo = false   # (Training's default would keep the magazine full)
+	var mag := fs.ammo
+	PlayerInput.fire_held = true
+	await _wait(1)
+	PlayerInput.fire_held = false
+	await _wait(30)
+	Settings.infinite_ammo = inf
+	check(mag - fs.ammo == 3, "a tap on FIRE fires the whole Falcon burst (%d rounds)" % (mag - fs.ammo))
+	if not bot.health.alive:
+		bot._respawn()
+	bot.health.reset(0)
+	p.weapons.set_loadout("rhino", "sidekick")
+	p.weapons.equip(0, true)
+	check(is_equal_approx(p.weapons.move_multiplier(), float(GameData.weapon("rhino").carry_mult)), "holding the Rhino slows you a little")
+	p.weapons.set_loadout("falcon", "sidekick")
+	p.weapons.equip(0, true)
+	check(is_equal_approx(p.weapons.move_multiplier(), 1.0), "a rifle doesn't")
+	bot.health.damaged.disconnect(cb)
+	if not bot.health.alive:
+		bot._respawn()
+	bot.health.reset(0)
+
+
 ## Width of the opening where two walkable areas touch.
 func _opening(a: String, b: String) -> float:
 	var r1: Array = FoundryMap.AREAS[a]
@@ -223,6 +369,8 @@ func _range_tests() -> void:
 	var bot: TrainingBot = rs.map.lane_bots[0]
 	rs.set_bots_strafe(false)
 	rs.set_duel_bot(false)
+
+	await _new_gun_range_tests(rs, p, bot)
 
 	section("Watcher pickup")
 	rs.set_agent("deon")

@@ -1,7 +1,8 @@
 extends Node
 ## First-person screenshots of every gun at the hip and aiming (needs xvfb).
 const OUT := "user://shots_guns/"
-const GUNS := [["sidekick", 1], ["hush", 1], ["hammer", 1], ["wasp", 0], ["raptor", 0], ["kestrel", 0], ["longbow", 0], ["knife", 2]]
+const GUNS := [["sidekick", 1], ["hush", 1], ["hammer", 1], ["hornet", 0], ["wasp", 0], ["boar", 0], ["heron", 0], ["falcon", 0],
+	["raptor", 0], ["kestrel", 0], ["rhino", 0], ["longbow", 0], ["knife", 2]]
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)

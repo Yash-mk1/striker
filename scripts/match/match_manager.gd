@@ -1393,28 +1393,36 @@ func remote_fire(peer: int, weapon_id: String, origin: Vector3, dir: Vector3) ->
 	var reach := float(def.get("melee_range", 2.2)) if melee else 250.0
 	var space := get_world_3d().direct_space_state
 	# Lag compensation: check the shot against where everyone was on the shooter's screen.
-	var res: Dictionary = guard.with_rewind(s.id, Net.rewind_ms(peer), func():
-		return Ballistics.trace(space, origin, dir.normalized(), reach, "none" if melee else def.get("penetration", "low"),
-			GameData.penetration, body.hitbox_rids(), s.team))
+	# A shotgun's pellets are traced here from the same aim direction the shooter's phone used.
+	var shots: Array = guard.with_rewind(s.id, Net.rewind_ms(peer), func():
+		if melee:
+			return [Ballistics.trace(space, origin, dir.normalized(), reach, "none", GameData.penetration,
+				body.hitbox_rids(), s.team)]
+		return Ballistics.trace_shot(space, origin, dir.normalized(), reach, def, GameData.penetration,
+			body.hitbox_rids(), s.team))
+	var res: Dictionary = shots[0]
 	if not melee:
 		Net.broadcast_fx(origin, res.position, "shot_" + str(def.get("sound", "rifle")), peer)
 		Sfx.play_at("shot_" + str(def.get("sound", "rifle")), origin, 0.0)
 		Effects.tracer(self, origin + dir * 0.6, res.position)
-	if res.hitbox == null:
-		return {}
-	var hb: Hitbox = res.hitbox
-	var ent := hb.entity
-	if ent == null or not ("health" in ent) or not ent.health.alive:
-		return {}
-	var dmg := int(round(DamageModel.damage_for(def, hb.zone, res.distance) * float(res.damage_mult)))
-	var out: Dictionary = ent.health.take_hit({
-		"amount": dmg, "zone": hb.zone, "attacker": s.display_name, "attacker_node": body,
-		"weapon": def.get("name", ""), "distance": res.distance, "from": origin,
-		"penetrated": float(res.damage_mult) < 0.999,
-	})
-	if out.is_empty():
-		return {}
-	return {"zone": hb.zone, "lethal": out.get("lethal", false), "amount": dmg}
+		for r in shots:
+			if r.hitbox == null:
+				AbilityWorld.damage_wall(r, DamageModel.damage_for(def, "body", r.distance))
+	var best := {}
+	for g in Ballistics.group_hits(def, shots):
+		var ent: Object = g.entity
+		if ent == null or not ("health" in ent) or not ent.health.alive:
+			continue
+		var out: Dictionary = ent.health.take_hit({
+			"amount": int(g.amount), "zone": g.zone, "attacker": s.display_name, "attacker_node": body,
+			"weapon": def.get("name", ""), "distance": g.res.distance, "from": origin,
+			"penetrated": bool(g.penetrated),
+		})
+		if out.is_empty():
+			continue
+		if best.is_empty() or out.get("lethal", false):
+			best = {"zone": g.zone, "lethal": out.get("lethal", false), "amount": int(g.amount)}
+	return best
 
 
 func remote_buy(peer: int, kind: String, item_id: String, sell: bool) -> void:

@@ -2,12 +2,12 @@ class_name BuyPresets
 extends RefCounted
 ## Quick-buy presets (SAVE / HALF / FULL). The player defines them in Settings -> Buy presets;
 ## until a tier is defined its quick-buy button just says to set it first.
-## A preset: {gun: "" | wasp | kestrel | raptor | longbow, side: "" | hush | hammer,
+## A preset: {gun: "" | one of GUNS, side: "" | hush | hammer,
 ##            shield: none | light | heavy, abil: {C: 0..3, Q: 0..3, E: 0..3}}
 
 const TIERS := ["eco", "half", "full"]
 const NAMES := {"eco": "SAVE", "half": "HALF", "full": "FULL"}
-const GUNS := ["", "wasp", "kestrel", "raptor", "longbow"]
+const GUNS := ["", "hornet", "boar", "heron", "wasp", "falcon", "kestrel", "raptor", "rhino", "longbow"]
 const SIDES := ["", "hush", "hammer"]
 const SHIELDS := ["none", "light", "heavy"]
 const ABIL_SLOTS := ["C", "Q", "E"]

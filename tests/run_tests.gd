@@ -55,13 +55,13 @@ func _unit_tests() -> void:
 	var hammer: Dictionary = G.weapon("hammer")
 
 	section("Weapon data")
-	check(G.weapon_order.size() == 10, "10 weapons loaded incl. Leech and Innate Hunter (got %d)" % G.weapon_order.size())
+	check(G.weapon_order.size() == 15, "15 weapons loaded incl. Leech and Innate Hunter (got %d)" % G.weapon_order.size())
 	for id in G.weapon_order:
 		var w: Dictionary = G.weapon(id)
 		for key in ["name", "slot", "fire_mode", "fire_rate", "damage", "spread", "recoil", "ads"]:
 			if not w.has(key):
 				check(false, "%s has %s" % [id, key])
-	check(G.weapons_for_slot("primary").size() == 4, "4 primaries")
+	check(G.weapons_for_slot("primary").size() == 9, "9 primaries")
 	check(G.weapons_for_slot("sidearm").size() == 3, "3 sidearms")
 
 	section("Damage & falloff")

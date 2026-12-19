@@ -6,3 +6,4 @@ build/
 *.keystore
 *.jks
 art_work/
+__pycache__/

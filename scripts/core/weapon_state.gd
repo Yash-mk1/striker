@@ -14,6 +14,7 @@ var _spray_peak: float = 0.0    # spray value when the player stopped firing
 var shots_in_burst: int = 0
 var since_last_shot: float = 99.0
 var trigger_released: bool = true
+var burst_queue: int = 0        # burst rifles: shots of the current burst still to come
 
 
 func _init(definition: Dictionary) -> void:
@@ -30,8 +31,18 @@ func is_auto() -> bool:
 	return def.get("fire_mode", "semi") == "auto"
 
 
+func is_burst() -> bool:
+	return def.get("fire_mode", "semi") == "burst"
+
+
+## Time between two shots. Burst rifles: the gap inside a burst.
 func fire_interval() -> float:
 	return 1.0 / maxf(float(def.get("fire_rate", 1.0)), 0.01)
+
+
+## Burst rifles: the rest of a started burst fires by itself, without the trigger.
+func burst_pending() -> bool:
+	return burst_queue > 0 and not reloading and ammo > 0
 
 
 func can_fire() -> bool:
@@ -48,6 +59,11 @@ func consume_shot() -> int:
 	if not is_melee():
 		ammo -= 1
 	cooldown = fire_interval()
+	if is_burst():
+		burst_queue = (int(def.get("burst", 3)) - 1) if burst_queue <= 0 else burst_queue - 1
+		if burst_queue <= 0 or ammo <= 0:
+			burst_queue = 0
+			cooldown = float(def.get("burst_delay", 0.35))   # the pause before the next burst
 	since_last_shot = 0.0
 	shots_in_burst += 1
 	spray += 1.0
@@ -64,6 +80,7 @@ func start_reload() -> bool:
 	if not can_reload():
 		return false
 	reloading = true
+	burst_queue = 0
 	reload_left = float(def.get("reload_time", 1.0))
 	return true
 
@@ -104,6 +121,7 @@ func tick(dt: float) -> bool:
 
 
 func refill() -> void:
+	burst_queue = 0
 	ammo = int(def.get("mag", 0))
 	reserve = int(def.get("reserve", 0))
 	cancel_reload()

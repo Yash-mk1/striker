@@ -33,6 +33,32 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
    To try the phone controls on PC: Project → Project Settings → Run → Main Run Args: `--touch`
    and enable *Input Devices → Pointing → Emulate Touch From Mouse*.
 
+## Guns
+Ten buyable guns. Prices in credits; damage is body / head per bullet at close range.
+
+| Gun | Type | Price | Notes |
+|---|---|---|---|
+| Sidekick | Pistol | free | starting sidearm |
+| Hush | Pistol | 500 | suppressed |
+| Hammer | Revolver | 800 | one-tap head at close range |
+| **Hornet** | SMG | 1000 | 16 rounds/s, 20-round mag: the eco gun |
+| **Boar** | Shotgun | 900 | 12 pellets a shot; one blast kills up close, weak past ~12 m |
+| **Heron** | Marksman | 1100 | bolt-action, 2x scope; head 202 / body 101 |
+| Wasp | SMG | 1600 | |
+| **Falcon** | Burst rifle | 2100 | 3-round bursts (one tap = one burst; hold to keep bursting), head 115 |
+| Kestrel | Rifle | 2900 | suppressed |
+| Raptor | Rifle | 2900 | one-tap head at any range |
+| **Rhino** | Machine gun | 3200 | 100-round belt, goes through walls; you move ~8% slower holding it |
+| Longbow | Sniper | 4700 | |
+
+- A shotgun's 12 pellets fly in a fixed pattern (the crosshair grows to show it), so the host traces exactly the
+  pellets your phone showed; all the pellets that hit one player count as one hit, with one sound.
+- Bots buy the new guns too: Hornet or Boar on some eco rounds, Wasp / Falcon / Heron / Boar on half buys,
+  and sometimes a Falcon or Rhino on a full buy.
+- The five new models are CC BY 4.0 Sketchfab models by Bl4ckGh0st (see CREDITS.md), converted by
+  `tools/guns/convert_gun.py` (barrel forward, grip and sight markers, one material, 1024 px textures). Their shot
+  sounds come from `tools/audio/make_gun_sfx.py`.
+
 ## Comms (ping and quick chat)
 - The **COMMS** button sits next to the scoreboard button (desktop: hold **T** and move the mouse).
   **Tap** it to ping what you aim at — it becomes **ENEMY SPOTTED** when an enemy is under the crosshair.
@@ -290,7 +316,7 @@ Frame-drop pass. Everything below keeps the picture the same; nothing was measur
 
 ## IRONX agents (original kits)
 
-Roles: Assault, Recon, Control, Anchor. Objective: the Core. Guns: Sidekick, Hush, Hammer, Wasp, Kestrel, Raptor, Longbow, Combat Knife.
+Roles: Assault, Recon, Control, Anchor. Objective: the Core. Guns: Sidekick, Hush, Hammer, Hornet, Boar, Heron, Wasp, Falcon, Kestrel, Raptor, Rhino, Longbow, Combat Knife.
 
 Each agent's origin and story are in [docs/AGENTS.md](docs/AGENTS.md) and on the STORY button in agent select.
 

@@ -558,7 +558,7 @@ func _gun_model_tests() -> void:
 		check(bool(GameData.weapon(id).get("reflex", {}).get("builtin", false)), "%s uses its own optic (no attachment)" % id)
 	var cf := FileAccess.open("res://data/credits.json", FileAccess.READ)
 	var cj = JSON.parse_string(cf.get_as_text()) if cf else {}
-	check(cj is Dictionary and cj.get("models", []).size() == 8, "credits list all 8 weapon authors")
+	check(cj is Dictionary and cj.get("models", []).size() == 13, "credits list all 13 weapon models")
 
 
 func _sight_tests() -> void:

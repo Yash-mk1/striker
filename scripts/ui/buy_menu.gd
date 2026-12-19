@@ -83,7 +83,8 @@ func _ready() -> void:
 	root.add_child(_grid_box)
 	var cats := [
 		["SIDEARMS", ["sidekick", "hush", "hammer"]],
-		["SMG / RIFLES / SNIPER", ["wasp", "kestrel", "raptor", "longbow"]],
+		["SMGS / SHOTGUN / SNIPERS", ["hornet", "wasp", "boar", "heron", "longbow"]],
+		["RIFLES / MACHINE GUN", ["falcon", "kestrel", "raptor", "rhino"]],
 	]
 	for c in cats:
 		var lbl := Label.new()

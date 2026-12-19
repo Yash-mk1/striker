@@ -615,7 +615,8 @@ func _physics_process(dt: float) -> void:
 		_unstick_t -= dt
 		move_dir = (_unstick + move_dir * 0.3).normalized()
 
-	var target_v := move_dir.normalized() * speed * status.speed_mult()
+	var carry := float(w.def.get("carry_mult", 1.0)) if w else 1.0   # heavy guns (Rhino) slow you a little
+	var target_v := move_dir.normalized() * speed * status.speed_mult() * carry
 	if move_dir != Vector3.ZERO:
 		_last_move = move_dir.normalized()
 	# Ease in and out of movement (no instant starts/stops; path corners become curves).
@@ -818,12 +819,16 @@ func _fight(dt: float, w: WeaponState) -> void:
 		return
 	if not w.can_fire() or status.has("deaf"):
 		return   # (deaf: a Stun Grenade disoriented the bot, it can't shoot for a moment)
-	if w.is_auto():
+	if w.burst_pending():
+		pass   # a burst rifle finishes the burst it started
+	elif w.is_auto():
 		if _burst_left <= 0:
 			_burst_left = rng.randi_range(3, 6)
 		_burst_left -= 1
 		if _burst_left <= 0:
 			_burst_pause = rng.randf_range(0.18, 0.35)
+	elif w.is_burst():
+		_burst_pause = 0.0   # a burst rifle's own pause between bursts does the pacing
 	else:
 		_burst_pause = maxf(0.0, rng.randf_range(0.12, 0.3) - w.fire_interval())
 	_shoot(w)
@@ -850,31 +855,34 @@ func _shoot(w: WeaponState) -> void:
 	dir = (dir + Vector3(0, deg_to_rad(rec.y), 0)).normalized()
 	dir = Ballistics.apply_spread(dir, spread + float(difficulty.get("aim_error", 1.8)), rng)
 	var space := get_world_3d().direct_space_state
-	var res := Ballistics.trace(space, eye, dir, 150.0, w.def.get("penetration", "low"), GameData.penetration, hitbox_rids(), team)
+	var shots := Ballistics.trace_shot(space, eye, dir, 150.0, w.def, GameData.penetration, hitbox_rids(), team)
+	var res: Dictionary = shots[0]
 	var muzzle := eye + dir * 0.6 + global_transform.basis.x * 0.2 - Vector3(0, 0.3, 0)
 	Sfx.play_at("shot_" + str(w.def.get("sound", "rifle")), eye, 0.0)
 	Net.broadcast_fx(muzzle, res.position, "shot_" + str(w.def.get("sound", "rifle")))
-	Effects.tracer(get_parent(), muzzle, res.position)
-	for imp in res.impacts:
-		Effects.impact(get_parent(), imp.position, imp.normal)
-	if res.hitbox == null:
-		AbilityWorld.damage_wall(res, DamageModel.damage_for(w.def, "body", res.distance))
+	for i in shots.size():
+		var r: Dictionary = shots[i]
+		if i == 0 or i % 3 == 1:
+			Effects.tracer(get_parent(), muzzle, r.position)
+		for imp in r.impacts:
+			Effects.impact(get_parent(), imp.position, imp.normal)
+		if r.hitbox == null:
+			AbilityWorld.damage_wall(r, DamageModel.damage_for(w.def, "body", r.distance))
 	if w.def.get("slot") == "ult" and w.ammo <= 0:
 		weapons[2] = _stash_ult
 		_stash_ult = null
 		cur = 2 if weapons[2] != null else (0 if weapons[0] else 1)
 		_build_gun()
-	if res.hitbox:
-		var hb: Hitbox = res.hitbox
-		var ent := hb.entity
+	for g in Ballistics.group_hits(w.def, shots):
+		var ent: Object = g.entity
+		var hr: Dictionary = g.res
 		if ent and "health" in ent and ent.health.alive:
-			var dmg := int(round(DamageModel.damage_for(w.def, hb.zone, res.distance) * float(res.damage_mult)))
-			var killed: Dictionary = ent.health.take_hit({
-				"amount": dmg, "zone": hb.zone, "attacker": display_name, "attacker_node": self,
-				"weapon": w.def.get("name", ""), "distance": res.distance, "from": eye,
-				"penetrated": float(res.damage_mult) < 0.999,
+			ent.health.take_hit({
+				"amount": int(g.amount), "zone": g.zone, "attacker": display_name, "attacker_node": self,
+				"weapon": w.def.get("name", ""), "distance": hr.distance, "from": eye,
+				"penetrated": bool(g.penetrated),
 			})
-			Effects.blood_puff(get_parent(), res.position, res.normal)
+			Effects.blood_puff(get_parent(), hr.position, hr.normal)
 
 
 

@@ -10,7 +10,7 @@ extends MatchManager
 ##    and 50 shield. No spike, barriers or abilities. The match ends at the kill target or when time
 ##    runs out; the player with the most kills wins.
 
-const PRIMARIES := ["wasp", "wasp", "kestrel", "kestrel", "kestrel", "raptor", "raptor", "raptor", "longbow"]
+const PRIMARIES := ["wasp", "wasp", "hornet", "boar", "falcon", "kestrel", "kestrel", "kestrel", "raptor", "raptor", "raptor", "rhino", "heron", "longbow"]
 const SPAWN_TRIES := 12
 const SPAWN_ARMOR := 50
 const HEAL_ORB := "heal_orb"        # pickup id of the orb a kill leaves behind

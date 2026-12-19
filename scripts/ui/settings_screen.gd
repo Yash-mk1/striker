@@ -260,7 +260,8 @@ func _video_tab() -> Control:
 	return v.get_parent()
 
 
-const GUN_LABELS := {"": "No gun", "wasp": "Wasp", "kestrel": "Kestrel", "raptor": "Raptor", "longbow": "Longbow"}
+const GUN_LABELS := {"": "No gun", "hornet": "Hornet", "boar": "Boar", "heron": "Heron", "wasp": "Wasp", "falcon": "Falcon",
+	"kestrel": "Kestrel", "raptor": "Raptor", "rhino": "Rhino", "longbow": "Longbow"}
 const SIDE_LABELS := {"": "Keep mine", "hush": "Hush", "hammer": "Hammer"}
 const SHIELD_LABELS := {"none": "None", "light": "Light", "heavy": "Heavy"}
 
@@ -363,18 +364,27 @@ func _choice_row(title: String, ids: Array, labels: Dictionary, current: String,
 	l.add_theme_font_size_override("font_size", 20)
 	row.add_child(l)
 	var group := ButtonGroup.new()
+	var holder: Container = row
+	if ids.size() > 6:
+		# Many choices (guns): they wrap onto a second line instead of squeezing.
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 8)
+		flow.add_theme_constant_override("v_separation", 8)
+		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(flow)
+		holder = flow
 	for id in ids:
 		var b := Button.new()
 		b.text = str(labels.get(id, id))
 		b.toggle_mode = true
 		b.button_group = group
 		b.button_pressed = current == id
-		b.custom_minimum_size = Vector2(0, 48)
+		b.custom_minimum_size = Vector2(0 if holder == row else 120, 48)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 18)
 		var v: String = id
 		b.pressed.connect(func(): cb.call(v))
-		row.add_child(b)
+		holder.add_child(b)
 	return row
 
 

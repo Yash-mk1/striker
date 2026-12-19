@@ -56,6 +56,41 @@
       "author": "Milin Andrei",
       "url": "https://sketchfab.com/3d-models/lazer-gun-aep-9-4603956c1f824e49a1ffe8c6263317cd",
       "license": "CC BY 4.0"
+    },
+    {
+      "weapon": "Hornet",
+      "title": "C5-P Submachine Gun",
+      "author": "Bl4ckGh0st",
+      "url": "https://sketchfab.com/3d-models/c5-p-submachine-gun-784fcb36ecc14d1a85250a323c09229e",
+      "license": "CC BY 4.0"
+    },
+    {
+      "weapon": "Boar",
+      "title": "R45 Ranger Shotgun",
+      "author": "Bl4ckGh0st",
+      "url": "https://sketchfab.com/3d-models/r45-ranger-shotgun-b3488f01c2d2497fb4cd3df6304e47ec",
+      "license": "CC BY 4.0"
+    },
+    {
+      "weapon": "Heron",
+      "title": "E1 Kinetic Rifle",
+      "author": "Bl4ckGh0st",
+      "url": "https://sketchfab.com/3d-models/e1-kinetic-rifle-23d0090c77264051ae58853bbbd594af",
+      "license": "CC BY 4.0"
+    },
+    {
+      "weapon": "Falcon",
+      "title": "Nexus Heavy Assault Rifle",
+      "author": "Bl4ckGh0st",
+      "url": "https://sketchfab.com/3d-models/nexus-heavy-assault-rifle-bb52b94b5f9a442e808e15d7a6ed156b",
+      "license": "CC BY 4.0"
+    },
+    {
+      "weapon": "Rhino",
+      "title": "BREACHER Tactical Shotgun",
+      "author": "Bl4ckGh0st",
+      "url": "https://sketchfab.com/3d-models/breacher-tactical-shotgun-0109e716a7234127ae750d546ca37480",
+      "license": "CC BY 4.0"
     }
   ]
 }

@@ -21,3 +21,14 @@ ever re-exported:
     python3 -I tools/guns/atlas_gun.py models/weapons/gun_raptor.glb
 
 It needs numpy, pillow and pygltflib. The material-to-atlas slots are listed at the top of the script.
+
+## New guns from Sketchfab (round 5: Hornet, Boar, Heron, Falcon, Rhino)
+
+`convert_gun.py` does the whole conversion in one Python step (no scratch Godot project): orientation, size,
+origin at the trigger hand, the five markers, and one material with 1024 px textures (merged by UV coverage, or
+packed into tiles when the materials share UV space). Marker positions for each gun are in its `SPECS`; read
+them off a gridded side render of the `--raw` output. Then let Godot import the GLB and set the extracted
+textures to VRAM compression (as the other guns' `.import` files are), and render the icons with
+`tools/icons/render_gun_icons.gd` (scale the new PNGs to 256 px wide).
+
+    python3 -I tools/guns/convert_gun.py boar r45_ranger_shotgun.glb models/weapons/gun_boar.glb

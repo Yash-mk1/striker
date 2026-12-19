@@ -618,7 +618,7 @@ func _draw_crosshair(c: Vector2, u: float, sz: Vector2) -> void:
 		draw_circle(c, 2.0 * u, Color(1, 1, 1, 0.9))
 		return
 	# Convert spread angle to screen pixels so the crosshair shows real accuracy.
-	var spread := player.weapons.current_spread()
+	var spread := player.weapons.crosshair_spread()
 	var fov := deg_to_rad(player.camera.fov)
 	var px := tan(deg_to_rad(spread)) / tan(fov * 0.5) * sz.y * 0.5
 	var gap := clampf(px, 4.0 * u, 140.0 * u)

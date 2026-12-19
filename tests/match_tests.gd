@@ -93,7 +93,7 @@ func _buy_tests() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
 	BuyLogic.bot_buy(b, 4200, false, rng)
-	check(b.primary in ["raptor", "kestrel", "longbow"] and b.armor > 0, "bot full-buys with rich team (%s, armor %d)" % [b.primary, b.armor])
+	check(b.primary in ["raptor", "kestrel", "longbow", "falcon", "rhino"] and b.armor > 0, "bot full-buys with rich team (%s, armor %d)" % [b.primary, b.armor])
 	var e := CombatantStats.new()
 	e.credits = 1600
 	BuyLogic.bot_buy(e, 1500, false, rng)

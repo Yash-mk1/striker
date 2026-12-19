@@ -92,6 +92,74 @@ static func apply_spread(forward: Vector3, half_angle_deg: float, rng: RandomNum
 	return (forward + offset).normalized()
 
 
+## Shotguns: where each pellet goes around `dir`. The pattern is fixed (a centre pellet, an inner ring and an
+## outer ring), so the shooter's phone and the host trace the very same pellets from one aim direction.
+## A weapon without "pellets" gives just `dir`.
+static func pellet_dirs(def: Dictionary, dir: Vector3) -> Array[Vector3]:
+	var out: Array[Vector3] = [dir.normalized()]
+	var n := int(def.get("pellets", 1))
+	if n <= 1:
+		return out
+	var half := tan(deg_to_rad(float(def.get("pellet_spread", 4.0))))
+	var fwd := dir.normalized()
+	var up := Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.99 else Vector3.RIGHT
+	var right := fwd.cross(up).normalized()
+	var true_up := right.cross(fwd).normalized()
+	var inner := mini((n - 1) / 2, 6)
+	var outer := n - 1 - inner
+	for i in inner:
+		var a := TAU * float(i) / float(inner) + 0.3
+		out.append((fwd + (right * cos(a) + true_up * sin(a)) * half * 0.48).normalized())
+	for i in outer:
+		var a := TAU * float(i) / float(outer)
+		out.append((fwd + (right * cos(a) + true_up * sin(a) * 0.8) * half).normalized())
+	return out
+
+
+## Traces every pellet of one shot (one bullet for most guns). Returns the trace results in pellet order.
+static func trace_shot(space: PhysicsDirectSpaceState3D, origin: Vector3, dir: Vector3, max_dist: float, def: Dictionary,
+		pen_table: Dictionary, exclude: Array[RID], shooter_team: int = -1) -> Array:
+	var out := []
+	for d in pellet_dirs(def, dir):
+		out.append(trace(space, origin, d, max_dist, def.get("penetration", "low"), pen_table, exclude, shooter_team))
+	return out
+
+
+## Adds up a shot's pellets per player hit: [{hitbox, entity, zone, amount, res, pellets}], the zone being the
+## worst one any pellet struck (head > body > leg), so one shotgun blast is one hit with one sound.
+static func group_hits(def: Dictionary, results: Array) -> Array:
+	var by_ent := {}
+	var order := []
+	var rank := {"head": 3, "body": 2, "leg": 1}
+	for res in results:
+		if res.hitbox == null:
+			continue
+		var hb: Hitbox = res.hitbox
+		var ent: Object = hb.entity
+		if ent == null:
+			continue
+		var amount := float(DamageModel.damage_for(def, hb.zone, res.distance)) * float(res.damage_mult)
+		var id := ent.get_instance_id()
+		if not by_ent.has(id):
+			by_ent[id] = {"hitbox": hb, "entity": ent, "zone": hb.zone, "amount": 0.0, "res": res, "pellets": 0,
+				"penetrated": false}
+			order.append(id)
+		var g: Dictionary = by_ent[id]
+		g.amount += amount
+		g.pellets += 1
+		g.penetrated = g.penetrated or float(res.damage_mult) < 0.999
+		if int(rank.get(hb.zone, 0)) > int(rank.get(g.zone, 0)):
+			g.zone = hb.zone
+			g.hitbox = hb
+			g.res = res
+	var out := []
+	for id in order:
+		var g: Dictionary = by_ent[id]
+		g.amount = int(round(g.amount))
+		out.append(g)
+	return out
+
+
 ## Traces one bullet. Handles wall penetration through world geometry tagged
 ## with meta "penetrable" = true. Returns a Dictionary:
 ## { hit: bool, position, normal, distance, hitbox (Hitbox or null), damage_mult,
