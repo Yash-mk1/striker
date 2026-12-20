@@ -133,7 +133,12 @@ func build() -> void:
 		proto_visuals.append(mi)
 	for c in COVER:
 		var mat: Material = _mats["crate"] if c[3] < 2.5 else _mats["wall_dark"]
-		proto_visuals.append(WorldStyle.static_box(self, Vector3(c[0], c[3] * 0.5, c[1]), Vector3(c[2], c[3], c[4]), mat))
+		var csize := Vector3(c[2], c[3], c[4])
+		var cbody := WorldStyle.static_box(self, Vector3(c[0], c[3] * 0.5, c[1]), csize, mat)
+		proto_visuals.append(cbody)
+		# High blocks: Vatic's Foresight and Deon's Zap Rift can land on top.
+		if Perch.cover_is_perch(csize) and not is_statue_cover(c):
+			Perch.tag(cbody, csize)
 	# Ledges Vatic and Deon can teleport onto (on each site and in each back path to a site).
 	for pr in PERCHES:
 		Perch.make(self, Vector2(pr[0], pr[1]), Vector3(2.6, 2.8, 2.6))

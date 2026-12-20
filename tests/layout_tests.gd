@@ -32,6 +32,7 @@ func _ready() -> void:
 	await _sightlines(m)
 	await _knife_switch(m)
 	await _map_view(scene, m)
+	await _cover_perches(m, MapLayouts.FOUNDRY)
 	scene.queue_free()
 	await _wait(5)
 	await _monsoon()
@@ -156,6 +157,43 @@ func _map_view(scene, m: MatchManager) -> void:
 
 # ------------------------------------------------------------------ the second map
 
+## High cover blocks take a teleport: aiming Foresight / Zap Rift at the top of one lands you on it.
+func _cover_perches(m: MatchManager, L: Dictionary) -> void:
+	print("-- High blocks Vatic and Deon can teleport onto (%s)" % L.id)
+	var high := []
+	for c in L.cover:
+		if Perch.cover_is_perch(Vector3(c[2], c[3], c[4])) and not FoundryMap.is_statue_cover(c):
+			high.append(c)
+	check(high.size() >= 4, "%d high blocks on %s are teleport ledges" % [high.size(), L.id])
+	check(Perch.tops(get_tree()).size() == L.perches.size() + high.size(), "they are listed with the ledges (%d)" % Perch.tops(get_tree()).size())
+	var landed := 0
+	var missed := []
+	var targets := high.duplicate()
+	for pr in L.perches:
+		targets.append([pr[0], pr[1], 2.6, 2.8, 2.6])     # the 2.8 m ledges: aim at the upper side
+	for c in targets:
+		var top := Vector3(c[0], float(c[3]), c[1])
+		# Stand 6 m away on open floor and aim at the middle of the top.
+		var from := Vector3.INF
+		for k in 8:
+			var a := TAU * k / 8.0
+			var p := top + Vector3(cos(a) * 6.0, 0, sin(a) * 6.0)
+			p.y = 0.0
+			if m.map.open_floor(p):
+				from = p + Vector3(0, 1.62, 0)
+				break
+		if from == Vector3.INF:
+			missed.append(str(c))
+			continue
+		var spot := m.world.aim_spot(from, (top - from).normalized(), 12.0)
+		# On top of it (or of a ledge right in front of it, which is just as good).
+		if spot != Vector3.INF and (absf(spot.y - top.y) < 0.2 or spot.y > 1.4):
+			landed += 1
+		else:
+			missed.append("%s -> %s" % [str(c), str(spot)])
+	check(landed == targets.size(), "aiming at each block and ledge from the floor lands on top (%d / %d) %s" % [landed, targets.size(), str(missed)])
+
+
 func _monsoon() -> void:
 	print("-- Monsoon (second map)")
 	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "map": "monsoon"}
@@ -167,6 +205,7 @@ func _monsoon() -> void:
 	m.time_left = 9999.0
 	check(m.map_id == "monsoon" and FoundryMap.MAP_ID == "monsoon" and FoundryMap.AREAS.has("market"), "the match is played on Monsoon")
 	check(MapLayouts.resolve("random") in MapLayouts.IDS and MapLayouts.resolve("monsoon") == "monsoon", "a random map is one of the real maps")
+	await _cover_perches(m, MapLayouts.MONSOON)
 	var L := MapLayouts.MONSOON
 	m.map.set_barriers(false)   # buy-phase barriers are not walls
 	await _wait(2)

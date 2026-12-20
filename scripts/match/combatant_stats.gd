@@ -13,6 +13,7 @@ var agent_id: String = ""
 var kit: AbilityKit = null
 var death_primary := ""          # loadout at death, restored by a revive
 var death_sidearm := "sidekick"
+var death_armor := 0                # the shield bought this round, given back by a revive
 var credits: int = 800
 
 # Loadout that carries between rounds if the combatant survives.

@@ -203,7 +203,7 @@ func _draw() -> void:
 
 	# Spectating
 	if manager.human and not manager.human_stats.alive and manager.spectating:
-		_text(Vector2(0, sz.y - 120 * u), "SPECTATING  %s   (SWAP to switch)" % manager.spectating.display_name,
+		_text(Vector2(0, sz.y - 120 * u), "SPECTATING  %s   (%s to switch)" % [manager.spectating.display_name, "NEXT" if Settings.use_touch_ui() else "Q"],
 			int(18 * u), Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 
 	# Banner
@@ -215,7 +215,7 @@ func _draw() -> void:
 
 	if PlayerInput.scoreboard_held or manager.phase == MatchManager.Phase.ROUND_END and manager._match_over:
 		_draw_scoreboard(sz, u, my_team)
-	if PlayerInput.comms_open and manager.human != null and not manager.is_ffa():
+	if PlayerInput.comms_open and manager.human != null and not manager.is_ffa() and manager.human_stats.alive:
 		draw_comms_wheel(self, sz, u)
 
 

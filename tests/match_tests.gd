@@ -90,6 +90,25 @@ func _buy_tests() -> void:
 	check(BuyLogic.buy(s, "weapon", "raptor") and s.primary == "raptor" and s.credits == 4000 - 2900, "upgrading refunds the Wasp bought this round")
 	s.buy_refunds.clear()
 	check(not BuyLogic.sell(s, "weapon", "primary"), "cannot sell items from previous rounds")
+	# Swapping guns in the buy phase: 5000 -> Raptor 2100 -> Longbow 300 -> Raptor 2100.
+	var w := CombatantStats.new()
+	w.credits = 5000
+	check(BuyLogic.buy(w, "weapon", "raptor") and w.credits == 2100, "5000: buy Raptor -> 2100")
+	check(BuyLogic.can_afford(w, "weapon", "longbow"), "Longbow (4700) is NOT greyed out with 2100 left: the Raptor's 2900 comes back")
+	check(BuyLogic.buy(w, "weapon", "longbow") and w.primary == "longbow" and w.credits == 300, "tap Longbow: swaps, 300 left")
+	check(BuyLogic.buy(w, "weapon", "raptor") and w.primary == "raptor" and w.credits == 2100, "tap Raptor again: back to Raptor, 2100")
+	check(BuyLogic.sell(w, "weapon", "primary") and w.credits == 5000 and w.primary == "",
+		"selling it gives back everything and the starting gun (%s, %d)" % [w.primary, w.credits])
+	var x := CombatantStats.new()
+	x.credits = 3000
+	BuyLogic.buy(x, "weapon", "raptor")
+	check(not BuyLogic.can_afford(x, "weapon", "longbow") and not BuyLogic.buy(x, "weapon", "longbow"), "a swap you still can't afford is refused")
+	check(x.primary == "raptor" and x.credits == 100 and BuyLogic.refund_available(x, "primary") == 2900, "and changes nothing (Raptor kept, still refundable)")
+	var y := CombatantStats.new()
+	y.credits = 1100
+	check(BuyLogic.buy(y, "armor", "light") and y.credits == 700 and BuyLogic.can_afford(y, "armor", "heavy"),
+		"shields count the refund too: 700 left, Heavy (1000) still buyable")
+	check(BuyLogic.buy(y, "armor", "heavy") and y.armor == 50 and y.credits == 100, "light -> heavy swap leaves 100")
 	var b := CombatantStats.new()
 	b.credits = 4500
 	var rng := RandomNumberGenerator.new()

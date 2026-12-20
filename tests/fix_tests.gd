@@ -16,6 +16,7 @@ func _ready() -> void:
 	await get_tree().create_timer(0.2).timeout
 	Settings.force_touch_ui = true
 	await _buy_tests()
+	await _dead_controls_tests()
 	await _map_tap_tests()
 	await _crosshair_tests()
 	await _smoke_map_tests()
@@ -126,6 +127,62 @@ func _buy_tests() -> void:
 	check(not menu.visible, "CLOSE shuts the shop")
 	menu.open()
 	menu.visible = false
+
+
+func _shown(t: TouchControls, id: String) -> bool:
+	for b in t.buttons:
+		if b.id == id:
+			return b.shown
+	return false
+
+
+func _dead_controls_tests() -> void:
+	section("Dead: no buttons, no quick chat; a Shifa revive brings everything back")
+	var ms = get_tree().current_scene
+	var m: MatchManager = ms.manager
+	var t: TouchControls = ms.touch
+	var p: Player = m.human
+	var st := m.human_stats
+	ms.buy_menu.visible = false
+	st.armor = 50
+	p.health.reset(50)
+	await _wait(3)
+	check(_shown(t, "fire") and _shown(t, "jump") and _shown(t, "comms") and not _shown(t, "spec_next"), "alive: FIRE, JUMP and COMMS are there")
+	var charges: Dictionary = p.kit.charges.duplicate()
+	p.kit.ult_points = 3
+	p.health.take_hit({"amount": 999, "zone": "head", "attacker": "test", "weapon": "raptor"})
+	await _wait(3)
+	check(not st.alive and t.dead, "the player is dead")
+	var left := []
+	for b in t.buttons:
+		if b.shown:
+			left.append(b.id)
+	left.sort()
+	check(not _shown(t, "fire") and not _shown(t, "comms") and not _shown(t, "jump") and not _shown(t, "ab_C") and not _shown(t, "slot_0"),
+		"dead: the game buttons are gone (left: %s)" % str(left))
+	check(_shown(t, "menu") and _shown(t, "spec_next"), "only the menu, scoreboard and NEXT (watch a teammate) stay")
+	PlayerInput.comms_open = true
+	PlayerInput.comms_send = true
+	await _wait(2)
+	check(not PlayerInput.comms_open and not PlayerInput.comms_send, "quick chat can't be opened or sent while dead")
+	# Shifa (or anyone) revives us.
+	var mate: Node3D = null
+	for s in m.stats:
+		if s.team == st.team and s != st:
+			mate = m.bodies[s.id]
+			break
+	m.revive_body(p, mate)
+	await _wait(4)
+	check(st.alive and p.health.alive and p.health.health == 100, "revived: alive with 100 health")
+	check(p.health.armor == 50, "the shield comes back (%d)" % p.health.armor)
+	check(p.weapons.state() != null and p.weapons.arms.visible and p.camera.current, "guns in hand, arms visible, own camera back")
+	check(p.kit.charges == charges and p.kit.ult_points >= 3, "ability charges and ultimate points are kept (%s -> %s, ult %d)" % [str(charges), str(p.kit.charges), p.kit.ult_points])
+	check(not t.dead and _shown(t, "fire") and _shown(t, "jump") and _shown(t, "comms") and _shown(t, "ab_C") and not _shown(t, "spec_next"),
+		"every button is back (and NEXT is gone)")
+	var hb_ok := true
+	for hb in p._hitboxes:
+		hb_ok = hb_ok and hb.collision_layer == Ballistics.MASK_HITBOX
+	check(hb_ok, "and you can be shot again")
 
 
 func _map_tap_tests() -> void:

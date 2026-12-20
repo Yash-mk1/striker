@@ -48,6 +48,34 @@ static func make(parent: Node3D, center_xz: Vector2, size: Vector3, rot_y := 0.0
 	return body
 
 
+## High cover blocks (crates and boxes from 1.5 m to 3 m tall, with a top big enough to stand on)
+## also take a teleport: tagged like a perch, with the same glowing lip so you can tell from below.
+const COVER_MIN_H := 1.5
+const COVER_MAX_H := 3.0
+const COVER_MIN_TOP := 1.4
+
+
+static func cover_is_perch(size: Vector3) -> bool:
+	return size.y >= COVER_MIN_H and size.y <= COVER_MAX_H and minf(size.x, size.z) >= COVER_MIN_TOP
+
+
+static func tag(body: StaticBody3D, size: Vector3) -> void:
+	body.set_meta("perch", true)
+	body.add_to_group(GROUP)
+	var lip := MeshInstance3D.new()
+	lip.name = "PerchLip"
+	var lm := BoxMesh.new()
+	lm.size = Vector3(size.x + 0.06, 0.06, size.z + 0.06)
+	lip.mesh = lm
+	var lmat := StandardMaterial3D.new()
+	lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lmat.albedo_color = Color(0.55, 0.85, 1.0)
+	lip.material_override = lmat
+	lip.position.y = size.y * 0.5
+	lip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(lip)
+
+
 ## Top-centre of every perch in the tree.
 static func tops(tree: SceneTree) -> Array:
 	var out: Array = []

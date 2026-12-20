@@ -24,11 +24,15 @@ static func buy(stats: CombatantStats, kind: String, item_id: String, allow_rebu
 				stats.buy_refunds.append({"kind": "weapon", "slot": slot, "id": item_id, "price": price, "previous": current})
 			stats.rebought = slot
 			return true
-		# Selling back what was bought this round gives the money back first.
-		var refund := _refund_for_slot(stats, slot)
+		# Swapping: the gun bought this round in that slot is sold back first (full refund), so with
+		# 5000 credits Raptor (2900) -> Longbow (4700) leaves 300, and back to Raptor leaves 2100.
+		# Check before touching anything, so a swap you can't afford changes nothing.
+		var refund := refund_available(stats, slot)
 		if stats.credits + refund < price:
 			return false
-		stats.credits += refund
+		if refund > 0:
+			stats.credits += _refund_for_slot(stats, slot)
+			current = stats.primary if slot == "primary" else stats.sidearm   # what you had before that buy
 		stats.credits -= price
 		if slot == "primary":
 			stats.primary = item_id
@@ -56,10 +60,10 @@ static func buy(stats: CombatantStats, kind: String, item_id: String, allow_rebu
 		var price := int(types[item_id]["price"])
 		if stats.armor >= value:
 			return false
-		var refund := _refund_armor(stats)
+		var refund := armor_refund_available(stats)
 		if stats.credits + refund < price:
 			return false
-		stats.credits += refund
+		stats.credits += _refund_armor(stats)
 		stats.credits -= price
 		var previous := stats.armor   # e.g. a light shield kept from last round comes back if you sell
 		stats.armor = value
@@ -92,6 +96,36 @@ static func sell(stats: CombatantStats, kind: String, slot_or_id: String) -> boo
 		stats.credits += r
 		return true
 	return false
+
+
+## Money you'd get back for the gun bought this round in `slot` (0 if none). Changes nothing.
+static func refund_available(stats: CombatantStats, slot: String) -> int:
+	for i in range(stats.buy_refunds.size() - 1, -1, -1):
+		var e: Dictionary = stats.buy_refunds[i]
+		if e.kind == "weapon" and e.slot == slot:
+			return int(e.price)
+	return 0
+
+
+## Money you'd get back for the shield bought this round (0 if none). Changes nothing.
+static func armor_refund_available(stats: CombatantStats) -> int:
+	for i in range(stats.buy_refunds.size() - 1, -1, -1):
+		var e: Dictionary = stats.buy_refunds[i]
+		if e.kind == "armor":
+			return int(e.price)
+	return 0
+
+
+## Can `stats` buy this gun or shield right now, counting the swap refund?
+static func can_afford(stats: CombatantStats, kind: String, item_id: String) -> bool:
+	if kind == "weapon":
+		var def := GameData.weapon(item_id)
+		var slot := str(def.get("slot", ""))
+		return int(def.get("price", 0)) <= stats.credits + refund_available(stats, slot)
+	if kind == "armor":
+		var t: Dictionary = GameData.armor.get("types", {}).get(item_id, {})
+		return int(t.get("price", 0)) <= stats.credits + armor_refund_available(stats)
+	return true
 
 
 static func _refund_for_slot(stats: CombatantStats, slot: String) -> int:

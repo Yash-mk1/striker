@@ -269,7 +269,8 @@ func dead_allies_of(caster: Node) -> Array:
 	return out
 
 
-## Resurrection: the fallen teammate stands up where they fell, full health, their guns back.
+## Resurrection: the fallen teammate stands up where they fell with everything back: full health,
+## the shield they bought, their guns (full ammo), and the ability charges and ultimate points they had.
 func revive_body(dead: Node3D, caster: Node3D) -> void:
 	var s: CombatantStats = dead.stats
 	if s == null or s.alive:
@@ -277,6 +278,7 @@ func revive_body(dead: Node3D, caster: Node3D) -> void:
 	s.alive = true
 	s.primary = s.death_primary
 	s.sidearm = s.death_sidearm
+	s.armor = s.death_armor
 	for i in range(_pickups.size() - 1, -1, -1):
 		var p: Dictionary = _pickups[i]
 		if p.id == s.primary and is_instance_valid(p.node) and p.node.global_position.distance_to(dead.global_position) < 3.0:
@@ -284,9 +286,10 @@ func revive_body(dead: Node3D, caster: Node3D) -> void:
 			_pickups.remove_at(i)
 	var yaw: float = dead.global_rotation.y + (PI if dead is BotCombatant else 0.0)
 	var xform := Transform3D(Basis(Vector3.UP, yaw), Vector3(dead.global_position.x, 0.05, dead.global_position.z))
-	dead.match_spawn(xform, s.primary, s.sidearm, 0)
+	dead.match_spawn(xform, s.primary, s.sidearm, s.armor)
 	if net_mode == "host" and not s.is_bot and s.peer != my_peer:
 		Net.send_revive(s.peer, xform, s.primary, s.sidearm)
+		Net.send_damage(s.peer, dead.health.health, dead.health.armor, {"sync": true})   # their shield too
 	announce.emit("%s RESURRECTED %s" % [caster.display_name.to_upper(), s.display_name.to_upper()], Color(0.5, 0.9, 1.0))
 
 
@@ -942,6 +945,7 @@ func _on_body_died(info: Dictionary, victim: CombatantStats) -> void:
 		_ult_toast("death")
 	victim.death_primary = victim.primary if body.loadout().primary == "" else body.loadout().primary
 	victim.death_sidearm = body.loadout().sidearm
+	victim.death_armor = victim.armor
 	if killer and killer.team != victim.team:
 		killer.kit.add_ult_point(int(GameData.ult_sources.get("kill", 1)))
 		killer.kit.on_kill()

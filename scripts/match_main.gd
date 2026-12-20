@@ -94,8 +94,14 @@ func _process(_dt: float) -> void:
 			can_use = true
 		elif manager.orb_near(manager.human) >= 0:
 			can_use = true     # ultimate orb
+	# Dead: the buttons go away (only menu, scoreboard and NEXT stay) and quick chat is off.
+	# A Shifa revive flips this back and every button returns.
+	touch.dead = not hs.alive
 	touch.set_shown("use", can_use)
 	touch.set_shown("buy", manager.human_can_buy())
+	if not hs.alive:
+		PlayerInput.comms_open = false
+		PlayerInput.comms_send = false
 	if PlayerInput.comms_send:
 		PlayerInput.comms_send = false
 		_send_comm()

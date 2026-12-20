@@ -703,8 +703,28 @@ func _aim_ground(origin: Vector3, dir: Vector3, reach: float) -> Vector3:
 		# Aiming at the top of a ledge: land right there.
 		if col != null and col is Node and (col as Node).has_meta("perch") and (hit.normal as Vector3).y > 0.7:
 			return hit.position + Vector3(0, 0.05, 0)
+		# Aiming at the upper part of a ledge's side (its top is above your eyes, so you can't see it):
+		# you go up onto it, just in from that edge.
+		if col != null and col is Node and (col as Node).has_meta("perch") and absf((hit.normal as Vector3).y) < 0.3:
+			var top := _perch_top(col as Node3D)
+			if top != INF and hit.position.y >= top - PERCH_EDGE_BAND:
+				var inside: Vector3 = hit.position - (hit.normal as Vector3) * 0.55
+				var land := _ground_at(Vector3(inside.x, top, inside.z))
+				if land != Vector3.INF and absf(land.y - (top + 0.05)) < 0.1:
+					return land
 	var p: Vector3 = (hit.position - dir * 0.6) if not hit.is_empty() else origin + dir * reach
 	return _ground_at(p)
+
+
+const PERCH_EDGE_BAND := 1.0    # m below a ledge's top where aiming at its side still puts you on top
+
+
+## Height of a ledge's top surface (INF if it has no box shape).
+func _perch_top(body: Node3D) -> float:
+	for c in body.get_children():
+		if c is CollisionShape3D and (c as CollisionShape3D).shape is BoxShape3D:
+			return body.global_position.y + ((c as CollisionShape3D).shape as BoxShape3D).size.y * 0.5
+	return INF
 
 
 ## Where a teleport / placed rift would land for this aim (Vector3.INF = nowhere valid).

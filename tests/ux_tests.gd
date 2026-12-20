@@ -290,7 +290,7 @@ func _map_art_tests() -> void:
 	for n in fm.proto_visuals:
 		if is_instance_valid(n) and n is Node:
 			for c in (n as Node).get_children():
-				if c is MeshInstance3D and not c.is_queued_for_deletion():
+				if c is MeshInstance3D and not c.is_queued_for_deletion() and c.name != "PerchLip":   # teleport-ledge glow stays
 					grey += 1
 	check(grey == 0, "the grey prototype meshes are gone")
 	var bodies := fm.find_children("*", "StaticBody3D", true, false).size()

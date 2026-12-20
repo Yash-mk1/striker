@@ -455,7 +455,7 @@
             "pop_time": 0.4,
             "speed": 27.0,
             "curve_deg": 85.0,
-            "blind": 1.1,
+            "blind": 1.75,
             "range": 35.0,
             "kills_to_reset": 2
           },

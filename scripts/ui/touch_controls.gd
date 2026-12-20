@@ -39,6 +39,10 @@ class TButton:
 		default_anchor = a; default_radius = rad
 
 var buttons: Array[TButton] = []
+## Dead (spectating): only the menu, scoreboard and NEXT (watch the next teammate) stay on screen.
+## Set every frame by the match; a revive turns everything back on.
+var dead := false
+const DEAD_BUTTONS := ["menu", "score", "spec_next"]
 var kit_provider: Callable          # returns the local player's AbilityKit (or null)
 var weapon_provider: Callable       # returns the local player's WeaponController (or null)
 var _joy_touch := -1
@@ -79,7 +83,10 @@ func _ready() -> void:
 	# Comms: tap = ping where you aim; hold and slide = the ping / quick-chat wheel.
 	var cm := TButton.new("comms", "COMMS", Vector2(0.805, 0.06), 22)
 	cm.shown = false
-	buttons = [fire, fire2, ads, jump, crouch, reload, menu, use, buy, sb, cm]
+	# Spectating: watch the next living teammate.
+	var nx := TButton.new("spec_next", "NEXT", Vector2(0.888, 0.79), 44)
+	nx.shown = false
+	buttons = [fire, fire2, ads, jump, crouch, reload, menu, use, buy, sb, cm, nx]
 	buttons.append_array(slot_btns)
 	# Agent abilities (an arc along the bottom, left of centre)
 	for spec in [["C", 0.395, 0.776], ["Q", 0.467, 0.787], ["E", 0.546, 0.79], ["X", 0.618, 0.82]]:
@@ -137,6 +144,8 @@ func set_button_scale(id: String, sc: float) -> void:
 
 
 func set_shown(id: String, on: bool) -> void:
+	if dead and not edit_mode and not (id in DEAD_BUTTONS):
+		on = false
 	for b in buttons:
 		if b.id == id and b.shown != on:
 			b.shown = on
@@ -190,6 +199,8 @@ func _on_touch(e: InputEventScreenTouch) -> void:
 			b.touch = e.index
 			_last_drag[e.index] = e.position
 			_press(b)
+		elif dead:
+			pass    # spectating: no walking or aiming
 		elif e.position.x < sz.x * 0.42 and _joy_touch == -1:
 			_joy_touch = e.index
 			_joy_origin = e.position
@@ -332,6 +343,7 @@ func _press(b: TButton) -> void:
 			b.active = not b.active
 			PlayerInput.crouch_held = b.active
 		"reload": PlayerInput.reload_requested = true
+		"spec_next": PlayerInput.cycle_requested = true
 		"slot_0": PlayerInput.switch_slot = 0
 		"slot_1": PlayerInput.switch_slot = 1
 		"slot_2": PlayerInput.switch_slot = 2
@@ -409,6 +421,15 @@ func _process(_dt: float) -> void:
 		queue_redraw()
 		return
 	var kit: AbilityKit = kit_provider.call() if kit_provider.is_valid() else null
+	if dead != _was_dead:
+		_was_dead = dead
+		_set_dead(dead)
+	if dead:
+		_redraw_acc += _dt
+		if _redraw_acc >= REDRAW_EVERY:
+			_redraw_acc = 0.0
+			queue_redraw()
+		return
 	for b in buttons:
 		if b.id.begins_with("ab_"):
 			b.shown = kit != null
@@ -426,6 +447,26 @@ func _process(_dt: float) -> void:
 	if _redraw_acc >= REDRAW_EVERY:
 		_redraw_acc = 0.0
 		queue_redraw()
+
+
+var _was_dead := false
+var _alive_shown := {}      # id -> shown, remembered when you die so a revive puts it all back
+
+
+func _set_dead(on: bool) -> void:
+	if on:
+		_alive_shown.clear()
+		for b in buttons:
+			_alive_shown[b.id] = b.shown
+			set_shown(b.id, b.id in DEAD_BUTTONS and (b.id != "score" or b.shown))
+		set_shown("spec_next", true)
+		_joy_touch = -1
+		_look_touch = -1
+		PlayerInput.reset()
+	else:
+		for b in buttons:
+			set_shown(b.id, bool(_alive_shown.get(b.id, b.shown)) and b.id != "spec_next")
+	queue_redraw()
 
 
 ## Weapon slot: rounded box with the gun's silhouette and name; lit when equipped.
@@ -478,7 +519,7 @@ func _draw() -> void:
 		draw_arc(_joy_origin, max_r * 0.6, 0, TAU, 40, Color(1, 1, 1, 0.12 * a / 0.55), 1.5 * unit, true)
 		var knob := _joy_origin + (_joy_pos - _joy_origin).limit_length(max_r)
 		draw_circle(knob, 34.0 * unit, Color(1, 1, 1, 0.55 * a / 0.55))
-	else:
+	elif not dead:      # spectating: no joystick
 		var hint := Vector2(sz.x * 0.16, sz.y * 0.72)
 		draw_arc(hint, 70.0 * unit, 0, TAU, 48, Color(1, 1, 1, 0.12 * a / 0.55), 2.0 * unit, true)
 		draw_circle(hint, 26.0 * unit, Color(1, 1, 1, 0.12 * a / 0.55))

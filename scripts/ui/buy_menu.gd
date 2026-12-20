@@ -206,7 +206,7 @@ func _column(title: String) -> VBoxContainer:
 	return list
 
 
-const HINT_ROUNDS := "Tap a gun or shield you bought this round again to sell it. Tap a gun you already carry for a fresh one (the old one drops for a teammate). Abilities: tap to add a charge, SELL to refund one."
+const HINT_ROUNDS := "Tap a gun or shield you bought this round again to sell it; buying another gun for the same slot swaps it and refunds the first. Tap a gun you already carry for a fresh one (the old one drops for a teammate). Abilities: tap to add a charge, SELL to refund one."
 const HINT_DM := "Every gun is free. You keep your pick for each new life. The shop closes when you fire your first shot."
 
 
@@ -423,7 +423,8 @@ func refresh() -> void:
 			pic.queue_redraw()
 		else:
 			b.text = caption
-		b.disabled = not owned and price > st.credits
+		# A swap counts the refund of what you bought this round in the same slot.
+		b.disabled = not owned and not (dm or BuyLogic.can_afford(st, e.kind, e.id))
 		if e.kind == "armor" and not owned and st.armor >= int(GameData.armor.get("types", {}).get(e.id, {}).get("value", 0)):
 			b.disabled = true   # already wearing a stronger shield
 		b.modulate = Color(0.55, 1.0, 0.7) if owned else Color.WHITE

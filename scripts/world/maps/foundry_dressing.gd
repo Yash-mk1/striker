@@ -432,7 +432,7 @@ static func apply(map: FoundryMap) -> Dictionary:
 	for n in map.proto_visuals:
 		if is_instance_valid(n):
 			for c in (n as Node).get_children():
-				if c is MeshInstance3D:
+				if c is MeshInstance3D and c.name != "PerchLip":   # keep the teleport-ledge glow
 					c.queue_free()
 			if n is MeshInstance3D:
 				(n as Node).queue_free()
