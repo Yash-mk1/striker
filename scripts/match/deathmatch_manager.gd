@@ -7,6 +7,7 @@ extends MatchManager
 ##  - each life starts with 50 shield and a random gun, and the shop is open (every gun free) until
 ##    you fire your first shot;
 ##  - nobody drops a gun: a kill leaves a green orb that heals whoever walks over it to 100 health
+##    and refills the ammo of every gun they carry
 ##    and 50 shield. No spike, barriers or abilities. The match ends at the kill target or when time
 ##    runs out; the player with the most kills wins.
 
@@ -406,15 +407,17 @@ func _tick_weapon_pickups() -> void:
 				continue
 			var body: Node3D = bodies[s.id]
 			var hc: HealthComponent = body.health
-			if hc.health >= hc.max_health and hc.armor >= SPAWN_ARMOR:
+			if hc.health >= hc.max_health and hc.armor >= SPAWN_ARMOR and ammo_full(body):
 				continue   # already full: leave it for someone who needs it
 			if Vector2(body.global_position.x - node.global_position.x, body.global_position.z - node.global_position.z).length() > ORB_RANGE:
 				continue
 			heal_full(body)
+			refill_ammo(body)
 			if not s.is_bot and s.peer != my_peer and net_mode == "host":
-				Net.send_damage(s.peer, hc.health, hc.armor, {"sync": true})
+				# The friend's phone owns its ammo: the "refill" flag tells it to top up too.
+				Net.send_damage(s.peer, hc.health, hc.armor, {"sync": true, "refill": true})
 			if body == human:
-				Events.toast.emit("+ HEALTH  +  SHIELD")
+				Events.toast.emit("+ HEALTH  +  SHIELD  +  AMMO")
 			Sfx.play_at("spike_defuse", node.global_position, -4.0, 1.8)
 			node.queue_free()
 			_pickups.remove_at(i)
@@ -428,6 +431,34 @@ static func heal_full(body: Node) -> void:
 	hc.max_armor = maxi(int(hc.max_armor), SPAWN_ARMOR)
 	hc.armor = maxi(int(hc.armor), SPAWN_ARMOR)
 	hc.changed.emit(hc.health, hc.armor)
+
+
+## Orb ammo: every gun the body carries gets a full magazine and full reserve (ultimate guns untouched).
+static func refill_ammo(body: Node) -> void:
+	for ws in _guns_of(body):
+		ws.refill()
+
+
+## True when every gun the body carries already has a full magazine and reserve.
+static func ammo_full(body: Node) -> bool:
+	for ws in _guns_of(body):
+		if ws.ammo < int(ws.def.get("mag", 0)) or ws.reserve < int(ws.def.get("reserve", 0)):
+			return false
+	return true
+
+
+static func _guns_of(body: Node) -> Array:
+	var out := []
+	var w: Variant = body.get("weapons")
+	var list: Array = []
+	if w is Array:
+		list = w                          # bots: [primary, sidearm, ultimate]
+	elif w is Object and w.get("slots") is Array:
+		list = w.slots                    # players: WeaponController
+	for ws in list:
+		if ws is WeaponState and not ws.is_melee() and str(ws.def.get("slot", "")) != "ult" and not ws.def.has("ammo_from_kit"):
+			out.append(ws)
+	return out
 
 
 ## The orb a kill leaves: a glowing green ball with a white cross, bobbing and turning.

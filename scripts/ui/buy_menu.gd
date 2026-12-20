@@ -18,6 +18,17 @@ var _round_only: Array = []   # quick buy, shields and abilities: hidden in Deat
 var _hint: Label
 
 
+## Shop table: one column per weapon class, each with a heading, items listed top to bottom.
+const COLUMNS := [
+	["SIDEARMS", ["sidekick", "hush", "hammer"]],
+	["SMGS & SHOTGUN", ["hornet", "wasp", "boar"]],
+	["RIFLES", ["falcon", "kestrel", "raptor"]],
+	["SNIPERS & HEAVY", ["heron", "longbow", "rhino"]],
+]
+const HEAD_COLOR := Color(1, 0.72, 0.45)
+const ROW_H := 50.0
+
+
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -25,22 +36,28 @@ func _ready() -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0.02, 0.03, 0.05, 0.6)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# Tapping outside the shop closes it too.
+	dim.gui_input.connect(func(ev):
+		if (ev is InputEventMouseButton or ev is InputEventScreenTouch) and ev.pressed:
+			visible = false)
 	add_child(dim)
 
 	_panel = PanelContainer.new()
 	add_child(_panel)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.09, 0.12, 0.96)
+	sb.bg_color = Color(0.08, 0.09, 0.12, 0.97)
 	sb.set_corner_radius_all(14)
-	sb.set_content_margin_all(16)
+	sb.set_content_margin_all(14)
 	sb.border_color = Color(1, 0.8, 0.3, 0.7)
 	sb.border_width_top = 3
 	_panel.add_theme_stylebox_override("panel", sb)
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 10)
+	root.add_theme_constant_override("separation", 8)
 	_panel.add_child(root)
 
+	# Header: round, credits, time left and a big CLOSE button.
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 14)
 	root.add_child(header)
 	_title = Label.new()
 	_title.text = "BUY"
@@ -53,14 +70,21 @@ func _ready() -> void:
 	_credits.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header.add_child(_credits)
 	_timer = Label.new()
-	_timer.add_theme_font_size_override("font_size", 20)
+	_timer.add_theme_font_size_override("font_size", 22)
 	header.add_child(_timer)
 	var close := Button.new()
-	close.text = "DONE"
-	close.custom_minimum_size = Vector2(150, 54)
-	close.add_theme_font_size_override("font_size", 20)
+	close.name = "CloseShop"
+	close.text = "CLOSE"
+	close.custom_minimum_size = Vector2(150, 50)
+	close.add_theme_font_size_override("font_size", 22)
+	var csb := StyleBoxFlat.new()
+	csb.bg_color = Color(0.85, 0.25, 0.28)
+	csb.set_corner_radius_all(8)
+	for st_name in ["normal", "hover", "pressed", "focus"]:
+		close.add_theme_stylebox_override(st_name, csb)
 	close.pressed.connect(func(): visible = false)
 	header.add_child(close)
+	_close_btn = close
 
 	# Quick buy: three one-tap packs. Each buys what you can afford.
 	var qrow := HBoxContainer.new()
@@ -68,9 +92,9 @@ func _ready() -> void:
 	root.add_child(qrow)
 	for qd in [["eco", Color(0.6, 0.85, 0.7)], ["half", Color(0.95, 0.85, 0.5)], ["full", Color(1.0, 0.6, 0.5)]]:
 		var qb := Button.new()
-		qb.custom_minimum_size = Vector2(200, 56)
+		qb.custom_minimum_size = Vector2(200, 44)
 		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		qb.add_theme_font_size_override("font_size", 18)
+		qb.add_theme_font_size_override("font_size", 16)
 		var tier: String = qd[0]
 		qb.pressed.connect(func(): quick_buy(tier))
 		_quick_buttons[tier] = qb
@@ -78,53 +102,48 @@ func _ready() -> void:
 		qrow.add_child(qb)
 	_round_only.append(qrow)
 	_refresh_quick()
+
+	# The gun table.
 	_grid_box = VBoxContainer.new()
 	_grid_box.add_theme_constant_override("separation", 8)
 	root.add_child(_grid_box)
-	var cats := [
-		["SIDEARMS", ["sidekick", "hush", "hammer"]],
-		["SMGS / SHOTGUN / SNIPERS", ["hornet", "wasp", "boar", "heron", "longbow"]],
-		["RIFLES / MACHINE GUN", ["falcon", "kestrel", "raptor", "rhino"]],
-	]
-	for c in cats:
-		var lbl := Label.new()
-		lbl.text = c[0]
-		lbl.add_theme_font_size_override("font_size", 16)
-		lbl.add_theme_color_override("font_color", Color(1, 0.65, 0.5))
-		_grid_box.add_child(lbl)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		_grid_box.add_child(row)
+	var table := HBoxContainer.new()
+	table.name = "GunTable"
+	table.add_theme_constant_override("separation", 8)
+	_grid_box.add_child(table)
+	for c in COLUMNS:
+		var col := _column(c[0])
+		table.add_child(col.get_parent().get_parent())
 		for id in c[1]:
-			row.add_child(_item_button("weapon", id))
-	var al := Label.new()
-	al.text = "SHIELDS"
-	al.add_theme_font_size_override("font_size", 16)
-	al.add_theme_color_override("font_color", Color(1, 0.65, 0.5))
-	_grid_box.add_child(al)
-	var arow := HBoxContainer.new()
-	arow.add_theme_constant_override("separation", 8)
-	_grid_box.add_child(arow)
-	_round_only.append_array([al, arow])
-	arow.add_child(_item_button("armor", "light"))
-	arow.add_child(_item_button("armor", "heavy"))
-	var alrow := HBoxContainer.new()
-	_grid_box.add_child(alrow)
-	_round_only.append(alrow)
-	_ability_label = Label.new()
-	_ability_label.add_theme_font_size_override("font_size", 16)
-	_ability_label.add_theme_color_override("font_color", Color(1, 0.65, 0.5))
-	_ability_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	alrow.add_child(_ability_label)
+			col.add_child(_item_button("weapon", id))
+
+	# Shields and abilities share the bottom row.
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 8)
+	_grid_box.add_child(bottom)
+	var shields := _column("SHIELDS")
+	var shields_box: Control = shields.get_parent().get_parent()
+	shields_box.size_flags_stretch_ratio = 1.0
+	bottom.add_child(shields_box)
+	_round_only.append(shields_box)
+	shields.add_child(_item_button("armor", "light"))
+	shields.add_child(_item_button("armor", "heavy"))
+	var abil := _column("ABILITIES")
+	var abil_box: Control = abil.get_parent().get_parent()
+	abil_box.size_flags_stretch_ratio = 3.0
+	bottom.add_child(abil_box)
+	_round_only.append(abil_box)
+	var head_row: HBoxContainer = abil.get_parent().get_child(0)
+	_ability_label = head_row.get_child(0)
 	var info := Button.new()
 	info.text = "WHAT DO THEY DO?"
-	info.add_theme_font_size_override("font_size", 15)
+	info.add_theme_font_size_override("font_size", 14)
+	info.custom_minimum_size = Vector2(0, 30)
 	info.pressed.connect(show_ability_info)
-	alrow.add_child(info)
+	head_row.add_child(info)
 	var abrow := HBoxContainer.new()
 	abrow.add_theme_constant_override("separation", 8)
-	_grid_box.add_child(abrow)
-	_round_only.append(abrow)
+	abil.add_child(abrow)
 	for slot in ["C", "Q", "E"]:
 		# Ability cell: the big button buys one more charge; "SELL" refunds one bought this round.
 		var cell := HBoxContainer.new()
@@ -133,8 +152,8 @@ func _ready() -> void:
 		cell.add_child(_item_button("ability", slot))
 		var sell := Button.new()
 		sell.text = "SELL"
-		sell.custom_minimum_size = Vector2(70, 74)
-		sell.add_theme_font_size_override("font_size", 15)
+		sell.custom_minimum_size = Vector2(62, 0)
+		sell.add_theme_font_size_override("font_size", 14)
 		sell.modulate = Color(1.0, 0.6, 0.55)
 		sell.pressed.connect(_on_sell_ability.bind(slot))
 		cell.add_child(sell)
@@ -142,11 +161,49 @@ func _ready() -> void:
 		abrow.add_child(cell)
 	var hint := Label.new()
 	hint.text = HINT_ROUNDS
-	hint.add_theme_font_size_override("font_size", 14)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size = Vector2(1000, 0)
+	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
 	root.add_child(hint)
 	_hint = hint
 	resized.connect(_fit)
+	_panel.minimum_size_changed.connect(_fit)
+
+
+var _close_btn: Button
+
+
+## A table column: a heading band on top, a list underneath. Returns the list (add rows to it);
+## the column itself is the list's grandparent.
+func _column(title: String) -> VBoxContainer:
+	var box := PanelContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = Color(1, 1, 1, 0.035)
+	bsb.set_corner_radius_all(8)
+	bsb.set_content_margin_all(6)
+	box.add_theme_stylebox_override("panel", bsb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	box.add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var lbl := Label.new()
+	lbl.text = title
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.add_theme_font_size_override("font_size", 15)
+	lbl.add_theme_color_override("font_color", HEAD_COLOR)
+	head.add_child(lbl)
+	var line := ColorRect.new()
+	line.color = Color(HEAD_COLOR, 0.35)
+	line.custom_minimum_size = Vector2(0, 2)
+	v.add_child(line)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 5)
+	v.add_child(list)
+	# list -> v -> box: callers use list.get_parent().get_parent() for the column.
+	return list
 
 
 const HINT_ROUNDS := "Tap a gun or shield you bought this round again to sell it. Tap a gun you already carry for a fresh one (the old one drops for a teammate). Abilities: tap to add a charge, SELL to refund one."
@@ -155,44 +212,58 @@ const HINT_DM := "Every gun is free. You keep your pick for each new life. The s
 
 func _item_button(kind: String, id: String) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(210, 74)
-	b.add_theme_font_size_override("font_size", 18)
+	b.custom_minimum_size = Vector2(0, ROW_H)
+	b.add_theme_font_size_override("font_size", 16)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(_on_item.bind(kind, id))
 	var entry := {"button": b, "kind": kind, "id": id}
 	if kind == "weapon":
-		# Gun tiles: the gun's picture on top, its name and price underneath.
-		b.custom_minimum_size = Vector2(210, 104)
+		# Gun rows: a small picture on the left, the name, and the price on the right.
+		b.custom_minimum_size = Vector2(244, ROW_H)
 		var pic := GunPicture.new()
 		pic.def = GameData.weapon(id)
-		pic.set_anchors_preset(Control.PRESET_TOP_WIDE)
-		pic.offset_top = 8
-		pic.offset_bottom = 56
+		pic.anchor_top = 0.0
+		pic.anchor_bottom = 1.0
+		pic.offset_left = 6
+		pic.offset_right = 78
+		pic.offset_top = 9
+		pic.offset_bottom = -9
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(pic)
 		var lbl := Label.new()
-		lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		lbl.offset_top = -46
-		lbl.offset_bottom = -4
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.anchor_bottom = 1.0
+		lbl.anchor_right = 1.0
+		lbl.offset_left = 86
+		lbl.offset_right = -8
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.add_theme_font_size_override("font_size", 16)
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(lbl)
+		var price := Label.new()
+		price.anchor_bottom = 1.0
+		price.anchor_right = 1.0
+		price.offset_left = 86
+		price.offset_right = -10
+		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		price.add_theme_font_size_override("font_size", 15)
+		price.add_theme_color_override("font_color", Color(0.8, 0.85, 0.9))
+		price.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(price)
 		entry["label"] = lbl
+		entry["price"] = price
 		entry["picture"] = pic
 	_buttons.append(entry)
 	return b
 
 
-## The gun's outline drawn in a shop tile (the same pictures as the weapon slots in the HUD).
+## The gun's outline drawn in a shop row (the same pictures as the weapon slots in the HUD).
 class GunPicture extends Control:
 	var def: Dictionary = {}
 	var tint := Color.WHITE
 
 	func _draw() -> void:
-		var r := Rect2(Vector2(size.x * 0.2, 0), Vector2(size.x * 0.6, size.y))
-		WeaponIcons.draw(self, r, WeaponIcons.kind_of(def), tint)
+		WeaponIcons.draw(self, Rect2(Vector2.ZERO, size), WeaponIcons.kind_of(def), tint)
 
 
 ## Quick buy: runs the player's preset for this tier, or sends them to Settings to define it first.
@@ -216,10 +287,15 @@ func _refresh_quick() -> void:
 
 
 func _fit() -> void:
+	if _panel == null:
+		return
 	var sz := get_viewport_rect().size
-	var s := minf(sz.x / 1050.0, sz.y / 700.0)
+	var need := _panel.get_combined_minimum_size()
+	_panel.size = need
+	# Scale the whole shop to fit on screen (with a margin), never larger than 1:1 at 1280 x 720.
+	var s := minf(minf(sz.x * 0.96 / need.x, sz.y * 0.94 / need.y), sz.y / 640.0)
 	_panel.scale = Vector2.ONE * s
-	_panel.position = sz * 0.5 - _panel.size * s * 0.5
+	_panel.position = (sz - need * s) * 0.5
 
 
 func open() -> void:
@@ -315,7 +391,7 @@ func refresh() -> void:
 			b.icon = GameData.ability_icon(str(kit.agent.get("id", "")), e.id)
 			b.expand_icon = true
 			b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-			b.add_theme_constant_override("icon_max_width", 46)
+			b.add_theme_constant_override("icon_max_width", 34)
 			b.add_theme_constant_override("h_separation", 8)
 			b.disabled = not kit.can_buy(e.id) or price > st.credits
 			b.modulate = Color(0.55, 1.0, 0.7) if n >= cap else Color.WHITE
@@ -335,10 +411,13 @@ func refresh() -> void:
 			name = "%s Shield (%d)" % [e.id.capitalize(), int(a.get("value", 0))]
 			# Only the shield you actually have shows OWNED (heavy doesn't mark light as owned).
 			owned = st.armor == int(a.get("value", 0))
-		var caption := "%s\n%s" % [name, "OWNED" if owned else ("FREE" if dm else str(price))]
+		var tag := "OWNED" if owned else ("FREE" if dm else str(price))
+		var caption := "%s\n%s" % [name, tag]
 		if e.has("label"):
 			b.text = ""
-			(e.label as Label).text = caption
+			(e.label as Label).text = name
+			(e.price as Label).text = tag
+			(e.price as Label).add_theme_color_override("font_color", Color(0.55, 1.0, 0.7) if owned else Color(0.8, 0.85, 0.9))
 			var pic: GunPicture = e.picture
 			pic.tint = Color(0.55, 1.0, 0.7) if owned else Color.WHITE
 			pic.queue_redraw()
@@ -348,6 +427,11 @@ func refresh() -> void:
 		if e.kind == "armor" and not owned and st.armor >= int(GameData.armor.get("types", {}).get(e.id, {}).get("value", 0)):
 			b.disabled = true   # already wearing a stronger shield
 		b.modulate = Color(0.55, 1.0, 0.7) if owned else Color.WHITE
+		if e.has("picture") and b.disabled and not owned:
+			# Can't afford it: the picture and price fade like the name does.
+			(e.picture as GunPicture).tint = Color(1, 1, 1, 0.3)
+			(e.picture as GunPicture).queue_redraw()
+			(e.price as Label).add_theme_color_override("font_color", Color(1, 0.5, 0.45, 0.6))
 
 
 ## Every ability of your agent with what it does (tap anywhere to close).

@@ -1750,6 +1750,9 @@ func show_remote_shot(from: Vector3, to: Vector3, sound: String) -> void:
 func apply_damage(hp: int, armor: int, info: Dictionary) -> void:
 	if human:
 		human.health.apply_remote(hp, armor, info)
+		if info.get("refill", false):
+			DeathmatchManager.refill_ammo(human)      # Deathmatch heal orb picked up on the host
+			Events.toast.emit("+ HEALTH  +  SHIELD  +  AMMO")
 
 
 func apply_hit_confirm(info: Dictionary) -> void:

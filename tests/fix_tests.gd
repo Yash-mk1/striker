@@ -103,6 +103,28 @@ func _buy_tests() -> void:
 	menu._on_item("armor", "heavy")
 	menu._on_item("armor", "heavy")
 	check(st.armor == 25, "selling a heavy gives back the light shield you already had")
+
+	section("Buy menu: layout")
+	await _wait(3)
+	var vp := get_viewport().get_visible_rect()
+	var close: Button = menu.find_child("CloseShop", true, false)
+	check(close != null and vp.encloses(close.get_global_rect()), "the CLOSE button is on screen (%s)" % str(close.get_global_rect() if close else ""))
+	check(vp.grow(1.0).encloses(menu._panel.get_global_rect()), "the whole shop fits on screen")
+	var table: Control = menu.find_child("GunTable", true, false)
+	check(table != null and table.get_child_count() == BuyMenu.COLUMNS.size(), "guns sit in a table of %d columns with headings" % BuyMenu.COLUMNS.size())
+	var listed := []
+	for c in BuyMenu.COLUMNS:
+		listed.append_array(c[1])
+	var buyable := []
+	for w in GameData.weapons.values():
+		if str(w.get("slot", "")) in ["primary", "sidearm"]:
+			buyable.append(str(w.id))
+	buyable.sort()
+	listed.sort()
+	check(listed == buyable, "every buyable gun is in the table once")
+	close.emit_signal("pressed")
+	check(not menu.visible, "CLOSE shuts the shop")
+	menu.open()
 	menu.visible = false
 
 

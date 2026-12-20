@@ -387,10 +387,10 @@ func _refresh_tiles() -> void:
 
 ## Selects (previews) an agent without locking it in.
 func select(id: String) -> void:
-	if not GameData.agents.has(id) or _taken_by(id) != "":
+	# Once locked in, the pick is final: the voice line plays and the screen closes on its own.
+	if _locked or not GameData.agents.has(id) or _taken_by(id) != "":
 		return
 	_sel = id
-	_locked = false
 	var a := GameData.agent(id)
 	var role := str(a.role)
 	_role_lbl.text = role.to_upper()
@@ -499,7 +499,7 @@ func show_story() -> void:
 
 
 func _update_lock() -> void:
-	_lock_btn.disabled = _sel == "" or _taken_by(_sel) != ""
+	_lock_btn.disabled = _locked or _sel == "" or _taken_by(_sel) != ""
 	_lock_btn.text = "LOCKED IN" if _locked else "LOCK IN"
 
 
@@ -517,6 +517,12 @@ func lock() -> void:
 		return
 	_locked = true
 	_update_lock()
+	# Swallow every tap (tiles, filters, BACK, story) while the lock-in plays out.
+	var blocker := Control.new()
+	blocker.name = "LockBlocker"
+	blocker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(blocker)
 	var cb: Callable = _opts.get("on_lock", Callable())
 	if cb.is_valid():
 		cb.call(_sel)

@@ -727,19 +727,10 @@
         "air": 4.0,
         "crouch_mult": 0.75,
         "ads_mult": 0.6,
-        "per_shot": 0.02,
-        "max_shot_spread": 0.9
+        "per_shot": 0.04,
+        "max_shot_spread": 1.5
       },
-      "recoil": {
-        "vertical": 0.22,
-        "horizontal": 0.45,
-        "climb_shots": 10,
-        "creep": 0.05,
-        "jitter": 0.18,
-        "recovery": 0.6,
-        "left_shots": 5,
-        "right_shots": 10
-      },
+      "recoil": {"vertical": 0.45, "horizontal": 0.62, "climb_shots": 12, "creep": 0.16, "jitter": 0.3, "recovery": 0.75, "left_shots": 4, "right_shots": 8},
       "ads": {
         "fov_zoom": 1.15,
         "move_mult": 0.65,

@@ -186,11 +186,26 @@ func _human_tests() -> void:
 	check(orbs.size() == 1, "a kill leaves a heal orb")
 	m.human.health.health = 30
 	m.human.health.armor = 0
+	var gun: WeaponState = m.human.weapons.slots[0]
+	gun.ammo = 3
+	gun.reserve = 0
+	(m.human.weapons.slots[1] as WeaponState).ammo = 1
+	check(not DeathmatchManager.ammo_full(m.human), "(emptied the guns first)")
 	m.human.global_position = (orbs[0].node as Node3D).global_position + Vector3(0.3, 0.05, 0)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	check(m.human.health.health == 100 and m.human.health.armor == 50, "walking over it: 100 health and 50 shield (%d / %d)" % [m.human.health.health, m.human.health.armor])
+	check(gun.ammo == int(gun.def.mag) and gun.reserve == int(gun.def.get("reserve", 0)) and DeathmatchManager.ammo_full(m.human),
+		"and every gun is refilled (%s %d/%d)" % [gun.def.id, gun.ammo, gun.reserve])
 	check(m._pickups.is_empty(), "and the orb is used up")
+	# Bots get their ammo back too, and a full-health player with low ammo still takes the orb.
+	var bw: Array = m.bodies[m.stats[2].id].weapons
+	(bw[0] if bw[0] else bw[1]).ammo = 0
+	DeathmatchManager.refill_ammo(m.bodies[m.stats[2].id])
+	check(DeathmatchManager.ammo_full(m.bodies[m.stats[2].id]), "the orb refills a bot's guns too")
+	gun.ammo = 2
+	m.apply_damage(100, 50, {"sync": true, "refill": true})     # what a friend's phone gets from the host
+	check(gun.ammo == int(gun.def.mag), "online: the host's orb message refills the friend's guns")
 	var hud := MatchHud.new()
 	hud.manager = m
 	add_child(hud)
