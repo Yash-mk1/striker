@@ -64,6 +64,13 @@ func _ready() -> void:
 	sub.add_theme_font_size_override("font_size", 15)
 	sub.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
 	col.add_child(sub)
+	var lv := Career.level()
+	var lvl := Label.new()
+	lvl.name = "CareerLevel"
+	lvl.text = "LEVEL %d  •  %s" % [lv, Career.title_for(lv).to_upper()]
+	lvl.add_theme_font_size_override("font_size", 18)
+	lvl.add_theme_color_override("font_color", Color(1, 0.82, 0.35))
+	col.add_child(lvl)
 	col.add_child(_big_button("START MATCH", Color(1, 0.33, 0.3), _start_match))
 	col.add_child(_section("BOT MATCH"))
 	col.add_child(_choice("mode", [["swiftplay", "Swiftplay"], ["standard", "Standard"], ["deathmatch", "Deathmatch"]], _mode))
@@ -84,6 +91,9 @@ func _ready() -> void:
 	tr.offset_right = -18
 	tr.add_theme_constant_override("separation", 10)
 	add_child(tr)
+	var career := _small_button("CAREER  •  LV %d" % Career.level(), func(): CareerScreen.open(self))
+	career.name = "CareerButton"
+	tr.add_child(career)
 	tr.add_child(_small_button("HOW TO PLAY", open_tutorial))
 	var credits := _small_button("CREDITS", _show_credits)
 	tr.add_child(credits)

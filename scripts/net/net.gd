@@ -13,7 +13,7 @@ signal session_ended(reason: String)
 const GAME_PORT := 24556
 const DISCOVERY_PORT := 24557
 const MAX_CLIENTS := 9
-const PROTOCOL := 6
+const PROTOCOL := 7
 const TEAM_SIZE := 5
 const STATE_RATE := 0.1      # match state snapshot interval (s)
 const BODY_RATE := 0.05      # body transform snapshot interval (s)
@@ -83,7 +83,7 @@ func host_room() -> Error:
 	hosting = true
 	in_match = false
 	room_code = _make_code()
-	players = {1: {"name": Settings.player_name, "team": 0, "agent": ""}}
+	players = {1: {"name": Settings.player_name, "team": 0, "agent": "", "level": Career.level()}}
 	_udp_tx = PacketPeerUDP.new()
 	_udp_tx.set_broadcast_enabled(true)
 	lobby_changed.emit()
@@ -310,6 +310,7 @@ func _end_session(reason: String) -> void:
 
 func _on_connected() -> void:
 	_rpc_hello.rpc_id(1, Settings.player_name, PROTOCOL)
+	_rpc_level.rpc_id(1, Career.level())   # shown next to your name in the room
 
 
 func _on_peer_connected(_id: int) -> void:
@@ -548,6 +549,25 @@ func _rpc_hello(player_name: String, protocol: int) -> void:
 	var team := 0 if counts[0] <= counts[1] else 1
 	players[id] = {"name": player_name.substr(0, 16), "team": team, "agent": ""}
 	_push_lobby()
+
+
+## Your account level to the room (the host just updates its own entry).
+func send_level() -> void:
+	if is_host():
+		if players.has(1):
+			players[1]["level"] = Career.level()
+			_push_lobby()
+	elif online:
+		_rpc_level.rpc_id(1, Career.level())
+
+
+## A friend's account level (Career), shown in the room list next to their name.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_level(level: int) -> void:
+	var id := _sender()
+	if is_host() and players.has(id):
+		players[id]["level"] = clampi(level, 1, Career.LEVEL_MAX)
+		_push_lobby()
 
 
 ## Host: someone joined while a match is on. If they are a friend who dropped out (same player name),

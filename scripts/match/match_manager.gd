@@ -1020,7 +1020,8 @@ func _match_summary() -> Dictionary:
 	var rows := []
 	for s in stats:
 		rows.append({"name": s.display_name, "team": s.team, "kills": s.kills, "deaths": s.deaths,
-			"assists": s.assists, "score": s.score, "is_bot": s.is_bot})
+			"assists": s.assists, "score": s.score, "is_bot": s.is_bot, "id": s.id, "agent": s.agent_id,
+			"damage": s.damage_total, "first_bloods": s.first_bloods, "plants": s.plants, "defuses": s.defuses})
 	var out := {"winner_team": winner_team, "score": score.duplicate(), "rounds": round_no, "rows": rows, "ffa": is_ffa()}
 	var mvps := _pick_mvps()
 	out.merge(mvps)

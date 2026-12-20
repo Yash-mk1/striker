@@ -32,6 +32,8 @@ func _ready() -> void:
 	match_hud = MatchHud.new()
 	match_hud.manager = manager
 	ui.add_child(match_hud)
+	if manager.human_stats:
+		match_hud.career = CareerTracker.attach(manager)   # this match goes into your Career record
 	touch = TouchControls.new()
 	touch.visible = Settings.use_touch_ui()
 	ui.add_child(touch)

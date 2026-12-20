@@ -17,6 +17,8 @@ var _stage: LobbyStage
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	PlayerInput.release_mouse()
+	if Net.online:
+		Net.send_level()   # back from a match: your level may have gone up
 	# In a room your team stands on the 3D stage; other screens use a plain background.
 	_stage = LobbyStage.new()
 	add_child(_stage)
@@ -298,7 +300,8 @@ func _build_room() -> void:
 			var me := int(p) == Net.my_peer()
 			var ag := str(pl.get("agent", ""))
 			var agent_txt := "  [%s]" % GameData.agent(ag).get("name", "") if ag != "" else "  [random]"
-			var label := "%s%s%s%s" % [pl.name, agent_txt, "  (host)" if int(p) == 1 else "", "  (you)" if me else ""]
+			var lv_txt := "  Lv %d" % int(pl.level) if pl.has("level") else ""
+			var label := "%s%s%s%s%s" % [pl.name, lv_txt, agent_txt, "  (host)" if int(p) == 1 else "", "  (you)" if me else ""]
 			if host:
 				var peer := int(p)
 				col.add_child(_button(label + "   (switch)", func(): Net.set_team(peer, 1 - t), Color(0.16, 0.18, 0.22), 52))

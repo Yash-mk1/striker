@@ -415,6 +415,21 @@ func _profile_tab() -> Control:
 		DisplayServer.clipboard_set("IRONX %s\n%s" % [ProjectSettings.get_setting("application/config/version", "?"), txt])
 		log_btn.text = "Copied %d lines to the clipboard" % txt.count("\n") if txt != "" else "No log yet")
 	v.add_child(log_btn)
+	var wipe := Button.new()
+	wipe.name = "ResetCareer"
+	wipe.text = "RESET CAREER STATS (level, history, achievements)"
+	wipe.custom_minimum_size = Vector2(0, 56)
+	wipe.add_theme_font_size_override("font_size", 18)
+	var armed := [false]
+	wipe.pressed.connect(func():
+		if not armed[0]:
+			armed[0] = true
+			wipe.text = "TAP AGAIN TO WIPE YOUR CAREER FOR GOOD"
+			return
+		Career.reset()
+		wipe.text = "Career reset"
+		wipe.disabled = true)
+	v.add_child(wipe)
 	var tut := Button.new()
 	tut.text = "REPLAY THE TUTORIAL"
 	tut.custom_minimum_size = Vector2(0, 56)

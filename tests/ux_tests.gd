@@ -32,6 +32,7 @@ func _ready() -> void:
 	await _mobile_tests()
 	await _select_tests()
 	await _intro_tests()
+	await _career_tests()
 	Settings.button_layout = {}
 	Settings.crosshair_height = 3.0
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
@@ -1025,3 +1026,88 @@ func _select_tests() -> void:
 	await _wait(int((maxf(1.8, AgentVoice.length(free) + 0.55) + 0.4) * 60.0))   # the voice line plays out first
 	check(not is_instance_valid(sel) or sel.is_queued_for_deletion(), "the screen closes after locking in")
 	host.queue_free()
+
+
+func _career_tests() -> void:
+	section("Career: stats, XP, levels, achievements")
+	Career.path = "user://career_test.json"
+	Career.reset()
+	check(Career.level_info(0) == [1, 0, 500] and Career.level_info(500) == [2, 0, 600] and Career.level_info(1150)[0] == 3,
+		"levels: 500 XP to level 2, then 100 more for each level")
+	check(Career.title_for(1) == "Recruit" and Career.title_for(12) == "Veteran" and Career.title_for(60) == "Legend", "level titles")
+	var m := {"mode": "swiftplay", "map": "monsoon", "agent": "blaze", "ffa": false, "result": "W", "rounds": 7,
+		"rounds_won": 7, "kills": 18, "deaths": 4, "assists": 3, "damage": 2400, "score": 3300, "first_bloods": 2,
+		"plants": 1, "defuses": 0, "mvp": true, "seconds": 600, "score_text": "5-0",
+		"tracker": {"weapons": {"Boar": [6, 2], "Raptor": [12, 7]}, "hits": 50, "head_hits": 20, "triples": 2, "aces": 1, "knife_kills": 0}}
+	var r := Career.record_match(m)
+	var d := Career.data()
+	check(r.xp == Career.xp_for(m) and r.xp > 600 and r.level_after == 2, "a big win earns its XP and a level (+%d XP)" % r.xp)
+	check(int(d.matches) == 1 and int(d.wins) == 1 and int(d.kills) == 18 and int(d.hs_kills) == 9 and int(d.aces) == 1,
+		"totals add up")
+	check(int(d.agents.blaze.kills) == 18 and int(d.maps.monsoon.wins) == 1 and int(d.weapons.Raptor.hs) == 7, "per agent, map and gun")
+	check(d.history.size() == 1 and d.history[0].result == "W" and int(d.history[0].acs) == 3300 / 7, "the match is in the history with its ACS")
+	for a in ["first_win", "ace", "triple", "mvp", "flawless"]:
+		check(d.achievements.has(a), "achievement: %s" % Career.achievement_name(a))
+	check(not d.achievements.has("dm_win") and r.achievements.size() >= 5, "and only the earned ones")
+	Career._loaded = false   # read it back from the file
+	check(int(Career.data().kills) == 18 and int(Career.data().xp) == int(r.xp) and Career.level() == 2, "it is saved on the phone")
+	m.result = "L"
+	m.mvp = false
+	Career.record_match(m)
+	check(int(Career.data().losses) == 1 and Career.data().history[0].result == "L" and Career.data().history.size() == 2,
+		"newest match first")
+	for i in Career.HISTORY_MAX + 5:
+		Career.record_match(m)
+	check(Career.data().history.size() == Career.HISTORY_MAX, "the history keeps the last %d matches" % Career.HISTORY_MAX)
+
+	section("Career: a real match is recorded")
+	Career.reset()
+	GameData.match_setup = {"mode": "swiftplay", "side": "attack", "difficulty": "normal", "human": true, "agent": "major",
+		"map": "foundry", "overrides": {"buy_time": 60.0}}
+	get_tree().change_scene_to_file("res://scenes/match.tscn")
+	await _wait(30)
+	var ms = get_tree().current_scene
+	var mm: MatchManager = ms.manager
+	var tr: CareerTracker = ms.match_hud.career
+	check(tr != null, "the match has a career tracker")
+	var me := mm.human_stats
+	var foe: CombatantStats = null
+	for st in mm.stats:
+		if st.team != me.team:
+			foe = st
+			break
+	for i in 3:
+		Events.kill.emit({"attacker": me.display_name, "attacker_id": me.id, "victim": foe.display_name,
+			"victim_team": foe.team, "weapon": "Raptor", "headshot": i == 0})
+	Events.kill.emit({"attacker": foe.display_name, "attacker_id": foe.id, "victim": me.display_name,
+		"victim_team": me.team, "weapon": "Raptor", "headshot": true})
+	Events.player_hit_confirmed.emit({"zone": "head", "amount": 150})
+	Events.player_hit_confirmed.emit({"zone": "body", "amount": 40})
+	me.kills = 3
+	me.damage_total = 380
+	mm.winner_team = me.team
+	mm.score = [5, 2] if me.team == 0 else [2, 5]
+	mm.round_no = 7
+	mm.match_ended.emit(mm._match_summary())
+	await _wait(3)
+	var cd := Career.data()
+	check(not tr.result.is_empty() and int(cd.matches) == 1 and str(cd.history[0].result) == "W", "the win is recorded")
+	check(int(cd.weapons.get("Raptor", {}).get("kills", 0)) == 3 and int(cd.weapons.Raptor.hs) == 1 and int(cd.triples) == 1,
+		"your 3 Raptor kills (1 headshot) and the 3-kill round count; the enemy's kill doesn't")
+	check(int(cd.hits) == 2 and int(cd.head_hits) == 1 and int(cd.damage) == 380, "hits, headshots and damage")
+	check(str(cd.history[0].map) == "foundry" and str(cd.history[0].agent) == "major" and str(cd.history[0].score) == "5-2",
+		"with the map, agent and score")
+	check(Career.level() >= 1 and int(cd.xp) == int(tr.result.xp), "XP shows on the results screen (+%d)" % int(tr.result.xp))
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	await _wait(20)
+	var lvl := get_tree().current_scene.find_child("CareerLevel", true, false) as Label
+	check(lvl != null and lvl.text.begins_with("LEVEL %d" % Career.level()), "the main menu shows your level")
+	var cs := CareerScreen.open(get_tree().current_scene)
+	await _wait(3)
+	check(cs._tabs.get_tab_count() == 6, "the Career screen has its six pages")
+	check(cs.find_child("Ach_first_win", true, false) != null and cs.find_child("XpBar", true, false) != null,
+		"with achievements and the XP bar")
+	cs.queue_free()
+	await _wait(2)
+	Career.path = Career.PATH
+	Career._loaded = false

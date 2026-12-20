@@ -149,6 +149,10 @@ func _client() -> void:
 	PlayerInput.fire_held = false
 	results.round_no_seen = m.round_no
 	results.client_agent = m.human_stats.agent_id
+	var lv_ok := Net.players.size() >= 2
+	for pid in Net.players:
+		lv_ok = lv_ok and Net.players[pid].has("level")
+	results.levels_in_room = lv_ok   # both players' career levels reached the friend's room list
 	results.heal_tried = heal.tried
 	results.heal_seen_on_client = heal.best > heal.from
 	results.client_bought_slow_orb = bought

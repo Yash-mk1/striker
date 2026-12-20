@@ -33,6 +33,24 @@ A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer)
    To try the phone controls on PC: Project → Project Settings → Run → Main Run Args: `--touch`
    and enable *Input Devices → Pointing → Emulate Touch From Mouse*.
 
+## Career (stats, levels, achievements)
+Every finished match you play (bot match or with friends; not Training) is saved on your phone in
+`user://career.json`. Each phone keeps its own player's record.
+
+- **CAREER • LV n** (main menu, top right) opens your Career:
+  - **Overview**: matches and W/L/D, win rate, K/D, kills/deaths/assists, headshot %, damage per round,
+    first bloods, plants/defuses, MVPs, aces and 3-kill rounds, most kills in a match, time played.
+  - **Agents**, **Guns** (kills and headshot kills per gun, with its icon), **Maps & modes** (win rate on each).
+  - **Last matches**: the last 30, with result, score, map, agent, K/D/A, ACS and XP.
+  - **Achievements**: 18 to unlock (First Win, Ace, Flawless, Tourist = win on every map, Boar Rush, ...).
+- **XP and levels**: a match earns 100 XP, plus 10 a round, 20 a kill, 10 an assist, 30 a plant or defuse,
+  200 for a win (80 a draw) and 50 for match MVP (Deathmatch: 15 a kill, 150 for first place). Level 2 needs
+  500 XP, each level after 100 more. Titles: Recruit, Operator (5), Veteran (10), Elite (20), Specialist (35),
+  Legend (50).
+- The results screen shows the XP the match earned, your level bar, LEVEL UP! and new achievements.
+- In a room, everyone's level shows next to their name.
+- Settings > Profile > RESET CAREER STATS wipes it (tap twice).
+
 ## Maps
 Two original maps. Pick one (or Random map) under BOT MATCH on the main menu, or in your room as host (everyone
 plays the host's pick; it is kept if a friend rejoins).

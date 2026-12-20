@@ -81,6 +81,7 @@ func _on_match_ended(info: Dictionary) -> void:
 
 
 var ceremony: MvpCeremony
+var career: CareerTracker      # your match goes into the Career record; its XP shows on the results screen
 
 
 var _redraw_acc := 0.0
@@ -686,6 +687,7 @@ func _draw_end(sz: Vector2, u: float) -> void:
 		_text(Vector2(0, 88 * u), "VICTORY" if won else "PLACE %d" % place, int(54 * u),
 			Color(0.4, 1.0, 0.7) if won else Color(1, 0.85, 0.5), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 		_draw_ffa_scoreboard(sz, u)
+		_draw_xp(sz, u)
 		return
 	var w: int = _end_info.get("winner_team", -1)
 	var title := "DRAW"
@@ -701,3 +703,30 @@ func _draw_end(sz: Vector2, u: float) -> void:
 	_text(Vector2(0, 112 * u), "%d  —  %d" % [sc[my_team], sc[1 - my_team]], int(28 * u), Color.WHITE,
 		HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 	_draw_scoreboard(sz, u, my_team)
+	_draw_xp(sz, u)
+
+
+## Top right of the results: the XP this match earned, your level and the bar to the next one, and any
+## achievement unlocked.
+func _draw_xp(sz: Vector2, u: float) -> void:
+	if career == null or career.result.is_empty():
+		return
+	var r: Dictionary = career.result
+	var info := Career.level_info(int(Career.data().xp))
+	var w := 300 * u
+	var x := sz.x - w - 28 * u
+	var y := 34 * u
+	var gold := Color(1, 0.82, 0.35)
+	var lv := int(info[0])
+	var up := int(r.level_after) > int(r.level_before)
+	_text(Vector2(x, y), "+%d XP" % int(r.xp), int(26 * u), gold)
+	_text(Vector2(x, y), ("LEVEL UP!  " if up else "") + "LEVEL %d" % lv, int(18 * u),
+		Color(0.5, 1.0, 0.7) if up else Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, w)
+	var bar := Rect2(x, y + 14 * u, w, 10 * u)
+	draw_rect(bar, Color(1, 1, 1, 0.12))
+	draw_rect(Rect2(bar.position, Vector2(w * float(info[1]) / float(info[2]), bar.size.y)), gold)
+	_text(Vector2(x, y + 42 * u), "%s  •  %d / %d to level %d" % [Career.title_for(lv), int(info[1]), int(info[2]), lv + 1],
+		int(14 * u), Color(1, 1, 1, 0.6))
+	var ach: Array = r.get("achievements", [])
+	if not ach.is_empty():
+		_text(Vector2(x, y + 66 * u), "UNLOCKED: " + ", ".join(ach), int(15 * u), Color(0.6, 0.85, 1.0), HORIZONTAL_ALIGNMENT_LEFT, w)
