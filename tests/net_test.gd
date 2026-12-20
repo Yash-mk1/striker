@@ -70,9 +70,19 @@ func _host() -> void:
 	var spawn_pos := body.global_position
 	var start := _secs()
 	var max_moved := 0.0
+	var combat_t := -1.0
+	var hurt := false
 	while _secs() - start < 45 and Net.players.size() == 2:
 		await get_tree().create_timer(0.25).timeout
 		max_moved = maxf(max_moved, body.global_position.distance_to(spawn_pos))
+		# Make sure the friend gets hurt once (bots don't always reach them in a short round), so the
+		# client's self-heal check always has something to heal.
+		if m.phase == MatchManager.Phase.COMBAT and combat_t < 0.0:
+			combat_t = _secs()
+		if not hurt and combat_t >= 0.0 and _secs() - combat_t > 3.0 and cs.alive and body.health.health > 60:
+			hurt = true
+			body.health.take_hit({"amount": 30, "zone": "body", "attacker": "Test", "weapon": "Test", "distance": 10.0,
+				"from": body.global_position + Vector3(0, 1.5, -10)})
 	results.remote_moved_m = snappedf(max_moved, 0.1)
 	results.client_ability_effects_on_host = client_effects[0]
 	results.client_shots_accepted = m._last_fire.size() > 0

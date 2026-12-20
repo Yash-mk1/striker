@@ -205,7 +205,7 @@ func _draw() -> void:
 			draw_rect(Rect2(pt - Vector2(7, 7) * u, Vector2(14, 14) * u), Color(1, 1, 1, 0.8), false, 1.5)
 		for b in get_tree().get_nodes_in_group("assist_targets"):
 			if b is Node3D and b.visible and b != player:
-				draw_circle(_to_screen((b as Node3D).global_position), 4.0 * u, Color(1.0, 0.4, 0.35))
+				draw_circle(_to_screen((b as Node3D).global_position), 4.0 * u, AgentVisuals.enemy_ui_color())
 	MapPaint.zones(self, world, r, flip, bounds)
 	if manager == null and player:
 		var pp := _to_screen(player.global_position)
@@ -261,7 +261,7 @@ func _draw_side_panel(sz: Vector2, u: float, list: Array[String]) -> void:
 	y = maxf(y + 10.0, sz.y - 300.0)
 	var keys := [[MapPaint.SMOKE_FILL, "Smoke"], [Color(1, 1, 0.6), "You"]]
 	if manager != null:
-		keys.append_array([[Color(0.45, 0.85, 1.0), "Teammate"], [Color(1, 0.35, 0.3), "Spotted enemy"]])
+		keys.append_array([[Color(0.45, 0.85, 1.0), "Teammate"], [AgentVisuals.enemy_ui_color(), "Spotted enemy"]])
 	for k in keys:
 		if y > sz.y - 190.0:
 			break

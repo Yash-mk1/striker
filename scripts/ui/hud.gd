@@ -621,17 +621,7 @@ func _draw_crosshair(c: Vector2, u: float, sz: Vector2) -> void:
 	var spread := player.weapons.crosshair_spread()
 	var fov := deg_to_rad(player.camera.fov)
 	var px := tan(deg_to_rad(spread)) / tan(fov * 0.5) * sz.y * 0.5
-	var gap := clampf(px, 4.0 * u, 140.0 * u)
-	var len := 7.0 * u
-	var th := 2.0 * u
-	var col := Color(0.4, 1.0, 0.75, 0.95)
-	var out := Color(0, 0, 0, 0.6)
-	for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
-		var a: Vector2 = c + d * gap
-		var b: Vector2 = c + d * (gap + len)
-		draw_line(a, b, out, th + 2.0 * u)
-		draw_line(a, b, col, th)
-	draw_circle(c, 1.4 * u, col)
+	Crosshair.draw(self, c, u, px)
 
 
 func _draw_feed(sz: Vector2, u: float) -> void:

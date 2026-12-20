@@ -472,6 +472,8 @@ func start_round() -> void:
 			if s.team == t and s.is_bot:
 				BuyLogic.bot_buy(s, avg, half_start, rng)
 				BuyLogic.bot_buy_abilities(s)
+	if mode.get("fixed_loadout", false):
+		_blitz_loadout()
 
 	# Spawn everyone.
 	var counters := [0, 0]
@@ -512,6 +514,26 @@ func start_round() -> void:
 	if net_mode == "host":
 		Net.send_round_start(round_no, _spawn_list())
 	round_started.emit(round_no)   # every phone writes its own heading (match_hud.gd)
+
+
+## Blitz: no shop. Every round everybody gets the same random gun, light shields and every ability
+## charge full (the ultimate still has to be earned).
+const BLITZ_GUNS := ["wasp", "hornet", "boar", "falcon", "kestrel", "raptor", "rhino", "heron", "longbow"]
+var blitz_gun := ""
+
+func _blitz_loadout() -> void:
+	var pool: Array = mode.get("gun_pool", BLITZ_GUNS)
+	blitz_gun = str(pool[rng.randi() % pool.size()])
+	for s in stats:
+		s.primary = blitz_gun
+		s.sidearm = "sidekick"
+		s.armor = int(mode.get("loadout_armor", 25))
+		s.credits = 0
+		s.buy_refunds.clear()
+		for slot in ["C", "Q", "E"]:
+			s.kit.charges[slot] = s.kit.max_charges(slot)
+	var gname := str(GameData.weapon(blitz_gun).get("name", blitz_gun))
+	announce.emit("BLITZ  —  EVERYONE HAS %s" % gname.to_upper(), Color(1, 0.85, 0.35))
 
 
 ## Where the Core waits at the start of a round: on the floor in front of the attacking team.
@@ -1055,7 +1077,17 @@ func _pick_mvps() -> Dictionary:
 # --- Human buying -------------------------------------------------------------------------
 
 func human_can_buy() -> bool:
-	return human != null and phase == Phase.BUY and human_stats.alive
+	return human != null and can_shop() and human_stats.alive
+
+
+## Blitz has no shop (everyone is handed the same loadout every round).
+func is_blitz() -> bool:
+	return bool(mode.get("fixed_loadout", false))
+
+
+## The shop is open in the buy phase, except in Blitz.
+func can_shop() -> bool:
+	return phase == Phase.BUY and not is_blitz()
 
 
 func human_buy(kind: String, item_id: String) -> bool:
@@ -1431,7 +1463,7 @@ func remote_fire(peer: int, weapon_id: String, origin: Vector3, dir: Vector3) ->
 
 func remote_buy(peer: int, kind: String, item_id: String, sell: bool) -> void:
 	var s := stats_for_peer(peer)
-	if s == null or phase != Phase.BUY or not s.alive or not guard.rate_ok(peer, "buy", 60):
+	if s == null or not can_shop() or not s.alive or not guard.rate_ok(peer, "buy", 60):
 		return
 	var ok := BuyLogic.sell(s, kind, item_id) if sell else BuyLogic.buy(s, kind, item_id, true)
 	var body: BotCombatant = bodies[s.id]

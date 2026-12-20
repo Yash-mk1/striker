@@ -73,7 +73,7 @@ func _ready() -> void:
 	col.add_child(lvl)
 	col.add_child(_big_button("START MATCH", Color(1, 0.33, 0.3), _start_match))
 	col.add_child(_section("BOT MATCH"))
-	col.add_child(_choice("mode", [["swiftplay", "Swiftplay"], ["standard", "Standard"], ["deathmatch", "Deathmatch"]], _mode))
+	col.add_child(_choice("mode", [["swiftplay", "Swiftplay"], ["standard", "Standard"], ["blitz", "Blitz"], ["deathmatch", "Deathmatch"]], _mode))
 	col.add_child(_choice("side", [["attack", "Attack"], ["defend", "Defend"], ["random", "Random"]], _side))
 	col.add_child(_choice("diff", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], _diff))
 	col.add_child(_choice("map", [["foundry", "Foundry"], ["monsoon", "Monsoon"], ["random", "Random map"]], _map))

@@ -34,7 +34,7 @@ func _draw() -> void:
 		draw_rect(Rect2(pt - Vector2(3, 3) * u, Vector2(6, 6) * u), Color(0.55, 0.85, 1.0))
 	for b in get_tree().get_nodes_in_group("assist_targets"):
 		if b is Node3D and b.visible and b != player:
-			draw_circle(MapPaint.to_screen((b as Node3D).global_position, _rect, true, bounds), 2.5 * u, Color(1.0, 0.4, 0.35))
+			draw_circle(MapPaint.to_screen((b as Node3D).global_position, _rect, true, bounds), 2.5 * u, AgentVisuals.enemy_ui_color())
 	MapPaint.live_smokes(self, world, -1, _rect, true, u * 0.6, false, bounds)
 	MapPaint.zones(self, world, _rect, true, bounds)
 	if player != null:

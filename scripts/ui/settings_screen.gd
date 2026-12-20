@@ -56,6 +56,7 @@ func _ready() -> void:
 	outer.add_child(tabs)
 	_tabs = tabs
 	tabs.add_child(_controls_tab())
+	tabs.add_child(_crosshair_tab())
 	tabs.add_child(_presets_tab())
 	tabs.add_child(_video_tab())
 	tabs.add_child(_profile_tab())
@@ -212,7 +213,7 @@ func _video_tab() -> Control:
 	var ol_row := HBoxContainer.new()
 	ol_row.add_theme_constant_override("separation", 10)
 	var ol := Label.new()
-	ol.text = "Enemy outline"
+	ol.text = "Enemy colour (outline + map)"
 	ol.custom_minimum_size = Vector2(330, 0)
 	ol.add_theme_font_size_override("font_size", 22)
 	ol_row.add_child(ol)
@@ -463,6 +464,102 @@ func _credits_tab() -> Control:
 		l.add_theme_font_size_override("font_size", 16)
 		v.add_child(l)
 	return v.get_parent()
+
+
+## Crosshair look: style, colour, size, thickness, gap, outline and centre dot, with a live preview that
+## breathes open and closed so you can see how the dynamic styles follow the gun's spread.
+class CrosshairPreview extends Control:
+	func _ready() -> void:
+		custom_minimum_size = Vector2(320, 170)
+	func _process(_dt: float) -> void:
+		queue_redraw()
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		draw_rect(r, Color(0.32, 0.36, 0.4))
+		draw_rect(Rect2(0, size.y * 0.62, size.x, size.y * 0.38), Color(0.22, 0.24, 0.26))
+		draw_rect(Rect2(size.x * 0.68, size.y * 0.2, size.x * 0.14, size.y * 0.45), Color(0.55, 0.5, 0.42))
+		var t := Time.get_ticks_msec() / 1000.0
+		var spread := 4.0 + 18.0 * (0.5 + 0.5 * sin(t * 2.2))
+		Crosshair.draw(self, size * 0.5, 1.4, spread * 1.4)
+
+
+func _crosshair_tab() -> Control:
+	var v := _page("Crosshair")
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 24)
+	var prev := CrosshairPreview.new()
+	prev.name = "CrosshairPreview"
+	top.add_child(prev)
+	var note := Label.new()
+	note.text = "Preview: it opens and closes like it does while you move and spray.\nDot and Fixed cross stay the same size."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	note.add_theme_font_size_override("font_size", 18)
+	note.add_theme_color_override("font_color", Color(1, 1, 1, 0.65))
+	top.add_child(note)
+	v.add_child(top)
+	v.add_child(_pick_row("Style", Crosshair.STYLE_NAMES, Settings.crosshair_style, [], func(i): Settings.crosshair_style = i))
+	v.add_child(_pick_row("Colour", Crosshair.COLOR_NAMES, Settings.crosshair_color, Crosshair.COLORS, func(i): Settings.crosshair_color = i))
+	v.add_child(_slider("Length", 0.4, 2.5, 0.1, Settings.crosshair_size, "%.1fx", func(x): Settings.crosshair_size = x))
+	v.add_child(_slider("Thickness", 1.0, 5.0, 0.5, Settings.crosshair_thickness, "%.1f", func(x): Settings.crosshair_thickness = x))
+	v.add_child(_slider("Centre gap", 0.0, 14.0, 1.0, Settings.crosshair_gap, "%.0f", func(x): Settings.crosshair_gap = x))
+	for t in [["Black outline", "crosshair_outline"], ["Centre dot", "crosshair_dot"]]:
+		var cb := CheckButton.new()
+		cb.name = "Crosshair_" + t[1]
+		cb.text = t[0]
+		cb.button_pressed = Settings.get(t[1])
+		cb.add_theme_font_size_override("font_size", 22)
+		var key: String = t[1]
+		cb.toggled.connect(func(on): Settings.set(key, on))
+		v.add_child(cb)
+	var reset := _btn("RESET CROSSHAIR", Color(0.55, 0.3, 0.3))
+	reset.pressed.connect(func():
+		Settings.crosshair_style = 0
+		Settings.crosshair_color = 0
+		Settings.crosshair_size = 1.0
+		Settings.crosshair_thickness = 2.0
+		Settings.crosshair_gap = 4.0
+		Settings.crosshair_outline = true
+		Settings.crosshair_dot = true
+		Settings.save_settings()
+		var at := _tabs.current_tab
+		var page := _crosshair_tab()
+		var old := _tabs.get_child(at)
+		_tabs.remove_child(old)
+		old.queue_free()
+		_tabs.add_child(page)
+		_tabs.move_child(page, at)
+		_tabs.current_tab = at)
+	v.add_child(reset)
+	return v.get_parent()
+
+
+func _pick_row(title: String, names: Array, current: int, colors: Array, cb: Callable) -> Control:
+	var row := HBoxContainer.new()
+	row.name = title + "Row"
+	row.add_theme_constant_override("separation", 10)
+	var l := Label.new()
+	l.text = title
+	l.custom_minimum_size = Vector2(160, 0)
+	l.add_theme_font_size_override("font_size", 22)
+	row.add_child(l)
+	var g := ButtonGroup.new()
+	for i in names.size():
+		var b := Button.new()
+		b.name = title + "_" + str(i)
+		b.text = names[i]
+		b.toggle_mode = true
+		b.button_group = g
+		b.button_pressed = current == i
+		b.custom_minimum_size = Vector2(96, 52)
+		b.add_theme_font_size_override("font_size", 18)
+		if i < colors.size():
+			b.add_theme_color_override("font_color", colors[i])
+			b.add_theme_color_override("font_pressed_color", colors[i])
+		var idx: int = i
+		b.pressed.connect(func(): cb.call(idx))
+		row.add_child(b)
+	return row
 
 
 func _slider(label: String, lo: float, hi: float, step: float, value: float, fmt: String, cb: Callable) -> Control:

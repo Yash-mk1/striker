@@ -33,6 +33,7 @@ func _ready() -> void:
 	await _select_tests()
 	await _intro_tests()
 	await _career_tests()
+	await _crosshair_tests()
 	Settings.button_layout = {}
 	Settings.crosshair_height = 3.0
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
@@ -244,7 +245,7 @@ func _settings_screen_tests() -> void:
 	await _wait(2)
 	check(s.is_inside_tree(), "settings screen opens")
 	var tabs := s.find_children("*", "TabContainer", true, false)
-	check(tabs.size() == 1 and (tabs[0] as TabContainer).get_tab_count() == 5, "it has Controls, Buy presets, Graphics, Profile and Credits tabs")
+	check(tabs.size() == 1 and (tabs[0] as TabContainer).get_tab_count() == 6, "it has Controls, Crosshair, Buy presets, Graphics, Profile and Credits tabs")
 	var sliders := s.find_children("*", "HSlider", true, false)
 	check(sliders.size() >= 5, "controls tab has sliders for sensitivity, crosshair, button size and opacity (%d)" % sliders.size())
 	var ed := LayoutEditor.new()
@@ -1026,6 +1027,65 @@ func _select_tests() -> void:
 	await _wait(int((maxf(1.8, AgentVoice.length(free) + 0.55) + 0.4) * 60.0))   # the voice line plays out first
 	check(not is_instance_valid(sel) or sel.is_queued_for_deletion(), "the screen closes after locking in")
 	host.queue_free()
+
+
+func _crosshair_tests() -> void:
+	section("Crosshair styles and colour-blind enemy colour")
+	var keep := [Settings.crosshair_style, Settings.crosshair_color, Settings.crosshair_size, Settings.crosshair_thickness,
+		Settings.crosshair_gap, Settings.crosshair_outline, Settings.crosshair_dot, Settings.enemy_outline]
+	var host := Control.new()
+	add_child(host)
+	var s := SettingsScreen.open(host, "Crosshair")
+	await _wait(2)
+	var tabs: TabContainer = s.find_children("*", "TabContainer", true, false)[0]
+	check(tabs.get_tab_title(tabs.current_tab) == "Crosshair", "Settings opens on the Crosshair tab")
+	check(s.find_child("CrosshairPreview", true, false) != null, "the Crosshair tab has a live preview")
+	var dot: Button = s.find_child("Style_2", true, false)
+	var yellow: Button = s.find_child("Colour_2", true, false)
+	check(dot != null and yellow != null, "style and colour buttons are there")
+	if dot and yellow:
+		dot.emit_signal("pressed")
+		yellow.emit_signal("pressed")
+		check(Settings.crosshair_style == 2 and Settings.crosshair_color == 2, "tapping Dot and Yellow sets them")
+	# Every style draws (the preview canvas) without errors, with and without outline and dot.
+	for st in 4:
+		for flags in 4:
+			Settings.crosshair_style = st
+			Settings.crosshair_outline = flags & 1 == 1
+			Settings.crosshair_dot = flags & 2 == 2
+			await _wait(1)
+	check(Crosshair.color() == Crosshair.COLORS[Settings.crosshair_color], "crosshair colour comes from the setting")
+	Settings.crosshair_style = 3
+	Settings.crosshair_color = 4
+	Settings.crosshair_gap = 9.0
+	Settings.crosshair_outline = false
+	Settings.save_settings()
+	Settings.crosshair_style = 0
+	Settings.crosshair_color = 0
+	Settings.crosshair_gap = 4.0
+	Settings.crosshair_outline = true
+	Settings.load_settings()
+	check(Settings.crosshair_style == 3 and Settings.crosshair_color == 4 and is_equal_approx(Settings.crosshair_gap, 9.0)
+		and not Settings.crosshair_outline, "crosshair settings are saved and loaded")
+	Settings.enemy_outline = 0
+	check(AgentVisuals.enemy_ui_color() == AgentVisuals.ENEMY_UI_DEFAULT, "enemy map dots are red with the outline off")
+	Settings.enemy_outline = 2
+	var c := AgentVisuals.enemy_ui_color()
+	check(c.r > 0.9 and c.g > 0.85 and c.b < 0.4, "with the yellow outline the enemy map dots turn yellow too")
+	Settings.enemy_outline = 3
+	check(AgentVisuals.enemy_ui_color().b > 0.9, "and purple with the purple outline")
+	s._close()
+	host.queue_free()
+	Settings.crosshair_style = keep[0]
+	Settings.crosshair_color = keep[1]
+	Settings.crosshair_size = keep[2]
+	Settings.crosshair_thickness = keep[3]
+	Settings.crosshair_gap = keep[4]
+	Settings.crosshair_outline = keep[5]
+	Settings.crosshair_dot = keep[6]
+	Settings.enemy_outline = keep[7]
+	Settings.save_settings()
+	await _wait(1)
 
 
 func _career_tests() -> void:

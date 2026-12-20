@@ -27,6 +27,14 @@ var controls_opacity: float = 0.55
 var button_scale: float = 1.0
 var crosshair_height: float = 3.0      # degrees the crosshair sits above screen centre (0 = centred)
 var crosshair_follows_spray := false   # crosshair, sights and scope climb with the bullets while spraying
+# Crosshair look (Settings > Crosshair; drawn by Crosshair.draw)
+var crosshair_style: int = 0           # 0 cross that opens with spread, 1 fixed cross, 2 dot, 3 circle
+var crosshair_color: int = 0           # index into Crosshair.COLORS
+var crosshair_size: float = 1.0        # line length (x 7 px at 720p)
+var crosshair_thickness: float = 2.0
+var crosshair_gap: float = 4.0         # inner gap at rest
+var crosshair_outline := true
+var crosshair_dot := true
 var button_layout: Dictionary = {}
 var infinite_ammo: bool = true         # training only: magazines and ability charges never go down     # touch button id -> [anchor x, anchor y, size scale] (custom layout)
 var force_touch_ui: bool = false
@@ -119,6 +127,13 @@ func load_settings() -> void:
 	crosshair_height = cfg.get_value("controls", "crosshair_height", crosshair_height)
 	crosshair_follows_spray = bool(cfg.get_value("controls", "crosshair_follows_spray", crosshair_follows_spray))
 	button_layout = cfg.get_value("controls", "button_layout", button_layout)
+	crosshair_style = clampi(int(cfg.get_value("crosshair", "style", crosshair_style)), 0, 3)
+	crosshair_color = clampi(int(cfg.get_value("crosshair", "color", crosshair_color)), 0, 6)
+	crosshair_size = clampf(float(cfg.get_value("crosshair", "size", crosshair_size)), 0.4, 2.5)
+	crosshair_thickness = clampf(float(cfg.get_value("crosshair", "thickness", crosshair_thickness)), 1.0, 5.0)
+	crosshair_gap = clampf(float(cfg.get_value("crosshair", "gap", crosshair_gap)), 0.0, 14.0)
+	crosshair_outline = bool(cfg.get_value("crosshair", "outline", crosshair_outline))
+	crosshair_dot = bool(cfg.get_value("crosshair", "dot", crosshair_dot))
 	infinite_ammo = cfg.get_value("training", "infinite_ammo2", infinite_ammo)
 	quality = cfg.get_value("video", "quality", quality)
 	fps_cap = cfg.get_value("video", "fps_cap", fps_cap)
@@ -148,6 +163,13 @@ func save_settings() -> void:
 	cfg.set_value("controls", "crosshair_height", crosshair_height)
 	cfg.set_value("controls", "crosshair_follows_spray", crosshair_follows_spray)
 	cfg.set_value("controls", "button_layout", button_layout)
+	cfg.set_value("crosshair", "style", crosshair_style)
+	cfg.set_value("crosshair", "color", crosshair_color)
+	cfg.set_value("crosshair", "size", crosshair_size)
+	cfg.set_value("crosshair", "thickness", crosshair_thickness)
+	cfg.set_value("crosshair", "gap", crosshair_gap)
+	cfg.set_value("crosshair", "outline", crosshair_outline)
+	cfg.set_value("crosshair", "dot", crosshair_dot)
 	cfg.set_value("training", "infinite_ammo2", infinite_ammo)
 	cfg.set_value("video", "quality", quality)
 	cfg.set_value("video", "fps_cap", fps_cap)

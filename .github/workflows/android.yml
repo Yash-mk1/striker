@@ -73,6 +73,8 @@ jobs:
           ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/lod_tests.tscn
           ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/merge_tests.tscn
           ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/layout_tests.tscn
+          ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/perf_opt_tests.tscn
+          ./godot --headless --fixed-fps 60 --audio-driver Dummy --path . res://tests/marker_tests.tscn
 
       - name: Export APK
         env:
@@ -103,6 +105,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}   # tag the commit that was built (not whatever the default branch is)
           name: IRONX build ${{ github.run_number }}
           body: "${{ env.BUILD_KIND }} APK (v0.2.${{ github.run_number }}) from ${{ github.ref_name }} @ ${{ github.sha }}. Download IRONX.apk below and install it on your phone."
           prerelease: true

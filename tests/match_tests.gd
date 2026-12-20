@@ -14,6 +14,7 @@ func _ready() -> void:
 	_buy_tests()
 	await _simulation()
 	await _simulation_monsoon()
+	await _simulation_blitz()
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -188,6 +189,60 @@ func _simulation() -> void:
 	root.queue_free()
 	await get_tree().process_frame
 
+
+
+func _simulation_blitz() -> void:
+	section("Blitz: no shop, same random gun for everyone, full abilities, first to 4")
+	var mode := GameData.mode("blitz")
+	check(int(mode.get("rounds_to_win", 0)) == 4 and int(mode.get("swap_after", 0)) == 3 and bool(mode.get("fixed_loadout", false)),
+		"Blitz is in modes.json (first to 4, swap after 3, fixed loadout)")
+	var root := Node3D.new()
+	add_child(root)
+	var m := MatchManager.new()
+	root.add_child(m)
+	m.setup({"mode": "blitz", "side": "attack", "difficulty": "normal", "human": false, "map": "foundry",
+		"overrides": {"buy_time": 2.0, "round_end_time": 1.0, "match_end_time": 1.0}})
+	check(m.is_blitz(), "the manager knows it is Blitz")
+	var ended := []
+	m.match_ended.connect(func(info): ended.append(info))
+	var rounds := {"same_gun": 0, "no_credits": 0, "full_kit": 0, "n": 0}
+	var guns := {}
+	m.round_started.connect(func(_r):
+		rounds.n += 1
+		var g := str(m.stats[0].primary)
+		guns[g] = true
+		var same := true
+		var broke := true
+		var full := true
+		for s in m.stats:
+			same = same and str(s.primary) == g and s.armor == 25
+			broke = broke and s.credits == 0
+			for slot in ["C", "Q", "E"]:
+				full = full and int(s.kit.charges[slot]) == s.kit.max_charges(slot)
+		if same and g in MatchManager.BLITZ_GUNS:
+			rounds.same_gun += 1
+		if broke:
+			rounds.no_credits += 1
+		if full:
+			rounds.full_kit += 1)
+	var frames := 0
+	var bought := false
+	while ended.is_empty() and frames < 60 * 60 * 20:
+		await get_tree().physics_frame
+		frames += 1
+		if m.phase == MatchManager.Phase.BUY and not bought:
+			bought = true
+			check(not m.can_shop(), "nobody can buy during a Blitz buy phase")
+	check(not ended.is_empty(), "the Blitz match finishes (%d simulated seconds)" % (frames / 60))
+	if not ended.is_empty():
+		var info: Dictionary = ended[0]
+		print("    Blitz: %d-%d in %d rounds, guns used: %s" % [info.score[0], info.score[1], info.rounds, ", ".join(guns.keys())])
+		check(maxi(info.score[0], info.score[1]) == 4 and int(info.rounds) <= 7, "first to 4, at most 7 rounds")
+	check(rounds.n > 0 and rounds.same_gun == rounds.n, "every round everyone gets the same gun and light shields (%d/%d)" % [rounds.same_gun, rounds.n])
+	check(rounds.no_credits == rounds.n, "nobody has credits in Blitz")
+	check(rounds.full_kit == rounds.n, "every ability charge is full at round start")
+	root.queue_free()
+	await get_tree().process_frame
 
 
 func _simulation_monsoon() -> void:

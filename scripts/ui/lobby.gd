@@ -316,7 +316,7 @@ func _build_room() -> void:
 	if host:
 		var dm: bool = GameData.mode(str(Net.settings.mode)).get("free_for_all", false)
 		_content.add_child(_label("Deathmatch: everyone for themselves, bots fill up to 8 players." if dm else "Tap a player to move them to the other team. Empty slots are filled with bots.", 15, Color(1, 1, 1, 0.5)))
-		_content.add_child(_setting_row("mode", [["swiftplay", "Swiftplay"], ["standard", "Standard"], ["deathmatch", "Deathmatch"]]))
+		_content.add_child(_setting_row("mode", [["swiftplay", "Swiftplay"], ["standard", "Standard"], ["blitz", "Blitz"], ["deathmatch", "Deathmatch"]]))
 		_content.add_child(_setting_row("difficulty", [["easy", "Easy bots"], ["normal", "Normal bots"], ["hard", "Hard bots"]]))
 		_content.add_child(_setting_row("side", [["attack", "Team A attacks"], ["defend", "Team A defends"], ["random", "Random"]]))
 		_content.add_child(_setting_row("map", [["foundry", "Foundry"], ["monsoon", "Monsoon"], ["random", "Random map"]]))

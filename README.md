@@ -1,9 +1,11 @@
-# IRONX: Milestone 4, batch 2 (8 agents)
+# IRONX (8 agents, 2 maps, 13 guns)
 
 A private 5v5 tactical FPS for Android, built in **Godot 4.7** (Mobile renderer).
 
 - **Bot Match** (main menu): full 5v5 on one of two original two-site maps, *Foundry* or *Monsoon* (or a random one), against bots and with bot teammates.
-  Swiftplay (first to 5) or Standard (first to 13, side swap at 12, overtime win-by-2).
+  Swiftplay (first to 5), Standard (first to 13, side swap at 12, overtime win-by-2) or **Blitz** (first to 4,
+  swap at 3, sudden death at 3-3; no shop: every round everybody gets the same random gun, light shields and full
+  abilities). Deathmatch is the free-for-all (see below).
   Buy phase with spawn barriers, credits economy (win/loss streak/kill/plant bonuses, 9000 cap),
   Core carry/drop/plant (4 s) / defuse (7 s, half-way checkpoint) / detonation, weapon drops,
   spectating teammates after death, minimap, scoreboard, end screen.
@@ -388,10 +390,19 @@ All numbers live in `data/agents.json` and `data/weapons.json`.
 - **MVP ceremony**: at the end of a match the MVP agent spins in on the hangar stage with a banner, KDA / score cards and confetti. Match MVP = best player on the winning team, then the TEAM MVP of the other side. Tap to skip.
 - **Deathmatch**: free-for-all, 8 players. You and any friends in the room, bots fill the rest (or all bots when you play alone). Random gun on every respawn, respawn after 3 s far from the others, no abilities, buying or spike. Ends at 30 kills or after 6:00 (edit `data/modes.json`). Pick it in the main menu mode row or as the host in a room.
 
+## Crosshair and enemy colour
+- **Settings > Crosshair**: style (*Dynamic cross* opens with your real spread, *Fixed cross*, *Dot*, *Circle*),
+  colour (7), length, thickness, centre gap, black outline and centre dot, with a live preview. Drawn by
+  `scripts/ui/crosshair.gd`; saved under `[crosshair]` in `user://settings.cfg`.
+- **Enemy colour** (Settings > Graphics): Red / Yellow / Purple sets the enemy outline *and* the enemy dots on the
+  minimap, the big map and the Training map, so a colour-blind player can pick yellow or purple and see it everywhere.
+
 ## Build the APK
 **Option A: GitHub Actions (no Android SDK needed).** Push this folder to a GitHub repo.
-`.github/workflows/android.yml` runs the tests, builds a debug APK and attaches it to the run
-as an artifact: Actions → latest run → *IRONX-apk*.
+`.github/workflows/android.yml` runs every test suite, then builds the APK: **release-signed** when the
+repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_ALIAS` and `ANDROID_KEYSTORE_PASSWORD` are set
+(updates install over the old app), otherwise a debug APK. It is attached to the run (*IRONX-apk*) and published
+as a pre-release tagged `build-<run number>` on the commit that was built.
 
 **Option B: on your PC.**
 1. In Godot: Editor → Manage Export Templates → Download and Install.
@@ -404,7 +415,8 @@ as an artifact: Actions → latest run → *IRONX-apk*.
 
 ## Run the tests
 
-New: `tests/phase_tests.tscn` (lag compensation, host checks, performance governor, tutorial), `tests/kit_tests.tscn` (IRONX kits, zombies, bots using every ability), `tests/dm_tests.tscn` (Deathmatch + MVP), `tests/net_dm_test.tscn` (host and client together, `-- --role=host` / `-- --role=client`).
+The 15 suites below all run in CI (add `--audio-driver Dummy` on a machine without sound). The `net_*` tests need
+two processes (host and client); the `*_screens` / `zz_*` scenes only take screenshots.
 
 ```
 godot --headless --path . res://tests/test_runner.tscn                              # gunplay
@@ -415,7 +427,14 @@ godot --headless --fixed-fps 60 --path . res://tests/fix_tests.tscn             
 godot --headless --fixed-fps 60 --path . res://tests/rules_tests.tscn                 # pre-round, signatures, trap pickup, swipe flash, Zap Rift
 godot --headless --fixed-fps 60 --path . res://tests/ux_tests.tscn                    # settings, layout, tap pickup, hands, lobby, aim, quick buy, assist
 godot --headless --fixed-fps 60 --path . res://tests/perf_opt_tests.tscn              # compressed textures, occluders, LOD, particle shadows, bot phases
-# multiplayer: run both at once on one machine
+godot --headless --fixed-fps 60 --path . res://tests/dm_tests.tscn                    # Deathmatch + MVP
+godot --headless --fixed-fps 60 --path . res://tests/kit_tests.tscn                   # IRONX kits, zombies, bots using every ability
+godot --headless --fixed-fps 60 --path . res://tests/phase_tests.tscn                 # lag compensation, host checks, performance governor, tutorial
+godot --headless --fixed-fps 60 --path . res://tests/lod_tests.tscn                   # level of detail
+godot --headless --fixed-fps 60 --path . res://tests/merge_tests.tscn                 # map mesh batching
+godot --headless --fixed-fps 60 --path . res://tests/layout_tests.tscn                # both map layouts: paths, cover, sites, spawns
+godot --headless --fixed-fps 60 --path . res://tests/marker_tests.tscn                # map pings and markers
+# multiplayer: run both at once on one machine (also net_dm_test, net_rejoin_test)
 godot --headless --path . res://tests/net_test.tscn -- --role=host
 godot --headless --path . res://tests/net_test.tscn -- --role=client
 ```
@@ -438,9 +457,11 @@ godot --headless --path . res://tests/net_test.tscn -- --role=client
 | `scripts/agents/` | Ability engine (effects), kits, status effects, arms, agent visuals |
 | `scripts/net/net.gd` | Multiplayer: hosting, room codes, LAN discovery, all network messages |
 | `scripts/ui/lobby.gd` | Play-with-friends lobby |
-| `scripts/world/maps/foundry_map.gd` | The two-site map: areas, cover, waypoints, plant zones, spawns |
+| `scripts/world/maps/map_layouts.gd` | Foundry and Monsoon layouts: areas, cover, waypoints, plant zones, spawns, light |
+| `scripts/world/maps/foundry_map.gd` | Builds the chosen layout (`FoundryMap.use(id)`) |
+| `scripts/core/career.gd` | Career: XP, levels, titles, achievements, match history (`user://career.json`) |
 | `tests/` | Automated tests and screenshot scripts |
 
 ## Next
 - More agents in batches (same system: mostly data + new effect types), more maps.
-- Optional: an internet server (AWS) so friends can play from anywhere, using the same match code.
+- Internet play beyond the same Wi-Fi (today: hotspot, LAN or a Tailscale-style VPN): a relay or a small server.

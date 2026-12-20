@@ -20,7 +20,11 @@
     "economy": {
       "start": 800,
       "win": 3000,
-      "loss": [1900, 2400, 2900],
+      "loss": [
+        1900,
+        2400,
+        2900
+      ],
       "kill": 200,
       "plant": 300,
       "cap": 9000,
@@ -47,11 +51,48 @@
     "economy": {
       "start": 800,
       "win": 3000,
-      "loss": [1900, 2400, 2900],
+      "loss": [
+        1900,
+        2400,
+        2900
+      ],
       "kill": 200,
       "plant": 300,
       "cap": 9000,
       "overtime_credits": 5000
+    }
+  },
+  "blitz": {
+    "name": "Blitz",
+    "description": "Fast match: first to 4 rounds, sides swap after 3, sudden death at 3-3. No shop: every round everyone gets the same random gun and full abilities.",
+    "team_size": 5,
+    "rounds_to_win": 4,
+    "swap_after": 3,
+    "overtime": "sudden_death",
+    "max_rounds": 7,
+    "buy_time": 10.0,
+    "round_time": 90.0,
+    "round_end_time": 5.0,
+    "match_end_time": 5.0,
+    "spike_timer": 40.0,
+    "plant_time": 4.0,
+    "defuse_time": 7.0,
+    "defuse_checkpoint": 0.5,
+    "detonation_radius": 14.0,
+    "fixed_loadout": true,
+    "loadout_armor": 25,
+    "economy": {
+      "start": 0,
+      "win": 0,
+      "loss": [
+        0,
+        0,
+        0
+      ],
+      "kill": 0,
+      "plant": 0,
+      "cap": 0,
+      "overtime_credits": 0
     }
   },
   "deathmatch": {
@@ -76,11 +117,41 @@
     "defuse_time": 7.0,
     "defuse_checkpoint": 0.5,
     "detonation_radius": 14.0,
-    "economy": {"start": 0, "win": 0, "loss": [0, 0, 0], "kill": 0, "plant": 0, "cap": 0, "overtime_credits": 0}
+    "economy": {
+      "start": 0,
+      "win": 0,
+      "loss": [
+        0,
+        0,
+        0
+      ],
+      "kill": 0,
+      "plant": 0,
+      "cap": 0,
+      "overtime_credits": 0
+    }
   },
   "bot_difficulty": {
-    "easy":   { "reaction": 0.75, "aim_error": 3.2, "headshot": 0.08, "turn_speed": 220.0, "spot_range": 45.0 },
-    "normal": { "reaction": 0.45, "aim_error": 1.8, "headshot": 0.18, "turn_speed": 360.0, "spot_range": 60.0 },
-    "hard":   { "reaction": 0.28, "aim_error": 1.0, "headshot": 0.32, "turn_speed": 540.0, "spot_range": 75.0 }
+    "easy": {
+      "reaction": 0.75,
+      "aim_error": 3.2,
+      "headshot": 0.08,
+      "turn_speed": 220.0,
+      "spot_range": 45.0
+    },
+    "normal": {
+      "reaction": 0.45,
+      "aim_error": 1.8,
+      "headshot": 0.18,
+      "turn_speed": 360.0,
+      "spot_range": 60.0
+    },
+    "hard": {
+      "reaction": 0.28,
+      "aim_error": 1.0,
+      "headshot": 0.32,
+      "turn_speed": 540.0,
+      "spot_range": 75.0
+    }
   }
 }

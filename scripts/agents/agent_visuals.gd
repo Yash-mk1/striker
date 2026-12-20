@@ -87,6 +87,17 @@ const OUTLINE_SHADER := preload("res://shaders/enemy_outline.gdshader")
 static var _outlines: Dictionary = {}
 
 
+## Colour for enemies on the minimap, big map and range map. Follows the enemy outline choice, so a
+## player who picked yellow or purple (colour-blind friendly) sees the same colour everywhere.
+const ENEMY_UI_DEFAULT := Color(1, 0.35, 0.3)
+
+static func enemy_ui_color() -> Color:
+	var choice := Settings.enemy_outline
+	if choice <= 0 or choice >= OUTLINE_COLORS.size():
+		return ENEMY_UI_DEFAULT
+	return OUTLINE_COLORS[choice].lerp(Color.WHITE, 0.15)
+
+
 ## One shared material per colour (null = no outline).
 static func outline_material(choice: int) -> ShaderMaterial:
 	if choice <= 0 or choice >= OUTLINE_COLORS.size():

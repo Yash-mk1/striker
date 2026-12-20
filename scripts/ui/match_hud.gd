@@ -144,7 +144,13 @@ func _draw() -> void:
 	# Phase prompts
 	if manager.phase == MatchManager.Phase.BUY and not manager.is_ffa():
 		_draw_round_heading(sz, u)
-	if manager.phase == MatchManager.Phase.BUY and manager.human_stats and manager.human_stats.alive:
+	if manager.phase == MatchManager.Phase.BUY and manager.human_stats and manager.human_stats.alive and manager.is_blitz():
+		var gun := str(GameData.weapon(manager.human_stats.primary).get("name", manager.human_stats.primary)).to_upper()
+		_text(Vector2(0, 178 * u), "BLITZ  •  %ds  —  everyone has the %s" % [ceili(manager.time_left), gun], int(20 * u),
+			Color(1, 0.85, 0.4), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+		_text(Vector2(0, 204 * u), "No shop: all abilities are full", int(18 * u),
+			Color(0.45, 1.0, 0.65), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
+	elif manager.phase == MatchManager.Phase.BUY and manager.human_stats and manager.human_stats.alive:
 		_text(Vector2(0, 178 * u), "BUY PHASE  •  %ds  —  tap BUY" % ceili(manager.time_left), int(20 * u),
 			Color(1, 0.85, 0.4), HORIZONTAL_ALIGNMENT_CENTER, sz.x)
 		_text(Vector2(0, 204 * u), "%d credits" % manager.human_stats.credits, int(18 * u),
@@ -599,7 +605,7 @@ func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 			if s.has_spike:
 				draw_arc(p, 6 * u, 0, TAU, 12, Color(1, 0.8, 0.3), 1.5 * u)
 		elif manager.is_spotted(s):
-			draw_circle(p, 4 * u, Color(1, 0.35, 0.3))
+			draw_circle(p, 4 * u, AgentVisuals.enemy_ui_color())
 
 
 ## Deathmatch scoreboard (hold TAB): one row per player in ranking order, with their agent's face,

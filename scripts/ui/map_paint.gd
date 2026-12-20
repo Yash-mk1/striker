@@ -103,7 +103,7 @@ static func people(ci: CanvasItem, manager: MatchManager, rect: Rect2, flip: boo
 			if s.has_spike:
 				ci.draw_arc(p, 11 * u, 0, TAU, 16, Color(1, 0.8, 0.3), 2.0 * u)
 		elif manager.is_spotted(s):
-			ci.draw_circle(p, 8 * u, Color(1, 0.35, 0.3))
+			ci.draw_circle(p, 8 * u, AgentVisuals.enemy_ui_color())
 
 
 ## The marker pin: a teardrop with its tip on `at`, and a ring that pulses outwards from the spot.
