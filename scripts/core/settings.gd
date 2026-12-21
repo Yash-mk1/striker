@@ -214,7 +214,9 @@ func apply_quality(vp: Viewport, sun: DirectionalLight3D) -> void:
 	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_DISABLED, Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X][clampi(quality, 0, 2)]
 	# One anti-aliasing method only: MSAA on Medium/High. (FXAA on top of MSAA was an extra full-screen
 	# pass for a barely visible gain, and Low has no AA at all; the render-scale upscale already softens edges.)
-	vp.msaa_3d = Viewport.MSAA_DISABLED if quality == 0 else Viewport.MSAA_2X
+	# High: 4x. Phone GPUs resolve MSAA inside their on-chip tiles, so 4x costs little over 2x and the
+	# thin edges (rails, gun barrels, window frames) stop crawling.
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(quality, 0, 2)]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	# 16-bit shadow map: half the memory traffic; 1024 is plenty for the one-cascade Medium shadow.
 	RenderingServer.directional_shadow_atlas_set_size(2048 if quality >= 2 else 1024, true)

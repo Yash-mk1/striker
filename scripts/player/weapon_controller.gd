@@ -138,6 +138,7 @@ func give(weapon_id: String) -> void:
 	slots[idx] = WeaponState.new(def)
 	if not _models.has(weapon_id):
 		var m := ModelFactory.weapon_for(def)
+		ViewmodelLook.apply(m, weapon_id)        # studio-lit first-person finish (own materials, third-person untouched)
 		m.visible = false
 		vm_root.add_child(m)
 		_models[weapon_id] = m

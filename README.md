@@ -390,6 +390,23 @@ All numbers live in `data/agents.json` and `data/weapons.json`.
 - **MVP ceremony**: at the end of a match the MVP agent spins in on the hangar stage with a banner, KDA / score cards and confetti. Match MVP = best player on the winning team, then the TEAM MVP of the other side. Tap to skip.
 - **Deathmatch**: free-for-all, 8 players. You and any friends in the room, bots fill the rest (or all bots when you play alone). Random gun on every respawn, respawn after 3 s far from the others, no abilities, buying or spike. Ends at 30 kills or after 6:00 (edit `data/modes.json`). Pick it in the main menu mode row or as the host in a room.
 
+## Graphics (loop 1: lighting, first-person guns, interiors)
+Phones use Godot's **Mobile** renderer (no SSAO/SSR/SDFGI), so the look comes from what it does well:
+- **Lighting** (`FoundryProps.lighting`): ambient is half sky light, half the map's cool tint, so shapes read in
+  the shade; haze is 40% of before (no pink veil over the near street); +0.1 contrast; sun 15% stronger.
+- **First-person guns** (`shaders/viewmodel_gun.gdshader`, `scripts/fx/viewmodel_look.gd`): the gun's own PBR
+  textures lit by a fixed "studio" (soft key box above, warm strip left, cool strip right, cool fresnel rim) that
+  moves with the camera, so guns look glossy and crisp anywhere instead of mirroring the sky. Guns with flat
+  paint get a finish (`SKINS`: the Rhino is graphite with orange glow). Third-person guns keep the plain material;
+  Low quality keeps the plain material everywhere.
+- **High quality extras:** a reflection probe in every covered room (own warmer, dimmer indoor ambient and
+  box-projected reflections, rendered once at load) and 4x MSAA (tile-based phone GPUs resolve it on-chip).
+- **The loop:** `tests/look_loop_screens.tscn` shoots the same views every run with the phone renderer
+  (Vulkan Mobile on lavapipe under xvfb: `--rendering-driver vulkan --rendering-method mobile`). Env:
+  `LOOK_MAP`, `LOOK_QUALITY`, `LOOK_ONLY`, `LOOK_OUT`, and sweeps `LOOK_ENV_SWEEP` / `LOOK_VM_SWEEP` to compare
+  lighting or gun-finish variants in one run. On a 2-core machine add an `override.cfg` with
+  `[threading] worker_pool/max_threads=8`, or Godot's worker pool can deadlock while loading.
+
 ## Crosshair and enemy colour
 - **Settings > Crosshair**: style (*Dynamic cross* opens with your real spread, *Fixed cross*, *Dot*, *Circle*),
   colour (7), length, thickness, centre gap, black outline and centre dot, with a live preview. Drawn by

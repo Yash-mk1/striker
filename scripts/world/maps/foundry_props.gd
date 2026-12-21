@@ -396,8 +396,10 @@ static func lighting(map: FoundryMap) -> void:
 	sky_mat.panorama = load(SKY)
 	sky_mat.energy_multiplier = float(L.sky_energy)
 	env.sky.sky_material = sky_mat
-	# Bright blue-sky ambient with a lavender tint in the shade: warm sun against cool shadows.
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	# Ambient: half from the sky (blue from above, warm bounce from below, so shapes read in the shade),
+	# half the layout's cool tint: warm sun against cool shadows.
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.5
 	env.ambient_light_color = L.ambient
 	env.ambient_light_energy = float(L.ambient_energy)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -405,14 +407,15 @@ static func lighting(map: FoundryMap) -> void:
 	env.tonemap_exposure = float(L.exposure)
 	env.fog_enabled = true
 	env.fog_light_color = L.fog
-	env.fog_density = float(L.fog_density)
+	# Light haze only: enough for depth far away, not a pink veil over the near street (graphics loop 1).
+	env.fog_density = float(L.fog_density) * 0.4
 	env.fog_sky_affect = 0.0
 	env.glow_enabled = Settings.quality >= 2
 	env.glow_intensity = 0.4
 	env.glow_hdr_threshold = 1.1
 	env.adjustment_enabled = true
 	env.adjustment_saturation = float(L.saturation)
-	env.adjustment_contrast = float(L.contrast)
+	env.adjustment_contrast = float(L.contrast) + 0.1   # crisper, like Valorant's clean high-contrast look
 	# Sun: high and warm, but low enough that walls still throw readable shadows.
 	var az := deg_to_rad(float(L.sun_az))
 	var el := deg_to_rad(float(L.sun_el))
@@ -420,5 +423,36 @@ static func lighting(map: FoundryMap) -> void:
 	var sun := map.sun
 	sun.basis = Basis.looking_at(-to_sun, Vector3.UP)
 	sun.light_color = L.sun_color
-	sun.light_energy = float(L.sun_energy)
+	sun.light_energy = float(L.sun_energy) * 1.15
 	Settings.apply_sun(sun)
+	interior_probes(map)
+
+
+## High quality: a reflection probe in every covered room. Indoors gets its own dimmer, warmer ambient
+## (instead of open-sky light leaking under the roof) and box-projected reflections of the room itself.
+## Rendered once when the map loads.
+const PROBE_GROUP := "map_probes"
+
+static func interior_probes(map: FoundryMap) -> void:
+	if Settings.quality < 2:
+		return
+	var L: Dictionary = FoundryMap.LAYOUT.light
+	var amb: Color = (L.ambient as Color).lerp(L.sun_color, 0.35)
+	for area in FoundryMap.ROOFED:
+		if not FoundryMap.AREAS.has(area):
+			continue
+		var r: Array = FoundryMap.AREAS[area]
+		var p := ReflectionProbe.new()
+		p.name = "Probe_" + area
+		p.size = Vector3(float(r[1]) - float(r[0]), 4.6, float(r[3]) - float(r[2])) + Vector3(0.6, 0, 0.6)
+		p.position = Vector3((float(r[0]) + float(r[1])) * 0.5, 2.3, (float(r[2]) + float(r[3])) * 0.5)
+		p.box_projection = true
+		p.interior = true
+		p.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+		p.ambient_color = amb
+		p.ambient_color_energy = float(L.ambient_energy) * 1.3   # agents in covered rooms must stay readable
+		p.update_mode = ReflectionProbe.UPDATE_ONCE
+		p.max_distance = 24.0
+		p.blend_distance = 1.0
+		p.add_to_group(PROBE_GROUP)
+		map.add_child(p)

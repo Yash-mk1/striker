@@ -158,7 +158,27 @@ func _map_view(scene, m: MatchManager) -> void:
 # ------------------------------------------------------------------ the second map
 
 ## High cover blocks take a teleport: aiming Foresight / Zap Rift at the top of one lands you on it.
+func _probes(m: MatchManager, L: Dictionary) -> void:
+	var before := get_tree().get_nodes_in_group(FoundryProps.PROBE_GROUP).size()
+	check(before == (L.roofed.size() if Settings.quality >= 2 else 0), "%s: interior reflection probes only on High (%d)" % [L.id, before])
+	var keep := Settings.quality
+	Settings.quality = 2
+	for p in get_tree().get_nodes_in_group(FoundryProps.PROBE_GROUP):
+		p.free()
+	FoundryProps.interior_probes(m.map)
+	var probes := get_tree().get_nodes_in_group(FoundryProps.PROBE_GROUP)
+	var ok: bool = probes.size() == L.roofed.size()
+	for p in probes:
+		var rp := p as ReflectionProbe
+		ok = ok and rp.update_mode == ReflectionProbe.UPDATE_ONCE and rp.interior and rp.box_projection
+	check(ok, "High: one probe per covered room (%d), rendered once, box-projected, own indoor ambient" % probes.size())
+	for p in probes:
+		p.free()
+	Settings.quality = keep
+
+
 func _cover_perches(m: MatchManager, L: Dictionary) -> void:
+	await _probes(m, L)
 	print("-- High blocks Vatic and Deon can teleport onto (%s)" % L.id)
 	var high := []
 	for c in L.cover:

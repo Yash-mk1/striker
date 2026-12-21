@@ -70,6 +70,49 @@ func _ready() -> void:
 		Settings.quality = q
 		Settings.apply_quality(vp, null)
 		check(is_equal_approx(vp.mesh_lod_threshold, [4.0, 2.0, 1.0][q]), "quality %d: mesh LOD threshold %.0f" % [q, vp.mesh_lod_threshold])
+	Settings.quality = 2
+	Settings.apply_quality(vp, null)
+	check(vp.msaa_3d == Viewport.MSAA_4X, "High: 4x MSAA (cheap on tile-based phone GPUs)")
+	Settings.quality = 1
+	Settings.apply_quality(vp, null)
+	check(vp.msaa_3d == Viewport.MSAA_2X, "Medium: 2x MSAA")
+
+	print("-- graphics loop: first-person guns get the studio finish, third-person guns don't")
+	var fp := ModelFactory.weapon_for(GameData.weapon("kestrel"))
+	var tp := ModelFactory.weapon_for(GameData.weapon("kestrel"))
+	add_child(fp)
+	add_child(tp)
+	ViewmodelLook.apply(fp, "kestrel")
+	var fp_shader := 0
+	var tp_shader := 0
+	for mi in fp.find_children("*", "MeshInstance3D", true, false):
+		for i in (mi as MeshInstance3D).mesh.get_surface_count():
+			if (mi as MeshInstance3D).get_surface_override_material(i) is ShaderMaterial:
+				fp_shader += 1
+	for mi in tp.find_children("*", "MeshInstance3D", true, false):
+		for i in (mi as MeshInstance3D).mesh.get_surface_count():
+			if (mi as MeshInstance3D).get_active_material(i) is ShaderMaterial:
+				tp_shader += 1
+	check(fp_shader > 0 and tp_shader == 0, "viewmodel: %d studio surfaces; the same gun in third person: %d" % [fp_shader, tp_shader])
+	var rh := ModelFactory.weapon_for(GameData.weapon("rhino"))
+	add_child(rh)
+	ViewmodelLook.apply(rh, "rhino")
+	var skinned := false
+	for mi in rh.find_children("*", "MeshInstance3D", true, false):
+		var sm = (mi as MeshInstance3D).get_surface_override_material(0)
+		if sm is ShaderMaterial and float(sm.get_shader_parameter("skin_mix")) > 0.5:
+			skinned = true
+	check(skinned, "the Rhino's flat grey paint gets the graphite finish")
+	Settings.quality = 0
+	var low := ModelFactory.weapon_for(GameData.weapon("raptor"))
+	add_child(low)
+	ViewmodelLook.apply(low, "raptor")
+	var low_shader := false
+	for mi in low.find_children("*", "MeshInstance3D", true, false):
+		low_shader = low_shader or (mi as MeshInstance3D).get_surface_override_material(0) is ShaderMaterial
+	check(not low_shader, "Low quality keeps the plain material")
+	for n in [fp, tp, rh, low]:
+		n.queue_free()
 	Settings.quality = 1
 	check(Settings.menu_fps() == Settings.fps_cap, "desktop: menus keep the normal frame cap")
 	check(ProjectSettings.get_setting("rendering/occlusion_culling/use_occlusion_culling"), "occlusion culling is on")
