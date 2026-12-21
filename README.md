@@ -407,6 +407,26 @@ Phones use Godot's **Mobile** renderer (no SSAO/SSR/SDFGI), so the look comes fr
   lighting or gun-finish variants in one run. On a 2-core machine add an `override.cfg` with
   `[threading] worker_pool/max_threads=8`, or Godot's worker pool can deadlock while loading.
 
+## Graphics (loop 2: lobby, wall kitbash, baked lighting, Monsoon)
+- **Lobby** (`scripts/ui/lobby_fx.gd`): neon IRONX sign, light shafts, waving banners (`shaders/flag_wave.gdshader`),
+  a rotating gun on a lit pedestal, drifting embers and a slow camera drift. Nobody stands on the pads until you
+  pick: tap a **mode card** (Swiftplay / Standard / Blitz / Deathmatch) → choose your agent → the match starts.
+  The **AGENTS** button only browses. **Training** always starts as Aria.
+- **Wall kitbash** (`scripts/world/maps/foundry_kitbash.gd`): every outside wall is a mix of 3D pieces (stone
+  plinths, string courses, corner quoins, conduits with brackets and meter boxes, pots, bins, sacks) and 2D cards
+  from one atlas (`assets/textures/decals/kitbash.png`: ivy, exposed brick, vines, stains; plants in pots are
+  crossed leaf cards). All merged per material, so it adds a few draw calls.
+- **Baked lighting** (`scripts/world/maps/map_look.gd`, `shaders/map_surface*.gdshader`): a 3D light volume per map
+  (`assets/textures/light/<map>_light.png`, 200 x 200 cells of 0.5 m, 14 layers) holds how much sky each point
+  sees and how close the nearest wall is. Map surfaces darken in alleys, corners, under roofs and where walls meet
+  the floor: ambient occlusion and bounce feel without SSAO. Medium and High only. Re-bake after a layout change:
+  ```
+  godot --headless --path . --script tools/art/export_light_grid.gd -- /tmp/foundry_grid.json foundry
+  python3 tools/art/bake_light_volume.py /tmp/foundry_grid.json foundry      # same for monsoon, ~3 s each
+  ```
+- **Monsoon**: higher, warmer sun (33°), lighter sandstone floors on A site and mid, rain **puddles** on the open
+  streets (glossy alpha cards from `assets/textures/decals/puddles.png`).
+
 ## Crosshair and enemy colour
 - **Settings > Crosshair**: style (*Dynamic cross* opens with your real spread, *Fixed cross*, *Dot*, *Circle*),
   colour (7), length, thickness, centre gap, black outline and centre dot, with a live preview. Drawn by

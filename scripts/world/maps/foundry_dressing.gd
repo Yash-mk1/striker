@@ -523,4 +523,6 @@ static func apply(map: FoundryMap) -> Dictionary:
 	var sb := StaticBatch.batch(root) if Settings.map_batching else {"before": 0, "after": 0}
 	stats["draws_before_batch"] = sb.before
 	stats["draws_after_batch"] = sb.after
+	# Baked lighting: the map's light volume darkens ambient light in alleys, corners and covered rooms.
+	stats["baked_light_meshes"] = MapLook.apply(map, FoundryMap.MAP_ID, FoundryMap.BOUNDS)
 	return stats

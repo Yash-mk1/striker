@@ -30,6 +30,8 @@ static func build(map: FoundryMap, root: Node3D) -> Dictionary:
 		_face(b, str(f[0]), f[1], f[2], f[3], q)
 	if q >= 1:
 		_quoins(b, faces)
+		if bool(FoundryMap.LAYOUT.get("puddles", false)):
+			_puddles(b, scan.cells)
 	_commit(b, node)
 	return {"kitbash_quads": FoundryDetail._count(b)}
 
@@ -107,10 +109,14 @@ static func _face(b: Dictionary, area: String, a: Vector3, c: Vector3, n: Vector
 				for k in 2:
 					var pp := spot + left * (k * 0.42 - 0.21)
 					var s := 0.3 + k * 0.06
-					FoundryDressing.uv_box(pot, pp + up * s * 0.5, Vector3(s, s, s), 0.6)
-					FoundryDetail._color(cl, GREENS[k % GREENS.size()])
-					FoundryDressing.uv_box(cl, pp + up * (s + 0.16), Vector3(s * 1.1, 0.32, s * 1.1), 1.0)
-					FoundryDressing.uv_box(cl, pp + up * (s + 0.36) + left * 0.04, Vector3(s * 0.7, 0.22, s * 0.7), 1.0)
+					FoundryDressing.uv_box(pot, pp + up * s * 0.45, Vector3(s * 0.9, s * 0.9, s * 0.9), 0.6)
+					FoundryDressing.uv_box(pot, pp + up * (s * 0.9 + 0.03), Vector3(s, 0.06, s), 0.6)       # rim
+					# The plant: two crossed leafy cards (2D) instead of green blocks.
+					var dd := FoundryDetail._b(b, "kbdec|kbdec")
+					var ph := 0.55 + s * 0.6
+					for r in 2:
+						var ax := (left if r == 0 else n) * (ph * 0.42)
+						_cell(dd, pp + up * (s * 0.9 + ph * 0.5), ax, up * (ph * 0.5), 0, n if r == 0 else left)
 			1:   # wheelie bin
 				FoundryDetail._color(cl, Color(0.2, 0.36, 0.26))
 				FoundryDressing.uv_box(cl, spot + up * 0.36, FoundryDressing._sz(n, 0.5, 0.72, 0.44), 1.0)
@@ -175,6 +181,48 @@ static func _quoins(b: Dictionary, faces: Array) -> void:
 			i += 1
 
 
+## Monsoon: rain puddles on the open streets. Near-mirror water (sky and sun glints), alpha-blended
+## shapes from tools/art/make_kitbash_decals.py.
+static func _puddles(b: Dictionary, cells: Array) -> void:
+	var pb := FoundryDetail._b(b, "kbpud|kbpud")
+	for c in cells:
+		var p: Vector3 = c[0]
+		var area: String = c[1]
+		if FoundryMap.ROOFED.has(area):
+			continue
+		var h := FoundryDressing._hash01(p, Vector3.UP, 50)
+		if h > 0.16:
+			continue
+		var s := 0.7 + FoundryDressing._hash01(p, Vector3.UP, 51) * 1.1
+		var cell := int(FoundryDressing._hash01(p, Vector3.UP, 52) * 4.0) % 4
+		var rot := FoundryDressing._hash01(p, Vector3.UP, 53) * TAU
+		var ax := Vector3(cos(rot), 0, sin(rot)) * s
+		var az := Vector3(-sin(rot), 0, cos(rot)) * s * 0.7
+		var centre := p + Vector3((FoundryDressing._hash01(p, Vector3.UP, 54) - 0.5) * 0.8, 0.014, 0)
+		var cx := cell % 2
+		var cy := cell / 2
+		var u0 := cx * 0.5 + 0.004
+		var u1 := cx * 0.5 + 0.496
+		var v0 := cy * 0.5 + 0.004
+		var v1 := cy * 0.5 + 0.496
+		FoundryDressing.quad(pb, [centre - ax - az, centre + ax - az, centre + ax + az, centre - ax + az],
+			[Vector2(u0, v1), Vector2(u1, v1), Vector2(u1, v0), Vector2(u0, v0)], Vector3.UP)
+
+
+static var _pud_mat: StandardMaterial3D
+
+static func _puddle_mat() -> StandardMaterial3D:
+	if _pud_mat == null:
+		_pud_mat = StandardMaterial3D.new()
+		_pud_mat.albedo_texture = load("res://assets/textures/decals/puddles.png")
+		_pud_mat.albedo_color = Color(0.045, 0.05, 0.06, 0.62)
+		_pud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_pud_mat.roughness = 0.1
+		_pud_mat.metallic_specular = 0.6
+		_pud_mat.texture_repeat = false
+	return _pud_mat
+
+
 static func _commit(b: Dictionary, parent: Node3D) -> void:
 	for key in b:
 		var batch: FoundryDressing.Batch = b[key]
@@ -184,11 +232,15 @@ static func _commit(b: Dictionary, parent: Node3D) -> void:
 		var id := k.split("|")[1]
 		var mi := MeshInstance3D.new()
 		mi.name = "kitbash__" + k.replace("|", "__")
-		if not (id.begins_with("_") or id == "kbdec"):
-			batch.st.generate_tangents()
+		# Tangents for everything, decals included: the static batcher merges alpha-scissor meshes and a
+		# missing tangent there turned the ivy black.
+		batch.st.generate_tangents()
 		mi.mesh = batch.st.commit()
 		if id == "kbdec":
 			mi.material_override = _decal_mat()
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif id == "kbpud":
+			mi.material_override = _puddle_mat()
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else:
 			var custom := FoundryDetail._mat(id)
@@ -202,9 +254,9 @@ static func _decal_mat() -> StandardMaterial3D:
 	if _dec_mat == null:
 		_dec_mat = StandardMaterial3D.new()
 		_dec_mat.albedo_texture = load(DEC)
-		_dec_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		_dec_mat.alpha_scissor_threshold = 0.5
-		_dec_mat.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+		# Alpha-blended like the other wall decals (alpha-scissor leaves came out black once merged into
+		# the static batches on the Mobile renderer).
+		_dec_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_dec_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_dec_mat.roughness = 0.9
 		_dec_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC

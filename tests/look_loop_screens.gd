@@ -8,12 +8,15 @@ const MAP_VIEWS := {
 		["f_library", Vector3(0, 1.7, 9.5), Vector3(0, 2.6, 0)],
 		["f_mid_hall", Vector3(0, 1.7, 33), Vector3(0, 1.5, 10)],
 		["f_def_spawn", Vector3(0, 1.7, -32), Vector3(0, 2.0, -48)],
+		["f_amain_wall", Vector3(-29.0, 1.7, 26.0), Vector3(-35.0, 1.5, 18.0)],
+		["f_bmain_wall", Vector3(29.0, 1.7, 26.0), Vector3(35.0, 1.5, 18.0)],
 		["f_overview", Vector3(0, 55, 48), Vector3(0, 0, -6)],
 	],
 	"monsoon": [
-		["m_a_site", Vector3(-18, 1.7, -14), Vector3(-34, 1.6, -18)],
-		["m_mid", Vector3(0, 1.7, 26), Vector3(0, 1.6, 0)],
-		["m_b_site", Vector3(18, 1.7, -14), Vector3(34, 1.6, -18)],
+		["m_a_site", Vector3(-24, 1.7, -16), Vector3(-40, 1.4, -28)],
+		["m_mid", Vector3(0, 1.7, 12), Vector3(0, 1.4, -4)],
+		["m_b_site", Vector3(24, 1.7, -14), Vector3(38, 1.4, -26)],
+		["m_lane_wall", Vector3(-42, 1.7, 26), Vector3(-42, 1.4, -10)],
 		["m_overview", Vector3(0, 55, 48), Vector3(0, 0, -6)],
 	],
 }
@@ -38,8 +41,30 @@ func _ready() -> void:
 	# One map per run (LOOK_MAP=foundry|monsoon; default foundry): a second match scene in the same
 	# process stalls on the software Vulkan renderer.
 	var map_id := OS.get_environment("LOOK_MAP") if OS.get_environment("LOOK_MAP") != "" else "foundry"
-	await _map(map_id)
+	if map_id == "range":
+		await _range()
+	else:
+		await _map(map_id)
 	get_tree().quit()
+
+
+## Training range: the player's own view and two overviews.
+func _range() -> void:
+	get_tree().change_scene_to_file("res://scenes/range.tscn")
+	await get_tree().create_timer(3.0).timeout
+	var rm = get_tree().current_scene
+	await _shot("r_player_view")
+	rm.hud.visible = false
+	rm.touch.visible = false
+	var cam := Camera3D.new()
+	cam.fov = 75
+	rm.add_child(cam)
+	cam.current = true
+	var p: Vector3 = rm.player.global_position
+	for v in [["r_overview", p + Vector3(0, 9, 14), p + Vector3(0, 0, -12)], ["r_lanes", p + Vector3(-6, 2.2, 4), p + Vector3(4, 1.2, -20)]]:
+		cam.global_position = v[1]
+		cam.look_at(v[2], Vector3.UP)
+		await _shot(v[0])
 
 
 func _want(n: String) -> bool:
@@ -62,6 +87,14 @@ func _map(map_id: String) -> void:
 	ms.match_hud.visible = false
 	ms.touch.visible = false
 	m.map.set_barriers(false)
+	if OS.get_environment("LOOK_DEBUG_DECAL") != "":
+		var dm := FoundryKitbash._decal_mat()
+		for mi in m.map.find_children("*kbdec*", "MeshInstance3D", true, false):
+			var mesh: ArrayMesh = (mi as MeshInstance3D).mesh
+			print("KBDEC ", mi.name, " fmt=", mesh.surface_get_format(0), " mat=", (mi as MeshInstance3D).material_override)
+			var arr := mesh.surface_get_arrays(0)
+			print("  normal0=", (arr[Mesh.ARRAY_NORMAL] as PackedVector3Array)[0], " uv0=", (arr[Mesh.ARRAY_TEX_UV] as PackedVector2Array)[0],
+				" col=", arr[Mesh.ARRAY_COLOR] != null and (arr[Mesh.ARRAY_COLOR] as PackedColorArray).size() > 0)
 	var keep_hud: bool = ms.hud.visible
 	ms.hud.visible = false
 	for b in m.bodies.values():
@@ -81,6 +114,24 @@ func _map(map_id: String) -> void:
 	var variants := [""]
 	if OS.get_environment("LOOK_ENV_SWEEP") != "":
 		variants = Array(OS.get_environment("LOOK_ENV_SWEEP").split("|"))
+	# LOOK_MAP_SWEEP="off:use_volume=0|soft:sky_floor=0.5" shoots each view once per baked-light setting.
+	if OS.get_environment("LOOK_MAP_SWEEP") != "":
+		for mv in OS.get_environment("LOOK_MAP_SWEEP").split("|"):
+			var parts := mv.split(":")
+			var saved := {}
+			for kv in parts[1].split(","):
+				var k := kv.split("=")
+				for mat in MapLook._cache.values():
+					if mat is ShaderMaterial:
+						saved[[mat, k[0]]] = mat.get_shader_parameter(k[0])
+						mat.set_shader_parameter(k[0], float(k[1]))
+			for v in MAP_VIEWS[map_id]:
+				if _want(v[0]):
+					cam.global_position = v[1]
+					cam.look_at(v[2], Vector3.UP)
+					await _shot(v[0] + "_" + parts[0])
+			for key in saved:
+				key[0].set_shader_parameter(key[1], saved[key])
 	for variant in variants:
 		var suffix := ""
 		if variant != "":

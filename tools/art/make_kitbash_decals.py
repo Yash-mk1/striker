@@ -132,3 +132,21 @@ atlas.paste(c3, (C * 3, 0))
 atlas = atlas.resize((C * 2, C // 2), Image.LANCZOS)    # 1024 x 256 in the game
 atlas.save(OUT)
 print("wrote", OUT, atlas.size)
+
+
+# ---- puddles (Monsoon): 2x2 atlas of soft-edged water shapes; alpha = water, rgb unused (material tints it)
+P = 256
+pud = np.zeros((P * 2, P * 2, 4), np.uint8)
+for idx in range(4):
+    yy, xx = np.mgrid[0:P, 0:P].astype(np.float32)
+    n = fnoise(P, P, 1.8, 40 + idx)
+    rr = np.sqrt(((xx - P / 2) / (P * 0.42)) ** 2 + ((yy - P / 2) / (P * 0.34)) ** 2)
+    shape = rr + (n - 0.5) * 0.9
+    a = np.clip((0.82 - shape) / 0.12, 0, 1)
+    cell = np.zeros((P, P, 4), np.uint8)
+    cell[..., :3] = 255
+    cell[..., 3] = (a * 255).astype(np.uint8)
+    cy, cx = divmod(idx, 2)
+    pud[cy * P:(cy + 1) * P, cx * P:(cx + 1) * P] = cell
+Image.fromarray(pud, "RGBA").save(os.path.join(ROOT, "assets", "textures", "decals", "puddles.png"))
+print("wrote puddles.png")

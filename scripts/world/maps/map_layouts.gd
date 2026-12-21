@@ -306,8 +306,8 @@ const MONSOON := {
 	"dress_order": ["site_a", "site_b", "atk_spawn", "def_spawn", "market", "a_hall", "a_short", "b_link", "b_link2", "b_link3",
 		"b_elbow", "b_choke", "a_long", "b_main", "mid_s", "mid_n", "a_lobby", "b_lobby", "atk_yard", "def_w", "def_e"],
 	"floor": {
-		"site_a": "stone_blocks", "site_b": "concrete_floor_painted", "market": "sandstone_tiles", "mid_s": "asphalt_02",
-		"mid_n": "stone_blocks", "atk_spawn": "concrete_floor_worn_001", "atk_yard": "asphalt_02", "a_lobby": "asphalt_02",
+		"site_a": "sandstone_tiles", "site_b": "concrete_floor_painted", "market": "sandstone_tiles", "mid_s": "asphalt_02",
+		"mid_n": "sandstone_tiles", "atk_spawn": "concrete_floor_worn_001", "atk_yard": "asphalt_02", "a_lobby": "asphalt_02",
 		"b_lobby": "asphalt_02", "a_long": "asphalt_02", "b_main": "asphalt_02", "a_short": "terracotta_tiles",
 		"a_hall": "wood_floor", "b_link": "wood_planks", "b_link2": "terracotta_tiles", "b_link3": "terracotta_tiles",
 		"b_elbow": "concrete_floor_worn_001", "b_choke": "asphalt_02", "def_spawn": "concrete_floor_worn_001",
@@ -354,8 +354,9 @@ const MONSOON := {
 	"recon": ["a_long_mid", "b_main_mid"],
 	"lock_centres": {"A": Vector3(-34, 0, -24), "B": Vector3(33, 0, -22), "Mid": Vector3(0, 0, 4)},
 	"lock_entrances": {"A": [0, 1, 2], "B": [8, 9, 10], "Mid": [4, 5, 6, 7]},
-	"light": {"sun_az": 236.0, "sun_el": 24.0, "sun_color": Color(1.0, 0.72, 0.52), "sun_energy": 1.25,
-		"ambient": Color(0.5, 0.58, 0.8), "ambient_energy": 0.62, "fog": Color(0.62, 0.66, 0.76), "fog_density": 0.0042,
+	"puddles": true,
+	"light": {"sun_az": 236.0, "sun_el": 33.0, "sun_color": Color(1.0, 0.74, 0.54), "sun_energy": 1.3,
+		"ambient": Color(0.55, 0.62, 0.82), "ambient_energy": 0.72, "baked_sky_floor": 0.56, "fog": Color(0.62, 0.66, 0.76), "fog_density": 0.0042,
 		"exposure": 0.95, "saturation": 1.05, "contrast": 1.08, "sky_energy": 0.72, "ground": Color(0.6, 0.62, 0.66),
 		"far": ["red_brick_03", "painted_plaster_wall", "concrete_wall_003", "red_brick_03", "stucco_cream"]},
 

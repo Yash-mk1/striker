@@ -177,7 +177,34 @@ func _probes(m: MatchManager, L: Dictionary) -> void:
 	Settings.quality = keep
 
 
+func _kitbash_and_bake(m: MatchManager, L: Dictionary) -> void:
+	print("-- Kitbash + baked lighting (%s)" % L.id)
+	var kb := m.map.find_child("Kitbash", true, false)
+	check(kb != null, "the kitbash pass ran")
+	var st: Dictionary = m.map.dressing_stats
+	check(int(st.get("kitbash_quads", 0)) > 500, "walls got plinths, trims, conduits, ivy and clutter (%d quads)" % int(st.get("kitbash_quads", 0)))
+	var vol := MapLook.volume_for(str(L.id))
+	check(vol != null, "baked light volume for %s loads as a 3D texture" % L.id)
+	if Settings.quality >= 1:
+		check(int(st.get("baked_light_meshes", 0)) > 10, "map surfaces use the baked lighting (%d meshes)" % int(st.get("baked_light_meshes", 0)))
+	# A covered room sees less sky than the open site.
+	var img := Image.new()
+	img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/textures/light/%s_light.png" % L.id))
+	check(img.get_width() == 200 * 14 and img.get_height() == 200, "14 layers of 200 x 200 (0.5 m)")
+	var b: Rect2 = L.bounds
+	var px := func(x: float, z: float) -> float:     # layer 2 (1.0-1.5 m up)
+		return img.get_pixel(400 + int((x - b.position.x) / b.size.x * 200), int((z - b.position.y) / b.size.y * 200)).r
+	var site: Array = L.areas.site_a
+	var room: Array = L.areas[L.roofed[0]]
+	var open_v: float = px.call((site[0] + site[1]) * 0.5, (site[2] + site[3]) * 0.5)
+	var room_v: float = px.call((room[0] + room[1]) * 0.5, (room[2] + room[3]) * 0.5)
+	check(open_v > room_v + 0.2, "sky openness: site A %.2f, covered %s %.2f" % [open_v, L.roofed[0], room_v])
+	if bool(L.get("puddles", false)):
+		check(m.map.find_child("*kbpud*", true, false) != null or Settings.quality < 1, "rain puddles on the open streets")
+
+
 func _cover_perches(m: MatchManager, L: Dictionary) -> void:
+	await _kitbash_and_bake(m, L)
 	await _probes(m, L)
 	print("-- High blocks Vatic and Deon can teleport onto (%s)" % L.id)
 	var high := []
