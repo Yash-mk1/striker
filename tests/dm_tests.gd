@@ -249,7 +249,7 @@ func _human_tests() -> void:
 	await get_tree().process_frame
 	var found := false
 	for b in mm.find_children("*", "Button", true, false):
-		if (b as Button).text == "Deathmatch":
+		if (b as Button).text.begins_with("DEATHMATCH"):
 			found = true
 	check(found, "main menu has a Deathmatch button")
 	mm.queue_free()

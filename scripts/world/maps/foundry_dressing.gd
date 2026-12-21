@@ -515,7 +515,9 @@ static func apply(map: FoundryMap) -> Dictionary:
 		stats.quads += b.count
 	FoundryProps.build(map, root)
 	var det := FoundryDetail.build(map, root)
+	var kb := FoundryKitbash.build(map, root)
 	stats["detail_quads"] = det.quads
+	stats["kitbash_quads"] = kb.kitbash_quads
 	FoundryProps.lighting(map)
 	# Same material, same part of the map -> one mesh (fewer draw calls, same picture).
 	var sb := StaticBatch.batch(root) if Settings.map_batching else {"before": 0, "after": 0}

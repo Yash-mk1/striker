@@ -1,5 +1,7 @@
 extends Control
 ## Main menu: start a bot match (mode, side, difficulty) or open the practice range.
+## Nobody stands on the stage until you play: tap a mode, choose an agent, LOCK IN, the match loads.
+## (Training skips agent select and starts as Aria.)
 
 var _mode := "swiftplay"
 var _side := "random"
@@ -10,8 +12,6 @@ var _groups: Dictionary = {}
 
 
 var _stage: LobbyStage
-var _agent_card: Button
-var _agent_card_style: StyleBoxFlat
 
 
 func _exit_tree() -> void:
@@ -21,7 +21,7 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	PlayerInput.release_mouse()
-	_agent = GameData.agent_order[0]
+	_agent = ""        # nobody on the stage until a mode is picked
 	_offer_tutorial.call_deferred()
 	# 3D lobby: your agent centre stage, the rest of the squad behind.
 	_stage = LobbyStage.new()
@@ -71,17 +71,31 @@ func _ready() -> void:
 	lvl.add_theme_font_size_override("font_size", 18)
 	lvl.add_theme_color_override("font_color", Color(1, 0.82, 0.35))
 	col.add_child(lvl)
-	col.add_child(_big_button("START MATCH", Color(1, 0.33, 0.3), _start_match))
-	col.add_child(_section("BOT MATCH"))
-	col.add_child(_choice("mode", [["swiftplay", "Swiftplay"], ["standard", "Standard"], ["blitz", "Blitz"], ["deathmatch", "Deathmatch"]], _mode))
+	col.add_child(_section("PLAY  •  tap a mode, then choose your agent"))
+	var modes := GridContainer.new()
+	modes.name = "ModeCards"
+	modes.columns = 2
+	modes.add_theme_constant_override("h_separation", 8)
+	modes.add_theme_constant_override("v_separation", 8)
+	for md in MODE_CARDS:
+		modes.add_child(_mode_card(md[0], md[1], md[2], md[3]))
+	col.add_child(modes)
+	col.add_child(_section("MATCH OPTIONS"))
 	col.add_child(_choice("side", [["attack", "Attack"], ["defend", "Defend"], ["random", "Random"]], _side))
 	col.add_child(_choice("diff", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], _diff))
 	col.add_child(_choice("map", [["foundry", "Foundry"], ["monsoon", "Monsoon"], ["random", "Random map"]], _map))
-	col.add_child(_section("MORE"))
-	col.add_child(_big_button("PLAY WITH FRIENDS", Color(0.85, 0.55, 0.2), func():
-		LoadingScreen.go(get_tree(), "res://scenes/lobby.tscn")))
-	col.add_child(_big_button("TRAINING", Color(0.25, 0.6, 0.7), func():
-		LoadingScreen.go(get_tree(), "res://scenes/range.tscn")))
+	var more := HBoxContainer.new()
+	more.add_theme_constant_override("separation", 8)
+	var friends := _big_button("FRIENDS", Color(0.85, 0.55, 0.2), func():
+		LoadingScreen.go(get_tree(), "res://scenes/lobby.tscn"))
+	friends.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	more.add_child(friends)
+	var training := _big_button("TRAINING", Color(0.25, 0.6, 0.7), func():
+		LoadingScreen.go(get_tree(), "res://scenes/range.tscn"))
+	training.name = "TrainingButton"
+	training.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	more.add_child(training)
+	col.add_child(more)
 
 	# Top right: settings + credits
 	var tr := HBoxContainer.new()
@@ -99,52 +113,75 @@ func _ready() -> void:
 	tr.add_child(credits)
 	var gear := _small_button("SETTINGS", func(): SettingsScreen.open(self))
 	tr.add_child(gear)
-
-	# Bottom: the agent card. Tap it to open the full agent select (inspect abilities, lock in).
-	_agent_card = Button.new()
-	_agent_card.anchor_left = 0.0
-	_agent_card.anchor_right = 1.0
-	_agent_card.anchor_top = 1.0
-	_agent_card.anchor_bottom = 1.0
-	_agent_card.offset_left = 18 + 470 + 16
-	_agent_card.offset_right = -18
-	_agent_card.offset_top = -96
-	_agent_card.offset_bottom = -18
-	_agent_card.add_theme_font_size_override("font_size", 24)
-	var csb := StyleBoxFlat.new()
-	csb.bg_color = Color(0.04, 0.05, 0.07, 0.86)
-	csb.border_width_bottom = 5
-	csb.set_corner_radius_all(12)
-	_agent_card_style = csb
-	for st in ["normal", "hover", "pressed"]:
-		_agent_card.add_theme_stylebox_override(st, csb)
-	_agent_card.pressed.connect(open_agent_select)
-	add_child(_agent_card)
-	_update_agent_card()
+	var agents := _small_button("AGENTS", open_agent_select)
+	agents.name = "AgentsButton"
+	tr.add_child(agents)
 
 
+
+## Browse the agents (top-right AGENTS button): inspect abilities and lore. Nothing is picked here;
+## you choose your agent after tapping a mode.
 func open_agent_select() -> AgentSelect:
-	var sel := AgentSelect.open(self, {"current": _agent, "on_lock": func(id: String):
+	return AgentSelect.open(self, {"current": GameData.agent_order[0], "browse": true})
+
+
+const MODE_CARDS := [
+	["swiftplay", "SWIFTPLAY", "First to 5  •  quick", Color(0.3, 0.75, 1.0)],
+	["standard", "STANDARD", "First to 13  •  full match", Color(1.0, 0.42, 0.36)],
+	["blitz", "BLITZ", "First to 4  •  no shop", Color(1.0, 0.76, 0.3)],
+	["deathmatch", "DEATHMATCH", "Free for all", Color(0.62, 0.9, 0.45)],
+]
+
+
+func _mode_card(id: String, title: String, tag: String, color: Color) -> Button:
+	var b := Button.new()
+	b.name = "Mode_" + id
+	b.text = "%s\n%s" % [title, tag]
+	b.custom_minimum_size = Vector2(0, 76)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", 17)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(color.r * 0.22, color.g * 0.22, color.b * 0.22, 0.92)
+	sb.border_color = color
+	sb.border_width_left = 6
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 16
+	b.add_theme_stylebox_override("normal", sb)
+	var sbh := sb.duplicate() as StyleBoxFlat
+	sbh.bg_color = Color(color.r * 0.4, color.g * 0.4, color.b * 0.4, 0.95)
+	b.add_theme_stylebox_override("hover", sbh)
+	b.add_theme_stylebox_override("pressed", sbh)
+	b.pressed.connect(pick_mode.bind(id))
+	return b
+
+
+## Tap a mode: choose your agent; LOCK IN starts the match once the lock-in has played.
+func pick_mode(mode: String) -> AgentSelect:
+	_mode = mode
+	_agent = ""
+	var sel := AgentSelect.open(self, {"current": "", "mode_title": _mode_title(mode), "on_lock": func(id: String):
 		_agent = id
-		_refresh_stage()
-		_update_agent_card()})
+		_refresh_stage()})
+	sel.tree_exited.connect(func():
+		if _agent != "" and is_inside_tree():
+			_start_match())
 	return sel
 
 
-func _update_agent_card() -> void:
-	var a := GameData.agent(_agent)
-	var pal: Array = a.get("palette", {}).get("secondary", [1, 1, 1])
-	_agent_card_style.border_color = Color(float(pal[0]), float(pal[1]), float(pal[2]))
-	_agent_card.text = "AGENT:  %s   •   %s        tap to inspect & change" % [str(a.name).to_upper(), str(a.role)]
+func _mode_title(mode: String) -> String:
+	for md in MODE_CARDS:
+		if md[0] == mode:
+			return "%s  •  %s" % [md[1], "RANDOM MAP" if _map == "random" else MapLayouts.map_name(_map).to_upper()]
+	return mode.to_upper()
 
 
-## Your agent centre stage; the next agents in the roster fill the squad pads.
+## Nobody picked: empty pads, a hologram on the centre one. After LOCK IN: your agent centre stage.
 func _refresh_stage() -> void:
-	var line := [{"agent": _agent, "name": Settings.player_name, "team": 0}]
-	for id in GameData.agent_order:
-		if id != _agent and line.size() < 5:
-			line.append({"agent": id, "name": "", "team": 0})
-	_stage.set_lineup(line)
+	if _agent == "":
+		_stage.set_lineup([{"agent": ""}, {"agent": ""}, {"agent": ""}, {"agent": ""}, {"agent": ""}])
+		return
+	_stage.set_lineup([{"agent": _agent, "name": Settings.player_name, "team": 0}])
 
 
 func _small_button(t: String, cb: Callable) -> Button:

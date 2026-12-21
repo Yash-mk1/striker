@@ -90,6 +90,23 @@ func _ready() -> void:
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hint)
 	_build_bottom()
+	if _opts.get("browse", false):
+		_lock_btn.visible = false          # AGENTS button in the menu: look only, you pick after choosing a mode
+	var mt := str(_opts.get("mode_title", ""))
+	if mt != "":
+		var head := Label.new()
+		head.name = "ModeTitle"
+		head.text = "%s\nCHOOSE YOUR AGENT" % mt
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		head.anchor_left = 0.33
+		head.anchor_right = 0.67
+		head.offset_top = 14
+		head.add_theme_font_size_override("font_size", 20)
+		head.add_theme_color_override("font_color", Color(1, 0.85, 0.6))
+		head.add_theme_constant_override("outline_size", 6)
+		head.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+		head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(head)
 	if Net.online:
 		Net.lobby_changed.connect(_refresh)
 	select(_sel)
@@ -513,7 +530,7 @@ func _update_squad() -> void:
 
 
 func lock() -> void:
-	if _sel == "" or _taken_by(_sel) != "" or _locked:
+	if _sel == "" or _taken_by(_sel) != "" or _locked or _opts.get("browse", false):
 		return
 	_locked = true
 	_update_lock()

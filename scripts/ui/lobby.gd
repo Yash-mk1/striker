@@ -116,14 +116,18 @@ func _build() -> void:
 	_clear()
 	_status = null
 	var room := _view == "room"
-	_stage.visible = room
-	_bg.color = Color(0.03, 0.04, 0.06, 0.78) if room else Color(0.06, 0.07, 0.09)
+	# The plaza stays behind every screen (lobby revamp); outside a room the pads stand empty.
+	_stage.visible = true
+	_bg.color = Color(0.03, 0.04, 0.06, 0.78) if room else Color(0.03, 0.04, 0.06, 0.66)
 	# Room: the menu takes the left side so the squad is visible on the right.
 	_scroll.anchor_right = 0.52 if room else 1.0
 	_bg.anchor_right = 0.52 if room else 1.0
 	_content.custom_minimum_size = Vector2(560 if room else 760, 0)
 	if room:
 		_refresh_stage()
+	else:
+		_stage.empty_text = ""     # the form already says it
+		_stage.set_lineup([{"agent": ""}, {"agent": ""}, {"agent": ""}, {"agent": ""}, {"agent": ""}])
 	match _view:
 		"choose": _build_choose()
 		"join": _build_join()

@@ -50,7 +50,7 @@ static func _environment(vp: Node) -> void:
 	e.glow_bloom = 0.08
 	e.fog_enabled = true
 	e.fog_light_color = Color(0.42, 0.28, 0.3)
-	e.fog_density = 0.018
+	e.fog_density = 0.01    # lobby revamp: clearer air, the set reads further back
 	var we := WorldEnvironment.new()
 	we.environment = e
 	vp.add_child(we)

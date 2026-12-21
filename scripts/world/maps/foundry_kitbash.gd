@@ -1,0 +1,212 @@
+class_name FoundryKitbash
+extends RefCounted
+## Kitbash pass (graphics loop): breaks up the flat walls the way high-end games do, with a mix of
+##  - 3D trim: a stone plinth along every wall base, a stucco string course, stone quoins on outside corners
+##  - 3D fragments: conduit runs with brackets and junction boxes, small clutter at wall bases (pots with
+##    plants, bins, sacks)
+##  - 2D pieces from an atlas (tools/art/make_kitbash_decals.py): climbing ivy, hanging vines, patches of
+##    exposed brick where the plaster has broken away
+## Visual only (no collision), merged per material: ~6 draw calls for the whole map. Low quality keeps
+## the plinth only.
+
+const DEC := "res://assets/textures/decals/kitbash.png"
+const PLINTH_H := 0.42
+const COURSE_Y := 3.05
+const CONDUIT_Y := 3.42
+const GREENS := [Color(0.22, 0.42, 0.2), Color(0.3, 0.5, 0.24), Color(0.18, 0.36, 0.22)]
+
+static var _dec_mat: StandardMaterial3D
+
+
+static func build(map: FoundryMap, root: Node3D) -> Dictionary:
+	var q := Settings.quality
+	var b := {}
+	var node := Node3D.new()
+	node.name = "Kitbash"
+	root.add_child(node)
+	var scan := FoundryDetail._scan()
+	var faces: Array = scan.faces
+	for f in faces:
+		_face(b, str(f[0]), f[1], f[2], f[3], q)
+	if q >= 1:
+		_quoins(b, faces)
+	_commit(b, node)
+	return {"kitbash_quads": FoundryDetail._count(b)}
+
+
+static func _h(a: Vector3, n: Vector3, salt: int) -> float:
+	return FoundryDressing._hash01(a, n, salt)
+
+
+## Same value for every face on one straight wall line (so pipes run the whole wall, not one cell).
+static func _line_hash(a: Vector3, n: Vector3, salt: int) -> float:
+	var key := Vector3(a.x if absf(n.x) > 0.5 else 0.0, 0.0, a.z if absf(n.z) > 0.5 else 0.0)
+	return FoundryDressing._hash01(key, n, salt)
+
+
+static func _face(b: Dictionary, area: String, a: Vector3, c: Vector3, n: Vector3, q: int) -> void:
+	if area == "courtyard":          # the library's bookshelf walls stay as they are
+		return
+	var up := Vector3.UP
+	var along := (c - a).normalized()
+	var left := n.cross(Vector3.UP)
+	var mid := (a + c) * 0.5
+	var length := a.distance_to(c)
+	var roofed := FoundryMap.ROOFED.has(area)
+
+	# --- stone plinth along the wall base (every quality)
+	var st := FoundryDetail._b(b, "kbstone|stone_blocks")
+	FoundryDressing.uv_box(st, mid + n * 0.035 + up * PLINTH_H * 0.5, FoundryDressing._sz(n, length, PLINTH_H, 0.07), 1.2)
+	FoundryDetail._box_full(st, mid + n * 0.05 + up * (PLINTH_H + 0.03), FoundryDressing._sz(n, length, 0.06, 0.1), 1.2)
+	if q < 1:
+		return
+
+	# --- string course: a thin cream band across open-air walls
+	if not roofed:
+		var cr := FoundryDetail._b(b, "kbcream|stucco_cream")
+		FoundryDetail._box_full(cr, mid + n * 0.03 + up * COURSE_Y, FoundryDressing._sz(n, length, 0.14, 0.06), 1.0)
+
+	# --- conduit run (whole wall line), brackets every cell, a junction box now and then
+	if _line_hash(a, n, 40) < 0.24:
+		var p := FoundryDetail._b(b, "kbpipe|_paint")
+		FoundryDetail._color(p, Color(0.32, 0.34, 0.36))
+		FoundryDressing.uv_box(p, mid + n * 0.07 + up * CONDUIT_Y, FoundryDressing._sz(n, length, 0.07, 0.07), 1.0)
+		FoundryDressing.uv_box(p, mid + n * 0.07 + up * (CONDUIT_Y + 0.12), FoundryDressing._sz(n, length, 0.045, 0.045), 1.0)
+		FoundryDetail._color(p, Color(0.2, 0.21, 0.23))
+		FoundryDressing.uv_box(p, a + along * 0.2 + n * 0.05 + up * (CONDUIT_Y + 0.06), FoundryDressing._sz(n, 0.06, 0.26, 0.1), 1.0)
+		if _h(a, n, 41) < 0.3:
+			FoundryDetail._color(p, Color(0.62, 0.64, 0.6))
+			FoundryDressing.uv_box(p, mid + n * 0.1 + up * (CONDUIT_Y - 0.12), FoundryDressing._sz(n, 0.34, 0.42, 0.14), 1.0)
+			FoundryDetail._color(p, Color(0.95, 0.75, 0.2))     # warning label
+			FoundryDressing.uv_box(p, mid + n * 0.175 + up * (CONDUIT_Y - 0.05), FoundryDressing._sz(n, 0.16, 0.1, 0.01), 1.0)
+			FoundryDetail._color(p, Color(0.32, 0.34, 0.36))     # drop to a meter box
+			FoundryDressing.uv_box(p, mid + left * 0.1 + n * 0.07 + up * (CONDUIT_Y - 0.95), FoundryDressing._sz(n, 0.05, 1.5, 0.05), 1.0)
+			FoundryDressing.uv_box(p, mid + left * 0.1 + n * 0.11 + up * 1.75, FoundryDressing._sz(n, 0.3, 0.38, 0.16), 1.0)
+
+	# --- 2D pieces: exposed brick, climbing ivy, hanging vines
+	var d := FoundryDetail._b(b, "kbdec|kbdec")
+	var rb := _h(a, n, 42)
+	if rb < 0.13:
+		var y := 1.25 + _h(a, n, 43) * 1.2
+		_cell(d, mid + left * ((_h(a, n, 44) - 0.5) * 0.6) + n * 0.009 + up * y, left * (0.5 + rb * 2.0), up * 0.38, 1, n)
+	if not roofed:
+		if _h(a, n, 45) < 0.1:
+			_cell(d, mid + n * 0.085 + up * 1.25, left * 0.85, up * 1.25, 0, n)
+		elif _h(a, n, 46) < 0.07:
+			_cell(d, mid + left * 0.3 + n * 0.08 + up * (COURSE_Y - 0.75), left * 0.55, up * 0.75, 2, n)
+
+	# --- clutter at the wall base (small, tucked against the wall)
+	var ch := _h(a, n, 47)
+	if ch < 0.085 and length >= 1.9:
+		var spot := mid + left * ((_h(a, n, 48) - 0.5) * 0.8) + n * 0.32
+		var kind := int(_h(a, n, 49) * 3.0)
+		var cl := FoundryDetail._b(b, "kbclut|_paint")
+		match kind:
+			0:   # two terracotta pots with plants
+				var pot := FoundryDetail._b(b, "kbpot|terracotta_tiles")
+				for k in 2:
+					var pp := spot + left * (k * 0.42 - 0.21)
+					var s := 0.3 + k * 0.06
+					FoundryDressing.uv_box(pot, pp + up * s * 0.5, Vector3(s, s, s), 0.6)
+					FoundryDetail._color(cl, GREENS[k % GREENS.size()])
+					FoundryDressing.uv_box(cl, pp + up * (s + 0.16), Vector3(s * 1.1, 0.32, s * 1.1), 1.0)
+					FoundryDressing.uv_box(cl, pp + up * (s + 0.36) + left * 0.04, Vector3(s * 0.7, 0.22, s * 0.7), 1.0)
+			1:   # wheelie bin
+				FoundryDetail._color(cl, Color(0.2, 0.36, 0.26))
+				FoundryDressing.uv_box(cl, spot + up * 0.36, FoundryDressing._sz(n, 0.5, 0.72, 0.44), 1.0)
+				FoundryDetail._color(cl, Color(0.15, 0.27, 0.2))
+				FoundryDressing.uv_box(cl, spot + up * 0.75 - n * 0.02, FoundryDressing._sz(n, 0.54, 0.06, 0.5), 1.0)
+			_:   # stacked sacks
+				FoundryDetail._color(cl, Color(0.72, 0.63, 0.46))
+				FoundryDressing.uv_box(cl, spot + up * 0.14, FoundryDressing._sz(n, 0.62, 0.28, 0.38), 1.0)
+				FoundryDetail._color(cl, Color(0.66, 0.57, 0.4))
+				FoundryDressing.uv_box(cl, spot + up * 0.4 + left * 0.06, FoundryDressing._sz(n, 0.56, 0.24, 0.34), 1.0)
+
+
+## Atlas cell quad (4 columns, 1 row). ax / ay are half-extents.
+static func _cell(batch: FoundryDressing.Batch, centre: Vector3, ax: Vector3, ay: Vector3, cell: int, n: Vector3) -> void:
+	var e := 0.004
+	var u0 := cell / 4.0 + e
+	var u1 := (cell + 1) / 4.0 - e
+	FoundryDressing.quad(batch, [centre - ax - ay, centre + ax - ay, centre + ax + ay, centre - ax + ay],
+		[Vector2(u0, 1.0 - e), Vector2(u1, 1.0 - e), Vector2(u1, e), Vector2(u0, e)], n)
+
+
+## Stone quoins on outside wall corners: alternating long and short blocks up the corner.
+static func _quoins(b: Dictionary, faces: Array) -> void:
+	var at := {}
+	for f in faces:
+		for p in [f[1], f[2]]:
+			var k := "%d,%d" % [roundi((p as Vector3).x * 10), roundi((p as Vector3).z * 10)]
+			if not at.has(k):
+				at[k] = []
+			at[k].append(f)
+	var st := FoundryDetail._b(b, "kbstone|stone_blocks")
+	for k in at:
+		var fs: Array = at[k]
+		if fs.size() != 2 or str(fs[0][0]) == "courtyard":
+			continue
+		var n1: Vector3 = fs[0][3]
+		var n2: Vector3 = fs[1][3]
+		if absf(n1.dot(n2)) > 0.1:
+			continue
+		var p: Vector3 = fs[0][1] if (fs[0][1] as Vector3).distance_to(fs[1][1]) < 0.01 or (fs[0][1] as Vector3).distance_to(fs[1][2]) < 0.01 else fs[0][2]
+		var other: Vector3 = fs[0][2] if p.distance_to(fs[0][1]) < 0.01 else fs[0][1]
+		var other2: Vector3 = fs[1][2] if p.distance_to(fs[1][1]) < 0.01 else fs[1][1]
+		var d1 := (other - p).normalized()
+		var d2 := (other2 - p).normalized()
+		if d1.dot(n2) >= 0.0:
+			continue          # inside corner
+		var y := PLINTH_H + 0.06
+		var i := 0
+		while y < 4.35:
+			var h := 0.34
+			var long := i % 2 == 0
+			var s1 := 0.55 if long else 0.32
+			var s2 := 0.32 if long else 0.55
+			# block hugs both faces (sits inside the wall corner, 2 cm proud of each face)
+			var centre := p + d1 * (s1 * 0.5) + d2 * (s2 * 0.5) + n1 * 0.02 + n2 * 0.02 + Vector3.UP * (y + h * 0.5)
+			var size := Vector3.ZERO
+			size.x = absf(d1.x) * s1 + absf(d2.x) * s2 + 0.04
+			size.z = absf(d1.z) * s1 + absf(d2.z) * s2 + 0.04
+			size.y = h - 0.03
+			FoundryDressing.uv_box(st, centre, size, 1.0)
+			y += h
+			i += 1
+
+
+static func _commit(b: Dictionary, parent: Node3D) -> void:
+	for key in b:
+		var batch: FoundryDressing.Batch = b[key]
+		if batch.count == 0:
+			continue
+		var k := str(key)
+		var id := k.split("|")[1]
+		var mi := MeshInstance3D.new()
+		mi.name = "kitbash__" + k.replace("|", "__")
+		if not (id.begins_with("_") or id == "kbdec"):
+			batch.st.generate_tangents()
+		mi.mesh = batch.st.commit()
+		if id == "kbdec":
+			mi.material_override = _decal_mat()
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			var custom := FoundryDetail._mat(id)
+			mi.material_override = custom if custom != null else FoundryDressing.material(id)
+			if k.begins_with("kbpipe") or k.begins_with("kbclut") or k.begins_with("kbpot"):
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # thin: their shadows are noise
+		parent.add_child(mi)
+
+
+static func _decal_mat() -> StandardMaterial3D:
+	if _dec_mat == null:
+		_dec_mat = StandardMaterial3D.new()
+		_dec_mat.albedo_texture = load(DEC)
+		_dec_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		_dec_mat.alpha_scissor_threshold = 0.5
+		_dec_mat.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+		_dec_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_dec_mat.roughness = 0.9
+		_dec_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_dec_mat.texture_repeat = false
+	return _dec_mat

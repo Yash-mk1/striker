@@ -34,6 +34,7 @@ func _ready() -> void:
 	await _intro_tests()
 	await _career_tests()
 	await _crosshair_tests()
+	await _lobby_flow_tests()
 	Settings.button_layout = {}
 	Settings.crosshair_height = 3.0
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
@@ -1036,6 +1037,47 @@ func _select_tests() -> void:
 	await _wait(int((maxf(1.8, AgentVoice.length(free) + 0.55) + 0.4) * 60.0))   # the voice line plays out first
 	check(not is_instance_valid(sel) or sel.is_queued_for_deletion(), "the screen closes after locking in")
 	host.queue_free()
+
+
+func _lobby_flow_tests() -> void:
+	section("Lobby: nobody on the stage; a mode opens agent select; LOCK IN starts the match")
+	Settings.tutorial_done = true
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	await _wait(20)
+	var mm = get_tree().current_scene
+	check(mm._agent == "", "no agent picked when the lobby opens")
+	var holo: Node = mm._stage.find_child("Hologram", true, false)
+	var bodies: Array = mm._stage.find_children("Skeleton3D", "Skeleton3D", true, false)
+	check(holo != null and bodies.is_empty(), "empty pads with a hologram, no agents standing")
+	check(mm._stage.find_child("NeonSign", true, false) != null and mm._stage.find_child("Showcase", true, false) != null
+		and mm._stage.find_child("Embers", true, false) != null, "the plaza has the neon sign, the gun showcase and embers")
+	check(mm.find_child("ModeCards", true, false) != null and mm.find_child("Mode_blitz", true, false) != null, "mode cards (Swiftplay, Standard, Blitz, Deathmatch)")
+	var browse: AgentSelect = mm.open_agent_select()
+	await _wait(3)
+	check(not browse._lock_btn.visible, "AGENTS button: look only, no LOCK IN")
+	browse.lock()
+	check(mm._agent == "", "and nothing gets picked from there")
+	browse._close()
+	await _wait(10)
+	var sel: AgentSelect = mm.pick_mode("blitz")
+	await _wait(3)
+	check(mm._mode == "blitz" and sel.find_child("ModeTitle", true, false) != null, "tapping BLITZ opens agent select with the mode on top")
+	sel.select("tremor")
+	sel.lock()
+	check(mm._agent == "tremor", "LOCK IN picks the agent")
+	var t0 := Time.get_ticks_msec()
+	while get_tree().current_scene == mm and Time.get_ticks_msec() - t0 < 12000:
+		await get_tree().process_frame
+	check(GameData.match_setup.get("mode") == "blitz" and GameData.match_setup.get("agent") == "tremor",
+		"after the lock-in the match starts with that mode and agent")
+	while not (get_tree().current_scene is Node and get_tree().current_scene.get("manager") != null) and Time.get_ticks_msec() - t0 < 40000:
+		await get_tree().process_frame
+	await _wait(5)
+	get_tree().change_scene_to_file("res://scenes/range.tscn")
+	await _wait(30)
+	var rm = get_tree().current_scene
+	check(rm.player != null and str(rm.player.kit.agent.get("id", "")) == "aria" and rm.find_children("*", "AgentSelect", true, false).is_empty(),
+		"Training starts as Aria, no agent select")
 
 
 func _crosshair_tests() -> void:

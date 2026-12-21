@@ -30,7 +30,7 @@ func _ready() -> void:
 	world.name = "Abilities"
 	world.host = self
 	add_child(world)
-	set_agent(GameData.agent_order[0])
+	set_agent("aria")     # Training always starts as Aria (no agent select on the way in)
 
 	var ui := CanvasLayer.new()
 	ui.name = "UI"

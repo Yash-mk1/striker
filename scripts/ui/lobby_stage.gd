@@ -37,6 +37,11 @@ var _pose_gun: Node3D
 var _pose_ik: Node
 var _shake := 0.0
 var _locked_agent := ""
+var _showcase: Node3D
+var _sign: Node3D
+var _holo: Node3D
+## Text on the empty centre pad's hologram (main menu: "CHOOSE A MODE").
+var empty_text := "CHOOSE A MODE"
 
 
 func _ready() -> void:
@@ -56,6 +61,9 @@ func _build_set() -> void:
 	var set_nodes := LobbyScenery.build(_vp)
 	_emblem = set_nodes.get("ring")
 	_lamps = set_nodes.get("lights", [])
+	var fx := LobbyFx.build(_vp)
+	_showcase = fx.get("showcase")
+	_sign = fx.get("sign")
 	# Warm back light so the agents get a bright edge against the dusk.
 	var rim := OmniLight3D.new()
 	rim.position = Vector3(0, 3.2, -3.4)
@@ -76,8 +84,14 @@ func _aim_camera() -> void:
 		_cam.position = Vector3(0.0, 1.25, 3.9)
 		_cam.look_at(Vector3(0.0, 1.0, 0.0), Vector3.UP)
 		return
-	_cam.position = Vector3(-screen_shift * 2.2, 1.45, 6.4)
-	_cam.look_at(Vector3(-screen_shift * 2.2, 1.0, 0.0), Vector3.UP)
+	_cam_base = Vector3(-screen_shift * 2.2, 1.45, 6.4)
+	_cam_target = Vector3(-screen_shift * 2.2, 1.0, 0.0)
+	_cam.position = _cam_base
+	_cam.look_at(_cam_target, Vector3.UP)
+
+
+var _cam_base := Vector3.ZERO
+var _cam_target := Vector3.ZERO
 
 
 ## entries: [{agent, name, team}] — first one is centre stage.
@@ -94,11 +108,13 @@ func set_lineup(entries: Array) -> void:
 		var slot := Node3D.new()
 		slot.position = Vector3(PAD_X[i], 0, PAD_Z[i])
 		_slots.add_child(slot)
-		var def := GameData.agent(str(e.get("agent", "")))
-		var pal: Array = def.get("palette", {}).get("secondary", [1, 1, 1])
+		var def := GameData.agent(str(e.get("agent", ""))) if str(e.get("agent", "")) != "" else {}
+		var pal: Array = def.get("palette", {}).get("secondary", [0.45, 0.85, 1.0])   # empty pad: cool cyan
 		var accent := Color(float(pal[0]), float(pal[1]), float(pal[2]))
 		_add_pad(slot, accent, i == 0)
 		if def.is_empty():
+			if i == 0:
+				_holo = LobbyFx.empty_hologram(slot, empty_text)
 			continue
 		var body := AgentVisuals.body(def, TEAM_COLORS[clampi(int(e.get("team", 0)), 0, 1)])
 		body.rotation.y = deg_to_rad([0.0, -14.0, 14.0, -22.0, 22.0][i])
@@ -355,6 +371,28 @@ func _process(dt: float) -> void:
 	_idle_since += dt
 	if _emblem:
 		_emblem.rotation.z += dt * 0.28
+	if _showcase:
+		_showcase.rotation.y += dt * 0.6
+		_showcase.position.y = 1.32 + sin(_t * 1.3) * 0.04
+	if _sign:
+		# Neon flicker: mostly steady, now and then a quick stutter.
+		var flick := 1.0 if fmod(_t, 7.3) > 0.22 else (0.35 if fmod(_t * 23.0, 1.0) > 0.5 else 1.0)
+		var letters := _sign.get_node_or_null("Letters") as Label3D
+		if letters:
+			letters.modulate.a = flick
+	if is_instance_valid(_holo):
+		for i in 2:
+			var r := _holo.get_node_or_null("HoloRing%d" % i) as Node3D
+			if r:
+				r.rotation.y += dt * (0.8 if i == 0 else -0.55)
+				r.position.y = (0.6 + i * 0.9) + sin(_t * 1.6 + i) * 0.08
+		var ht := _holo.get_node_or_null("HoloText") as Label3D
+		if ht:
+			ht.modulate.a = 0.75 + 0.25 * sin(_t * 2.4)
+	if not solo and _cam and _locked_agent == "" and _pose == null:
+		# Slow handheld drift so the lobby never looks frozen.
+		_cam.position = _cam_base + Vector3(sin(_t * 0.13) * 0.22, sin(_t * 0.19) * 0.07, sin(_t * 0.09) * 0.15)
+		_cam.look_at(_cam_target, Vector3.UP)
 	for i in _lamps.size():
 		(_lamps[i] as OmniLight3D).light_energy = 1.3 + sin(_t * 3.1 + i * 2.0) * 0.08 + sin(_t * 7.3 + i) * 0.04
 	_tick_pose(dt)
