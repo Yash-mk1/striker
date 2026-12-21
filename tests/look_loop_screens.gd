@@ -40,6 +40,9 @@ func _ready() -> void:
 	Settings.quality = int(OS.get_environment("LOOK_QUALITY")) if OS.get_environment("LOOK_QUALITY") != "" else 2
 	# One map per run (LOOK_MAP=foundry|monsoon; default foundry): a second match scene in the same
 	# process stalls on the software Vulkan renderer.
+	if OS.get_environment("LOOK_SKIN") != "":      # before the match: viewmodels are built at spawn
+		for g in GUNS:
+			Settings.gun_skins[g] = OS.get_environment("LOOK_SKIN")
 	var map_id := OS.get_environment("LOOK_MAP") if OS.get_environment("LOOK_MAP") != "" else "foundry"
 	if map_id == "range":
 		await _range()
@@ -153,11 +156,17 @@ func _map(map_id: String) -> void:
 				if b == m.human or i >= 5:
 					continue
 				(b as Node3D).global_position = Vector3(-31 + i * 1.4, 0.05, -2)
-				(b as Node3D).rotation.y = PI
+				(b as Node3D).rotation.y = 0.0     # models face +Z: towards the camera
 				i += 1
 			cam.global_position = Vector3(-28.2, 1.5, 2.2)
 			cam.look_at(Vector3(-28.2, 1.1, -2), Vector3.UP)
 			await _shot("agents")
+			# Close-ups: head and torso of each agent, 1.4 m away, slightly to the side.
+			for k in i:
+				var x := -31.0 + k * 1.4
+				cam.global_position = Vector3(x + 0.45, 1.55, -0.6)
+				cam.look_at(Vector3(x, 1.3, -2), Vector3.UP)
+				await _shot("agents_close_%d" % k)
 		# First-person guns, standing in A main facing the sun-lit wall.
 		cam.current = false
 		m.human.camera.current = true

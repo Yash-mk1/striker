@@ -116,6 +116,9 @@ func _ready() -> void:
 	var agents := _small_button("AGENTS", open_agent_select)
 	agents.name = "AgentsButton"
 	tr.add_child(agents)
+	var skins := _small_button("ARMORY", func(): SkinsPanel.open(self))
+	skins.name = "SkinsButton"
+	tr.add_child(skins)
 
 
 

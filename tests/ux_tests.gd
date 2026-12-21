@@ -35,6 +35,7 @@ func _ready() -> void:
 	await _career_tests()
 	await _crosshair_tests()
 	await _lobby_flow_tests()
+	await _skin_tests()
 	Settings.button_layout = {}
 	Settings.crosshair_height = 3.0
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
@@ -1046,6 +1047,59 @@ func _select_tests() -> void:
 	await _wait(int((maxf(1.8, AgentVoice.length(free) + 0.55) + 0.4) * 60.0))   # the voice line plays out first
 	check(not is_instance_valid(sel) or sel.is_queued_for_deletion(), "the screen closes after locking in")
 	host.queue_free()
+
+
+func _skin_tests() -> void:
+	section("Gun skins (Armory)")
+	var saved: Dictionary = Settings.gun_skins.duplicate()
+	var q := Settings.quality
+	Settings.quality = 2
+	var guns := GunSkins.guns()
+	check("kestrel" in guns and "sidekick" in guns and not ("knife" in guns), "every gun and sidearm is skinnable, not the knife (%d)" % guns.size())
+	check(GunSkins.ORDER.size() == GunSkins.FINISHES.size() and GunSkins.ORDER.size() >= 6, "%d finishes" % GunSkins.ORDER.size())
+	Settings.gun_skins.erase("rhino")
+	Settings.gun_skins.erase("kestrel")
+	check(GunSkins.selected("rhino") == "graphite" and GunSkins.selected("kestrel") == "stock", "the Rhino starts graphite, others stock")
+	# Two Kestrels: one stock, one ember. The ember one must not repaint the stock one (no shared material).
+	var a := ModelFactory.weapon_for(GameData.weapon("kestrel"))
+	var b := ModelFactory.weapon_for(GameData.weapon("kestrel"))
+	ViewmodelLook.apply(a, "kestrel", "stock")
+	ViewmodelLook.apply(b, "kestrel", "ember")
+	var mix_of := func(n: Node) -> float:
+		for mi in n.find_children("*", "MeshInstance3D", true, false):
+			var m: Material = (mi as MeshInstance3D).get_surface_override_material(0)
+			if m is ShaderMaterial:
+				var v = (m as ShaderMaterial).get_shader_parameter("skin_mix")
+				return float(v) if v != null else 0.0
+		return -1.0
+	check(is_equal_approx(mix_of.call(b), 0.92), "the Ember finish repaints the gun (skin_mix %.2f)" % mix_of.call(b))
+	check(mix_of.call(a) <= 0.0, "a stock gun stays stock next to it (%.2f)" % mix_of.call(a))
+	a.free()
+	b.free()
+	# The Armory screen
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	await _wait(20)
+	var mm: Node = get_tree().current_scene
+	var btn: Node = mm.find_child("SkinsButton", true, false) if mm else null
+	check(btn != null, "main menu has an ARMORY button")
+	var panel := SkinsPanel.open(get_tree().root, "kestrel")
+	await _wait(3)
+	check(panel.find_child("Gun_rhino", true, false) != null and panel.find_child("Finish_glacier", true, false) != null,
+		"the Armory lists guns and finishes")
+	check(panel.find_child("Gun", true, false) != null, "the gun turns on the preview stage")
+	panel.pick_finish("glacier")
+	check(GunSkins.selected("kestrel") == "glacier" and Settings.gun_skins.get("kestrel") == "glacier", "tapping a finish equips it")
+	var cfg := ConfigFile.new()
+	cfg.load(Settings.PATH)
+	check(str((cfg.get_value("skins", "guns", {}) as Dictionary).get("kestrel", "")) == "glacier", "and it is saved")
+	panel.show_gun("rhino")
+	await _wait(2)
+	check(panel.gun_id == "rhino" and panel._viewing == "graphite", "switching gun shows its own equipped finish")
+	panel.queue_free()
+	await _wait(2)
+	Settings.gun_skins = saved
+	Settings.save_settings()
+	Settings.quality = q
 
 
 func _lobby_flow_tests() -> void:

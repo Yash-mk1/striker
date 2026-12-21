@@ -16,6 +16,19 @@ func _ready() -> void:
 	Settings.quality = int(OS.get_environment("LOOK_QUALITY")) if OS.get_environment("LOOK_QUALITY") != "" else 2
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 	await get_tree().create_timer(3.0).timeout
+	if OS.get_environment("LOOK_ARMORY") != "":
+		# Armory only: one gun through the listed finishes (gun:finish,finish...), restoring the saved choice.
+		var spec := OS.get_environment("LOOK_ARMORY").split(":")
+		var saved: Dictionary = Settings.gun_skins.duplicate()
+		var panel := SkinsPanel.open(get_tree().current_scene, spec[0])
+		for f in spec[1].split(","):
+			panel.pick_finish(f)
+			await get_tree().create_timer(1.0).timeout
+			await _shot("05_armory_%s_%s" % [spec[0], f])
+		Settings.gun_skins = saved
+		Settings.save_settings()
+		get_tree().quit()
+		return
 	await _shot("01_menu")
 	await get_tree().create_timer(1.2).timeout
 	await _shot("02_menu_later")

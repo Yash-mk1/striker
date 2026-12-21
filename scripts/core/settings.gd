@@ -35,6 +35,7 @@ var crosshair_thickness: float = 2.0
 var crosshair_gap: float = 4.0         # inner gap at rest
 var crosshair_outline := true
 var crosshair_dot := true
+var gun_skins: Dictionary = {}         # gun id -> finish id (GunSkins.FINISHES), first-person look only
 var button_layout: Dictionary = {}
 var infinite_ammo: bool = true         # training only: magazines and ability charges never go down     # touch button id -> [anchor x, anchor y, size scale] (custom layout)
 var force_touch_ui: bool = false
@@ -119,6 +120,8 @@ func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
 		return
+	var sk = cfg.get_value("skins", "guns", {})
+	gun_skins = sk if sk is Dictionary else {}
 	look_sensitivity = cfg.get_value("controls", "look_sensitivity", look_sensitivity)
 	ads_sensitivity = cfg.get_value("controls", "ads_sensitivity", ads_sensitivity)
 	mouse_sensitivity = cfg.get_value("controls", "mouse_sensitivity", mouse_sensitivity)
@@ -187,6 +190,7 @@ func save_settings() -> void:
 	cfg.set_value("controls", "gyro_sens", gyro_sens)
 	cfg.set_value("controls", "footstep_hints", footstep_hints)
 	cfg.set_value("profile", "name", player_name)
+	cfg.set_value("skins", "guns", gun_skins)
 	cfg.save(PATH)
 	changed.emit()
 

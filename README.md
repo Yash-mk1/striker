@@ -431,6 +431,17 @@ Phones use Godot's **Mobile** renderer (no SSAO/SSR/SDFGI), so the look comes fr
 - **Monsoon**: higher, warmer sun (33°), lighter sandstone floors on A site and mid, rain **puddles** on the open
   streets (glossy alpha cards from `assets/textures/decals/puddles.png`).
 
+## Graphics (loop 3–4: agents, gun skins)
+- **Agents:** the team arm band is a glossy anodised plate with a faint glow (shaded, not a flat sticker); body
+  rim light a little stronger so agents separate from shadowed walls.
+- **Gun skins** (`scripts/fx/gun_skins.gd`, **ARMORY** button on the main menu, `scripts/ui/skins_panel.gd`):
+  7 finishes for every gun and sidearm: Stock, Graphite, Ember, Glacier, Gilded, Voidline, Verdant. A finish
+  repaints the gun's neutral paint (two tones, metalness, gloss), turns its coloured trim into the accent colour,
+  tints the edge rim, and can add engraved or glowing vein lines. Tap a finish to equip it (saved per gun in
+  `user://settings.cfg [skins]`); the gun turns on a lit stage, drag to rotate. Skins change your own first-person
+  gun and the lobby showcase only; Low graphics keeps stock paint. Preview in the look loop with
+  `LOOK_SKIN=<finish>` (`look_loop_screens`) or `LOOK_ARMORY=<gun>:<finish>,<finish>` (`look_lobby_screens`).
+
 ## Crosshair and enemy colour
 - **Settings > Crosshair**: style (*Dynamic cross* opens with your real spread, *Fixed cross*, *Dot*, *Circle*),
   colour (7), length, thickness, centre gap, black outline and centre dot, with a live preview. Drawn by

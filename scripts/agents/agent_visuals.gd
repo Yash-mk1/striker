@@ -232,12 +232,17 @@ static func material(slot: String, agent_def: Dictionary, team_color: Color) -> 
 			m.albedo_texture = load(MODEL_DIR + "eyes.png")
 			m.roughness = 0.3
 		"TeamBand":
-			# Custom-art models: the arm band takes the team colour and glows like the kit's team cell.
-			m.albedo_color = team_color.darkened(0.3)
+			# Custom-art models: the arm band is a glossy anodised plate in the team colour with a faint
+			# glow, so it reads at range but is shaded like the rest of the kit up close (not a flat sticker).
+			m.albedo_color = team_color.darkened(0.42)
+			m.metallic = 0.45
+			m.roughness = 0.32
 			m.emission_enabled = true
-			m.emission = team_color.darkened(0.3)
-			m.emission_energy_multiplier = 1.1
-			m.roughness = 0.6
+			m.emission = team_color.darkened(0.2)
+			m.emission_energy_multiplier = 0.38
+			m.rim_enabled = true
+			m.rim = 0.5
+			m.rim_tint = 0.2
 		"Hair":
 			m.albedo_texture = load(MODEL_DIR + "hair.jpg")
 			m.albedo_color = GameData.color_of(look.get("hair_color"), Color(0.15, 0.1, 0.07))
@@ -255,8 +260,8 @@ static func refined(src: BaseMaterial3D) -> BaseMaterial3D:
 		return _mat_cache[key]
 	var m := src.duplicate() as BaseMaterial3D
 	m.rim_enabled = true
-	m.rim = 0.4
-	m.rim_tint = 0.7
+	m.rim = 0.5
+	m.rim_tint = 0.65
 	m.roughness = clampf(src.roughness * 0.82, 0.45, 0.8)
 	m.metallic_specular = 0.55
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC

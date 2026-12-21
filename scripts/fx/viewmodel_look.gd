@@ -8,17 +8,15 @@ const SHADER := preload("res://shaders/viewmodel_gun.gdshader")
 static var _cache := {}     # source material -> ShaderMaterial
 
 
-## Guns whose own paint is flat (plain light grey) get a two-tone finish in first person.
-const SKINS := {
-	"rhino": {"skin_mix": 0.85, "skin_dark": Color(0.05, 0.055, 0.065), "skin_light": Color(0.46, 0.48, 0.52),
-		"skin_metal": 0.5, "skin_rough": 0.32, "accent": Color(1.0, 0.42, 0.12), "accent_glow": 1.6},
-}
+static var _skinned := {}   # "source id|finish" -> ShaderMaterial with that finish
 
 
-static func apply(root: Node, gun_id := "") -> void:
+## finish "" = the finish the player picked for this gun (GunSkins); arms pass no gun id.
+static func apply(root: Node, gun_id := "", finish := "") -> void:
 	if Settings.quality < 1:
 		return
-	var skin: Dictionary = SKINS.get(gun_id, {})
+	var fin := finish if finish != "" else (GunSkins.selected(gun_id) if gun_id != "" else "stock")
+	var skin: Dictionary = GunSkins.params(gun_id, fin)
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		if mi.mesh == null:
@@ -28,10 +26,17 @@ static func apply(root: Node, gun_id := "") -> void:
 			if src == null:
 				src = mi.mesh.surface_get_material(i)
 			if src is BaseMaterial3D:
-				var sm := to_shader(src as BaseMaterial3D)
-				if sm is ShaderMaterial:
-					for k in skin:
-						(sm as ShaderMaterial).set_shader_parameter(k, skin[k])
+				# Arms and stock guns share one material per source; a finish gets its own copy.
+				var base_src: Material = src.get_meta("vm_source", src)
+				var sm := to_shader(base_src as BaseMaterial3D)
+				if sm is ShaderMaterial and not skin.is_empty():
+					var key := "%d|%s" % [base_src.get_instance_id(), fin]
+					if not _skinned.has(key):
+						var dup := (sm as ShaderMaterial).duplicate() as ShaderMaterial
+						for k in skin:
+							dup.set_shader_parameter(k, skin[k])
+						_skinned[key] = dup
+					sm = _skinned[key]
 				mi.set_surface_override_material(i, sm)
 
 
@@ -71,6 +76,7 @@ static func to_shader(s: BaseMaterial3D) -> Material:
 		m.set_shader_parameter("emission_energy", s.emission_energy_multiplier)
 		if s.emission_texture:
 			m.set_shader_parameter("emission_tex", s.emission_texture)
+			m.set_shader_parameter("accent_map", 1.0)
 		else:
 			m.set_shader_parameter("emission_tex", _white())
 	_cache[s] = m
