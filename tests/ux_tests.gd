@@ -815,6 +815,15 @@ func _training_tests() -> void:
 	await _wait(20)
 	var rs = get_tree().current_scene
 	var p: Player = rs.player
+	# Facility look: textured panels, gantry, skyline (Medium/High), flat grid on Low.
+	var dress: Node = rs.map.find_child("RangeDressing", false, false)
+	check(dress != null and int(rs.map.dressing_stats.get("dress_meshes", 0)) >= 6,
+		"the range is dressed (%d merged meshes)" % int(rs.map.dressing_stats.get("dress_meshes", 0)))
+	if Settings.quality >= 1:
+		var fm: Material = RangeDressing.material("floor")
+		check(fm is ShaderMaterial and (fm as ShaderMaterial).shader == RangeDressing.FACILITY, "range surfaces use the textured facility shader")
+		check(dress.find_child("Dress_tower", false, false) != null, "a skyline stands beyond the walls")
+	check(RangeDressing.material("") == null, "unknown surface ids keep the flat material")
 	# Height barrier: chain Highglide as fast as you like, you never get above it.
 	var start := p.global_position
 	var highest := 0.0

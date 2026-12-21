@@ -424,6 +424,10 @@ Phones use Godot's **Mobile** renderer (no SSAO/SSR/SDFGI), so the look comes fr
   godot --headless --path . --script tools/art/export_light_grid.gd -- /tmp/foundry_grid.json foundry
   python3 tools/art/bake_light_volume.py /tmp/foundry_grid.json foundry      # same for monsoon, ~3 s each
   ```
+- **Training range** (`scripts/world/range_dressing.gd`, `shaders/facility_surface.gdshader`): real texture sets
+  (painted concrete, wall concrete, diamond plate, planks) projected in world space with bevelled panel seams and
+  cyan glowing seams on dark steel; steel pilasters with light strips on the outer walls, a lit gantry over the
+  lanes, painted lane floors, a warm-bordered spawn pad and a city skyline beyond the walls. Low keeps the grid look.
 - **Monsoon**: higher, warmer sun (33°), lighter sandstone floors on A site and mid, rain **puddles** on the open
   streets (glossy alpha cards from `assets/textures/decals/puddles.png`).
 

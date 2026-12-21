@@ -16,6 +16,7 @@ var duel_bot: TrainingBot
 var sun: DirectionalLight3D
 
 var _mats: Dictionary = {}
+var dressing_stats: Dictionary = {}
 
 
 func build() -> void:
@@ -40,6 +41,7 @@ func build() -> void:
 	_duel_arena()
 	_platform()
 	_decor()
+	dressing_stats = RangeDressing.build(self, _mats)
 
 
 # --- Environment ------------------------------------------------------------------
@@ -48,30 +50,34 @@ func _environment() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.16, 0.42, 0.86)
-	sky_mat.sky_horizon_color = Color(0.86, 0.9, 0.97)
-	sky_mat.ground_horizon_color = Color(0.88, 0.82, 0.84)
-	sky_mat.ground_bottom_color = Color(0.25, 0.26, 0.3)
+	# Late-afternoon sky, same family as the match maps: deep top, warm haze at the horizon.
+	sky_mat.sky_top_color = Color(0.13, 0.33, 0.72)
+	sky_mat.sky_horizon_color = Color(0.93, 0.84, 0.76)
+	sky_mat.sky_curve = 0.12
+	sky_mat.ground_horizon_color = Color(0.82, 0.74, 0.7)
+	sky_mat.ground_bottom_color = Color(0.22, 0.22, 0.26)
 	sky_mat.sun_angle_max = 20.0
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.5
+	env.ambient_light_energy = 0.55
+	env.ambient_light_sky_contribution = 0.6
+	env.ambient_light_color = Color(0.6, 0.66, 0.82)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.92
-	env.glow_enabled = Settings.quality >= 2
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.1
+	env.tonemap_exposure = 0.95
+	env.glow_enabled = Settings.quality >= 1
+	env.glow_intensity = 0.5
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.0
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.86, 0.82, 0.92)
-	env.fog_density = 0.0016
-	env.fog_sky_affect = 0.15
+	env.fog_light_color = Color(0.9, 0.82, 0.78)
+	env.fog_density = 0.0022
+	env.fog_sky_affect = 0.12
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.18
-	env.adjustment_contrast = 1.1
+	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.16
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -79,7 +85,7 @@ func _environment() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, -38, 0)
 	sun.light_energy = 1.7
-	sun.light_color = Color(1.0, 0.92, 0.8)
+	sun.light_color = Color(1.0, 0.86, 0.7)
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 45.0
@@ -114,6 +120,11 @@ func _materials() -> void:
 	emis.emission = Color(1.0, 0.85, 0.6)
 	emis.emission_energy_multiplier = 2.5
 	_mats["light"] = emis
+	# Medium/High: real texture sets, panel seams, glowing strips (see RangeDressing).
+	for k in _mats.keys():
+		var tm := RangeDressing.material(k)
+		if tm != null:
+			_mats[k] = tm
 
 
 func _box(pos: Vector3, size: Vector3, mat_key: String, penetrable := false, rot_y := 0.0) -> StaticBody3D:
@@ -207,6 +218,7 @@ func _lanes() -> void:
 		_box(Vector3(x, 0.55, -21), Vector3(0.4, 1.1, 46), "concrete")
 	# Back stop
 	_box(Vector3(-4, 2.5, -52), Vector3(20, 5, 1.0), "dark")
+	_box(Vector3(-4, 5.05, -51.4), Vector3(20.4, 0.12, 0.25), "accent2")
 
 
 func _penetration_section() -> void:
