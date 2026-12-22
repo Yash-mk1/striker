@@ -4,6 +4,7 @@ extends Node3D
 ## GripR / GripL anchors with a simple two-bone IK; during a reload the support
 ## hand travels to the magazine and back. Coloured per agent.
 
+const SHADER := preload("res://shaders/viewmodel_arm.gdshader")
 const UPPER := 0.38
 const FORE := 0.36
 const SHOULDER_R := Vector3(0.2, -0.46, -0.16)
@@ -56,19 +57,27 @@ func set_agent(agent_def: Dictionary) -> void:
 			side[1].mesh = _parts["Forearm"]
 		_right[2].mesh = _parts["HandR"]
 		_left[2].mesh = _parts["HandL"]
-	var mat := AgentVisuals.material("Kit", agent_def, Color(0.3, 0.7, 1.0))
-	# Sleeves take the agent's colour; hands are dark tactical gloves with a hint of that colour at the cuff.
-	var glove := StandardMaterial3D.new()
-	var accent: Color = (AgentVisuals.kit_colors(agent_def, Color(0.3, 0.7, 1.0))[0][AgentVisuals.Cell.JACKET] as Color)
-	glove.albedo_color = Color(0.15, 0.16, 0.19).lerp(accent, 0.15)
-	glove.roughness = 0.7
-	glove.metallic_specular = 0.4
-	glove.rim_enabled = true
-	glove.rim = 0.35
-	glove.rim_tint = 0.6
 	for side in [_right, _left]:
 		for i in 3:
-			(side[i] as MeshInstance3D).material_override = glove if i == 2 else mat
+			(side[i] as MeshInstance3D).material_override = _material(agent_def, i == 2)
+
+
+## Sleeve cloth, glove leather, armour plates and accent strips, in the agent's colours. The part of each
+## triangle is in the mesh's vertex colour (tools/art/make_fp_arms.py).
+static func _material(agent_def: Dictionary, hand: bool) -> ShaderMaterial:
+	var pal: Array = AgentVisuals.kit_colors(agent_def, Color(0.3, 0.7, 1.0))[0]
+	var jacket: Color = pal[AgentVisuals.Cell.JACKET]
+	var vest: Color = pal[AgentVisuals.Cell.VEST]
+	var visor := GameData.color_of((agent_def.get("palette", {}) as Dictionary).get("visor"), Color(1, 0.7, 0.25))
+	var m := ShaderMaterial.new()
+	m.shader = SHADER
+	m.set_shader_parameter("fabric_color", jacket)
+	m.set_shader_parameter("leather_color", Color(0.13, 0.135, 0.155).lerp(jacket, 0.14))
+	m.set_shader_parameter("armour_color", Color(0.3, 0.31, 0.34).lerp(vest, 0.55))
+	m.set_shader_parameter("accent_color", visor)
+	m.set_shader_parameter("limb", 0.0 if hand else 1.0)
+	m.set_shader_parameter("detail", 1.0 if Settings.quality >= 1 else 0.0)
+	return m
 
 
 ## gun: the current weapon model (child of the same viewmodel root).

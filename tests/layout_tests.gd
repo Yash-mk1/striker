@@ -190,10 +190,10 @@ func _kitbash_and_bake(m: MatchManager, L: Dictionary) -> void:
 	# A covered room sees less sky than the open site.
 	var img := Image.new()
 	img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/textures/light/%s_light.png" % L.id))
-	check(img.get_width() == 200 * 14 and img.get_height() == 200, "14 layers of 200 x 200 (0.5 m)")
+	check(img.get_width() == 400 * 20 and img.get_height() == 400, "20 layers of 400 x 400 (0.25 m)")
 	var b: Rect2 = L.bounds
 	var px := func(x: float, z: float) -> float:     # layer 2 (1.0-1.5 m up)
-		return img.get_pixel(400 + int((x - b.position.x) / b.size.x * 200), int((z - b.position.y) / b.size.y * 200)).r
+		return img.get_pixel(800 + int((x - b.position.x) / b.size.x * 400), int((z - b.position.y) / b.size.y * 400)).a
 	var site: Array = L.areas.site_a
 	var room: Array = L.areas[L.roofed[0]]
 	var open_v: float = px.call((site[0] + site[1]) * 0.5, (site[2] + site[3]) * 0.5)

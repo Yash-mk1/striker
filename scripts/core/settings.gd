@@ -8,7 +8,7 @@ const PATH := "user://settings.cfg"
 var look_sensitivity: float = 1.0      # touch: degrees per screen-height of drag = 180 * this
 var ads_sensitivity: float = 0.8
 var mouse_sensitivity: float = 0.12    # desktop testing: degrees per pixel
-var quality: int = 1                   # 0 low, 1 medium, 2 high
+var quality: int = 1                   # 0 low, 1 medium, 2 high, 3 ultra
 var show_fps: bool = false
 var fps_cap: int = 60                  # 30 / 60 / 90 / 120 (0 = no cap)
 var render_scale: float = 0.0          # 0 = from quality; else 0.5..1.0 of the screen resolution
@@ -204,7 +204,7 @@ func use_touch_ui() -> bool:
 func base_render_scale() -> float:
 	if render_scale > 0.0:
 		return clampf(render_scale, 0.5, 1.0)
-	return [0.6, 0.8, 1.0][clampi(quality, 0, 2)]
+	return [0.6, 0.8, 1.0, 1.0][clampi(quality, 0, 3)]
 
 
 func apply_quality(vp: Viewport, sun: DirectionalLight3D) -> void:
@@ -215,18 +215,19 @@ func apply_quality(vp: Viewport, sun: DirectionalLight3D) -> void:
 	vp.use_occlusion_culling = occlusion_culling
 	# Anisotropic filtering samples a texture several times per pixel at grazing angles (floors):
 	# off on Low, 2x on Medium, 4x on High.
-	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_DISABLED, Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X][clampi(quality, 0, 2)]
+	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_DISABLED, Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_16X][clampi(quality, 0, 3)]
 	# One anti-aliasing method only: MSAA on Medium/High. (FXAA on top of MSAA was an extra full-screen
 	# pass for a barely visible gain, and Low has no AA at all; the render-scale upscale already softens edges.)
 	# High: 4x. Phone GPUs resolve MSAA inside their on-chip tiles, so 4x costs little over 2x and the
 	# thin edges (rails, gun barrels, window frames) stop crawling.
-	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(quality, 0, 2)]
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][clampi(quality, 0, 3)]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	# 16-bit shadow map: half the memory traffic; 1024 is plenty for the one-cascade Medium shadow.
-	RenderingServer.directional_shadow_atlas_set_size(2048 if quality >= 2 else 1024, true)
+	RenderingServer.directional_shadow_atlas_set_size([1024, 1024, 2048, 4096][clampi(quality, 0, 3)], true)
 	# Softer shadow edges: PCF taps are cheap next to the extra full-screen passes we already skip.
 	RenderingServer.directional_soft_shadow_filter_set_quality(
-		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if quality >= 2 else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+		[RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][clampi(quality, 0, 3)])
 	apply_sun(sun)
 	apply_environment(vp.find_world_3d().environment if vp.find_world_3d() else null)
 
@@ -235,21 +236,21 @@ func apply_quality(vp: Viewport, sun: DirectionalLight3D) -> void:
 ## Higher = the auto-generated LODs (characters, guns, props) kick in closer. Like the mobile
 ## shooters' per-tier LOD bias: Low swaps to simple meshes early, High keeps detail.
 func lod_threshold() -> float:
-	return [4.0, 2.0, 1.0][clampi(quality, 0, 2)]
+	return [4.0, 2.0, 1.0, 0.5][clampi(quality, 0, 3)]
 
 
-## Shadow settings per quality: Low none, Medium one cascade, High two.
+## Shadow settings per quality: Low none, Medium one cascade, High two, Ultra four and further.
 func apply_sun(sun: DirectionalLight3D) -> void:
 	if sun == null:
 		return
 	sun.shadow_enabled = quality > 0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if quality < 2 \
-		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = [25.0, 32.0, 55.0][clampi(quality, 0, 2)]
-	sun.shadow_blur = [1.0, 1.4, 1.8][clampi(quality, 0, 2)]
+	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_ORTHOGONAL,
+		DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][clampi(quality, 0, 3)]
+	sun.directional_shadow_max_distance = [25.0, 32.0, 55.0, 90.0][clampi(quality, 0, 3)]
+	sun.shadow_blur = [1.0, 1.4, 1.8, 1.6][clampi(quality, 0, 3)]
 
 
-## Glow is a chain of full-screen passes: only on High.
+## Glow is a chain of full-screen passes: only on High and Ultra.
 func apply_environment(env: Environment) -> void:
 	if env == null:
 		return

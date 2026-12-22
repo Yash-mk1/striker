@@ -2,19 +2,27 @@
 
 importer="3d_texture"
 type="CompressedTexture3D"
+uid="uid://dljxapxhdysyq"
+path="res://.godot/imported/foundry_light.png-6aa7ad232ad7df0c4e93eb770cc2d45d.ctex3d"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/light/foundry_light.png"
+dest_files=["res://.godot/imported/foundry_light.png-6aa7ad232ad7df0c4e93eb770cc2d45d.ctex3d"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/channel_pack=0
 mipmaps/generate=false
 mipmaps/limit=-1
-slices/horizontal=14
+slices/horizontal=20
 slices/vertical=1

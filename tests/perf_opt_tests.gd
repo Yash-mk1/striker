@@ -24,7 +24,7 @@ func _ready() -> void:
 					bad.append(f)
 	for dir in DirAccess.get_directories_at("res://assets/textures"):
 		for f in DirAccess.get_files_at("res://assets/textures/" + dir):
-			if f.ends_with(".import") and f != "ao_edge.png.import":
+			if f.ends_with(".import") and f != "ao_edge.png.import" and dir != "light":   # baked light: smooth gradients, blocks would show
 				seen += 1
 				if not FileAccess.get_file_as_string("res://assets/textures/%s/%s" % [dir, f]).contains("compress/mode=2"):
 					bad.append(f)
@@ -66,10 +66,10 @@ func _ready() -> void:
 	print("-- quality settings")
 	var vp := SubViewport.new()
 	add_child(vp)
-	for q in 3:
+	for q in 4:
 		Settings.quality = q
 		Settings.apply_quality(vp, null)
-		check(is_equal_approx(vp.mesh_lod_threshold, [4.0, 2.0, 1.0][q]), "quality %d: mesh LOD threshold %.0f" % [q, vp.mesh_lod_threshold])
+		check(is_equal_approx(vp.mesh_lod_threshold, [4.0, 2.0, 1.0, 0.5][q]), "quality %d: mesh LOD threshold %.1f" % [q, vp.mesh_lod_threshold])
 	Settings.quality = 2
 	Settings.apply_quality(vp, null)
 	check(vp.msaa_3d == Viewport.MSAA_4X, "High: 4x MSAA (cheap on tile-based phone GPUs)")

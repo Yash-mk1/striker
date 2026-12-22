@@ -2,13 +2,16 @@ class_name MapLook
 extends RefCounted
 ## Baked lighting for the maps (graphics loop). Swaps the dressing's opaque materials for
 ## shaders/map_surface.gdshader, which keeps the same textures and adds the map's baked light volume
-## (assets/textures/light/<map>_light.png, made by tools/art/bake_light_volume.py): ambient light falls off
+## (assets/textures/light/<map>_light.png, made by tools/art/bake_bounce.py): ambient light falls off
 ## in alleys, corners and covered rooms and stays full in open squares. Medium and High only.
 
 const SHADER := preload("res://shaders/map_surface.gdshader")
 const SHADER_2SIDED := preload("res://shaders/map_surface_2sided.gdshader")
+const SHADER_BLEND := preload("res://shaders/map_surface_blend.gdshader")
 const WINDOW := preload("res://shaders/window_glass.gdshader")
 const VOLUME := "res://assets/textures/light/%s_light.png"
+const DECALS := "res://assets/textures/decals/"
+const BOUNCE_STRENGTH := 1.5
 static var _cache := {}
 
 
@@ -66,13 +69,17 @@ static func _convert(s: BaseMaterial3D, vol: Texture3D, bounds: Rect2) -> Materi
 		_cache[s] = wm
 		return wm
 	# Leave glass, decals, glows, unlit and triplanar materials as they are.
-	if s.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or s.shading_mode != BaseMaterial3D.SHADING_MODE_PER_PIXEL \
+	var decal := s.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and s.albedo_texture != null \
+			and not s.albedo_texture.resource_path.contains("mosaic") \
+			and s.albedo_texture.resource_path.begins_with(DECALS)
+	if (s.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and not decal) or s.shading_mode != BaseMaterial3D.SHADING_MODE_PER_PIXEL \
 			or s.emission_enabled or s.uv1_triplanar or s.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED:
 		_cache[s] = s
 		return s
 	var m := ShaderMaterial.new()
-	m.shader = SHADER_2SIDED if s.cull_mode == BaseMaterial3D.CULL_DISABLED else SHADER
-	m.set_shader_parameter("albedo_color", s.albedo_color)
+	m.shader = SHADER_BLEND if decal else SHADER_2SIDED if s.cull_mode == BaseMaterial3D.CULL_DISABLED else SHADER
+	# Decals were drawn too bright for full light: stains must stay darker than the wall.
+	m.set_shader_parameter("albedo_color", s.albedo_color * (Color(0.55, 0.55, 0.55) if decal else Color.WHITE))
 	if s.albedo_texture:
 		m.set_shader_parameter("albedo_tex", s.albedo_texture)
 	m.set_shader_parameter("use_vertex_color", 1.0 if s.vertex_color_use_as_albedo else 0.0)
@@ -97,5 +104,6 @@ static func _convert(s: BaseMaterial3D, vol: Texture3D, bounds: Rect2) -> Materi
 	if sky_floor != null:
 		m.set_shader_parameter("sky_floor", float(sky_floor))   # per map: Monsoon's dusk needs more fill
 	m.set_shader_parameter("interior_fill", float(FoundryMap.LAYOUT.get("light", {}).get("interior_fill", INTERIOR_FILL)))
+	m.set_shader_parameter("bounce", float(FoundryMap.LAYOUT.light.get("bounce", BOUNCE_STRENGTH)))
 	_cache[s] = m
 	return m

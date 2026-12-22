@@ -416,14 +416,7 @@ Phones use Godot's **Mobile** renderer (no SSAO/SSR/SDFGI), so the look comes fr
   plinths, string courses, corner quoins, conduits with brackets and meter boxes, pots, bins, sacks) and 2D cards
   from one atlas (`assets/textures/decals/kitbash.png`: ivy, exposed brick, vines, stains; plants in pots are
   crossed leaf cards). All merged per material, so it adds a few draw calls.
-- **Baked lighting** (`scripts/world/maps/map_look.gd`, `shaders/map_surface*.gdshader`): a 3D light volume per map
-  (`assets/textures/light/<map>_light.png`, 200 x 200 cells of 0.5 m, 14 layers) holds how much sky each point
-  sees and how close the nearest wall is. Map surfaces darken in alleys, corners, under roofs and where walls meet
-  the floor: ambient occlusion and bounce feel without SSAO. Medium and High only. Re-bake after a layout change:
-  ```
-  godot --headless --path . --script tools/art/export_light_grid.gd -- /tmp/foundry_grid.json foundry
-  python3 tools/art/bake_light_volume.py /tmp/foundry_grid.json foundry      # same for monsoon, ~3 s each
-  ```
+- **Baked lighting**: replaced by the path-traced bake below ("Graphics (loop 8)").
 - **Training range** (`scripts/world/range_dressing.gd`, `shaders/facility_surface.gdshader`): real texture sets
   (painted concrete, wall concrete, diamond plate, planks) projected in world space with bevelled panel seams and
   cyan glowing seams on dark steel; steel pilasters with light strips on the outer walls, a lit gantry over the
@@ -564,3 +557,28 @@ godot --headless --path . res://tests/net_test.tscn -- --role=client
 ## Next
 - More agents in batches (same system: mostly data + new effect types), more maps.
 - Internet play beyond the same Wi-Fi (today: hotspot, LAN or a Tailscale-style VPN): a relay or a small server.
+
+## Graphics (loop 8: arms, bounced light, skies, skyline, Ultra)
+- **First-person arms** (`tools/art/make_fp_arms.py` -> `models/characters/agents/fp_arms_*.glb`,
+  `shaders/viewmodel_arm.gdshader`): gloves sculpted as distance fields (blended knuckles, padded guards, buckled
+  strap) and sleeves with folds, straps and a three-plate bracer, in each agent's colours. The mesh's vertex colour is
+  data (part, ambient occlusion, worn edges); weave, stitching and leather grain are drawn by the shader, which uses
+  the same studio light as the guns. `tests/arms_screens.tscn` shoots every agent.
+- **Baked light** (`tools/art/bake_bounce.c/.py`): sunlight, sky light and lamps are path traced (up to 4 bounces)
+  through the map's real triangles into a 3D texture, 0.25 x 0.5 x 0.25 m cells up to 10 m. RGB = coloured light
+  bounced off nearby walls and floors, A = open sky with corners darkened. `shaders/map_surface.gdshaderinc` reads it
+  with one texture sample. (The old volume was read with two axes swapped, which smeared streaks across walls.)
+  Wall decals use the same light (`map_surface_blend.gdshader`). Per-map strength: `"bounce"` in `map_layouts.gd`.
+  Re-bake after changing a layout, wall colours or the sun (about 7 minutes a map):
+  ```
+  godot --headless --path . --script tools/art/export_light_grid.gd -- /tmp/foundry_grid.json foundry
+  BAKE_MAP=foundry BAKE_OUT=/tmp/foundry_tris.bin godot --rendering-method mobile res://tools/art/export_map_tris.tscn
+  python3 tools/art/bake_bounce.py foundry
+  ```
+- **Skies** (`tools/art/make_sky.c` -> `assets/sky/sky_<map>.jpg`): ray-marched clouds lit from the map's own sun.
+  Foundry is a clear afternoon with one big cumulus, Monsoon a storm breaking up with low gold light.
+- **Skyline** (`tools/art/make_skyline.py`, Blender Cycles -> `assets/sky/skyline_<map>.png`): a hillside town of about
+  1,900 houses, bell towers, domed churches, trees and two mountain ranges, with haze by distance. In the game it is one
+  image on a ring (one draw call); the 22 plain box houses round the map are gone.
+- **Ultra quality** (Settings and Training menu): 16x texture filtering, 4096 shadow map with four cascades out to
+  90 m, softer shadow edges, full-detail meshes for longer. High keeps its old settings.

@@ -9,9 +9,9 @@ extends RefCounted
 ##   Mid     - library: tiger statue on a marble plinth, floor medallion, chandelier, desk lamps
 ##   Halls / spawns - wall lamps, floodlights, control-room screens
 
-const SKY := "res://assets/sky/sky_day.jpg"
+const SKY := "res://assets/sky/sky_foundry.jpg"
 const TIGER := "res://assets/props/tiger_statue.res"
-const SKYLINE := "res://assets/sky/skyline_town.png"
+const SKYLINE := "res://assets/sky/skyline_foundry.png"
 const SKYLINE_RADIUS := 170.0
 const SKYLINE_HEIGHT := 100.0
 const GLOW := {
@@ -295,9 +295,7 @@ static func _monsoon(b: Dictionary, root: Node3D) -> void:
 
 
 # ------------------------------------------------------------------ beyond the walls
-## Ground around the map and low-detail factory silhouettes, so the intro flyover and the
-## view over the walls show an industrial district instead of the sky photo's ground.
-## Distant skyline: one 2D image wrapped on a ring far outside the map (one draw call, unlit).
+## Distant town, hills and mountains, rendered in 3D per map: one image wrapped on a ring far outside the map (one draw call, unlit).
 static func skyline_ring() -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -307,27 +305,27 @@ static func skyline_ring() -> MeshInstance3D:
 	for i in seg:
 		var a0 := TAU * i / seg
 		var a1 := TAU * (i + 1) / seg
-		var p0 := Vector3(cos(a0), 0, sin(a0)) * SKYLINE_RADIUS
-		var p1 := Vector3(cos(a1), 0, sin(a1)) * SKYLINE_RADIUS
-		var u0 := 2.0 * i / seg          # the image repeats twice around the ring
-		var u1 := 2.0 * (i + 1) / seg
+		# The image starts due south (+Z) and runs west, north, east (tools/art/make_skyline.py).
+		var p0 := Vector3(-sin(a0), 0, cos(a0)) * SKYLINE_RADIUS
+		var p1 := Vector3(-sin(a1), 0, cos(a1)) * SKYLINE_RADIUS
+		var u0 := float(i) / seg
+		var u1 := float(i + 1) / seg
 		var quad := [[p0 + Vector3(0, y0, 0), Vector2(u0, 1)], [p1 + Vector3(0, y0, 0), Vector2(u1, 1)],
 			[p1 + Vector3(0, y1, 0), Vector2(u1, 0)], [p0 + Vector3(0, y1, 0), Vector2(u0, 0)]]
 		for k in [0, 2, 1, 0, 3, 2]:
-			st.set_normal(-Vector3(cos(a0), 0, sin(a0)))
+			st.set_normal(-p0.normalized())
 			st.set_uv(quad[k][1])
 			st.add_vertex(quad[k][0])
 	var mi := MeshInstance3D.new()
 	mi.name = "Skyline"
 	mi.mesh = st.commit()
 	var m := StandardMaterial3D.new()
-	m.albedo_texture = load(SKYLINE)
+	m.albedo_texture = load(str(FoundryMap.LAYOUT.light.get("skyline", SKYLINE)))
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	m.alpha_scissor_threshold = 0.35
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA      # soft roof edges against the sky
+	m.render_priority = -100             # before smoke, glass and decals
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.disable_fog = true                 # the image already has its own haze layers
-	m.albedo_color = Color(0.92, 0.88, 0.9)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -365,21 +363,6 @@ static func _surroundings(b: Dictionary, root: Node3D) -> void:
 	g.material_override = gm
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(g)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 11
-	var texs: Array = FoundryMap.LAYOUT.light.far
-	for i in 22:
-		var a := TAU * i / 22.0 + rng.randf_range(-0.08, 0.08)
-		var dist := rng.randf_range(72.0, 110.0)
-		var size := Vector3(rng.randf_range(14, 30), rng.randf_range(8, 22), rng.randf_range(12, 26))
-		var pos := Vector3(cos(a) * dist, size.y * 0.5, sin(a) * dist)
-		_box(b, "far_" + texs[i % texs.size()], pos, size)
-		# terracotta roof slab, slightly wider than the house
-		_box(b, "far_roof_tiles", pos + Vector3(0, size.y * 0.5 + 0.5, 0), Vector3(size.x + 1.6, 1.0, size.z + 1.6))
-		if i % 4 == 0:   # bell tower with a pointed tile roof
-			var tp := pos + Vector3(size.x * 0.3, size.y * 0.5 + 10.0, 0)
-			_cyl(root, "stucco_cream", tp, 1.8, 18.0, 10)
-			_cone(root, "roof_tiles", tp + Vector3(0, 12.5, 0), 2.6, 7.0)
 
 
 # ------------------------------------------------------------------ sky, sun, fog
@@ -393,7 +376,7 @@ static func lighting(map: FoundryMap) -> void:
 	var env := we.environment
 	var L: Dictionary = FoundryMap.LAYOUT.light
 	var sky_mat := PanoramaSkyMaterial.new()
-	sky_mat.panorama = load(SKY)
+	sky_mat.panorama = load(str(L.get("sky", SKY)))
 	sky_mat.energy_multiplier = float(L.sky_energy)
 	env.sky.sky_material = sky_mat
 	# Ambient: half from the sky (blue from above, warm bounce from below, so shapes read in the shade),

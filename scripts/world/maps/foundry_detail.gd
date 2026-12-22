@@ -239,7 +239,7 @@ static func _face(b: Dictionary, area: String, a: Vector3, c: Vector3, n: Vector
 		_decal(wd, m2 + n * 0.014 + up * 0.8, left * 1.0, up * 0.8, 1, 4, n)
 	if _hash(a, n, 22) < 0.16:
 		_decal(wd, m2 + n * 0.016 + up * (WALL_TOP - 0.8), left * 1.0, up * 0.8, 4, 4, n)
-	if _hash(a, n, 24) < 0.12:
+	if _hash(a, n, 24) < 0.05:
 		_decal(wd, m2 + n * 0.018 + up * 2.6, left * 1.0, up * 0.9, 5, 4, n)
 	if not has_window:
 		var rf := _hash(a, n, 23)

@@ -305,13 +305,13 @@ func _build_settings() -> Control:
 	ql.custom_minimum_size = Vector2(280, 0)
 	ql.add_theme_font_size_override("font_size", 19)
 	q.add_child(ql)
-	for i in 3:
+	for i in 4:
 		var idx := i
-		var b := _button(["Low", "Medium", "High"][i], func():
+		var b := _button(["Low", "Medium", "High", "Ultra"][i], func():
 			Settings.quality = idx
 			Settings.save_settings()
 			range_ctl.apply_quality()
-			Events.toast.emit("Graphics: %s" % ["Low", "Medium", "High"][idx]))
+			Events.toast.emit("Graphics: %s" % ["Low", "Medium", "High", "Ultra"][idx]))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		q.add_child(b)
 	v.add_child(q)

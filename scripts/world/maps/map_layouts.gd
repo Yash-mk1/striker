@@ -176,9 +176,9 @@ const FOUNDRY := {
 	"recon": ["a_main_mid", "b_main_mid"],
 	"lock_centres": {"A": Vector3(-32, 0, -16), "B": Vector3(32, 0, -16), "Mid": Vector3(0, 0, 0)},
 	"lock_entrances": {"A": [1, 4, 10], "B": [3, 5, 11], "Mid": [6, 7, 8, 9]},
-	"light": {"sun_az": 58.7, "sun_el": 42.0, "sun_color": Color(1.0, 0.88, 0.68), "sun_energy": 1.55,
+	"light": {"sky": "res://assets/sky/sky_foundry.jpg", "skyline": "res://assets/sky/skyline_foundry.png", "bounce": 1.25, "sun_az": 58.7, "sun_el": 42.0, "sun_color": Color(1.0, 0.88, 0.7), "sun_energy": 1.42,
 		"ambient": Color(0.6, 0.62, 0.9), "ambient_energy": 0.52, "fog": Color(0.95, 0.82, 0.76), "fog_density": 0.0024,
-		"exposure": 0.92, "saturation": 1.2, "contrast": 1.1, "sky_energy": 1.0, "ground": Color(0.9, 0.86, 0.84),
+		"exposure": 0.92, "saturation": 1.1, "contrast": 1.1, "sky_energy": 1.0, "ground": Color(0.9, 0.86, 0.84),
 		"far": ["stucco_terracotta", "stucco_lavender", "stucco_cream", "stucco_terracotta", "stucco_lavender"]},
 }
 
@@ -355,9 +355,9 @@ const MONSOON := {
 	"lock_centres": {"A": Vector3(-34, 0, -24), "B": Vector3(33, 0, -22), "Mid": Vector3(0, 0, 4)},
 	"lock_entrances": {"A": [0, 1, 2], "B": [8, 9, 10], "Mid": [4, 5, 6, 7]},
 	"puddles": true,
-	"light": {"sun_az": 236.0, "sun_el": 33.0, "sun_color": Color(1.0, 0.74, 0.54), "sun_energy": 1.3,
+	"light": {"sky": "res://assets/sky/sky_monsoon.jpg", "skyline": "res://assets/sky/skyline_monsoon.png", "bounce": 2.6, "sun_az": 236.0, "sun_el": 33.0, "sun_color": Color(1.0, 0.74, 0.54), "sun_energy": 1.3,
 		"ambient": Color(0.55, 0.62, 0.82), "ambient_energy": 0.72, "baked_sky_floor": 0.56, "fog": Color(0.62, 0.66, 0.76), "fog_density": 0.0042,
-		"exposure": 0.95, "saturation": 1.05, "contrast": 1.08, "sky_energy": 0.72, "ground": Color(0.6, 0.62, 0.66),
+		"exposure": 0.95, "saturation": 1.05, "contrast": 1.08, "sky_energy": 0.95, "ground": Color(0.6, 0.62, 0.66),
 		"far": ["red_brick_03", "painted_plaster_wall", "concrete_wall_003", "red_brick_03", "stucco_cream"]},
 
 }

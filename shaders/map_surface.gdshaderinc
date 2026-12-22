@@ -19,15 +19,17 @@ uniform float metallic = 0.0;
 uniform sampler2D detail_tex : source_color, filter_linear_mipmap, hint_default_white;
 uniform float use_detail = 0.0;
 
+// Baked light (tools/art/bake_bounce.py). rgb = sqrt of the coloured light that sunlit walls, floors and lamps
+// throw on their surroundings; a = open sky seen from the point, darkened in corners.
 uniform sampler3D light_volume : filter_linear, repeat_disable;
 uniform float use_volume = 0.0;
 uniform vec4 volume_box = vec4(-50.0, -50.0, 100.0, 100.0);   // x0, z0, size x, size z
-uniform float volume_height = 7.0;
-uniform float sky_floor = 0.46;      // ambient left where no sky is seen at all
-uniform float sky_curve = 0.5;
-uniform float contact_floor = 0.55;  // ambient left in the tightest corner
+uniform float volume_height = 10.0;
+uniform float sky_floor = 0.4;      // ambient left where no sky is seen at all
 uniform vec3 interior_color : source_color = vec3(1.0, 0.74, 0.48);
 uniform float interior_fill = 0.0;   // warm lamp bounce in rooms that see no sky (the sky ambient alone is cold blue)
+uniform float bounce = 1.5;
+const float BOUNCE_SCALE = 1.2;
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -47,6 +49,9 @@ void fragment() {
 		a.rgb *= texture(detail_tex, UV2).rgb;
 	}
 	ALBEDO = a.rgb;
+#ifdef BLEND
+	ALPHA = a.a;
+#endif
 	float ao = 1.0;
 	if (use_orm > 0.5) {
 		vec3 orm = texture(orm_tex, UV).rgb;
@@ -62,16 +67,15 @@ void fragment() {
 		NORMAL_MAP_DEPTH = normal_depth;
 	}
 	if (use_volume > 0.5) {
-		vec3 p = wpos + wnrm * 0.35;
-		vec3 uvw = vec3((p.x - volume_box.x) / volume_box.z, p.y / volume_height, (p.z - volume_box.y) / volume_box.w);
-		vec2 lv = texture(light_volume, clamp(uvw, vec3(0.002), vec3(0.998))).rg;
-		float sky = mix(sky_floor, 1.0, pow(lv.r, sky_curve));
-		float contact = mix(contact_floor, 1.0, lv.g);
-		// Above the baked layers (roofs, upper storeys) everything is open air.
-		float above = smoothstep(volume_height - 0.5, volume_height, p.y);
-		ao *= mix(sky * contact, 1.0, above);
-		float shut = (1.0 - lv.r) * (1.0 - lv.r) * (1.0 - above);
-		EMISSION = ALBEDO * interior_color * interior_fill * shut * mix(0.6, 1.0, lv.g);
+		vec3 p = wpos + wnrm * 0.22;
+		// The texture's slices are the heights: x across, z down, y deep.
+		vec3 uvw = vec3((p.x - volume_box.x) / volume_box.z, (p.z - volume_box.y) / volume_box.w, p.y / volume_height);
+		vec4 lv = texture(light_volume, clamp(uvw, vec3(0.001), vec3(0.999)));
+		// Above the baked layers (roofs, towers) everything is open air.
+		float above = smoothstep(volume_height - 1.0, volume_height, p.y);
+		ao *= mix(mix(sky_floor, 1.0, lv.a), 1.0, above);
+		float shut = (1.0 - lv.a) * (1.0 - lv.a) * (1.0 - above);
+		EMISSION = ALBEDO * (interior_color * (interior_fill * shut) + lv.rgb * lv.rgb * (BOUNCE_SCALE * bounce * (1.0 - above)));
 	}
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.0;

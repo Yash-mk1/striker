@@ -153,9 +153,9 @@ func _video_tab() -> Control:
 	l.add_theme_font_size_override("font_size", 22)
 	q.add_child(l)
 	var group := ButtonGroup.new()
-	for i in 3:
+	for i in 4:
 		var b := Button.new()
-		b.text = ["Low (fastest)", "Medium", "High"][i]
+		b.text = ["Low (fastest)", "Medium", "High", "Ultra (new phones)"][i]
 		b.toggle_mode = true
 		b.button_group = group
 		b.button_pressed = Settings.quality == i

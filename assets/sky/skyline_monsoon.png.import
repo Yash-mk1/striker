@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bl63u1tmog8tw"
-path.s3tc="res://.godot/imported/skyline_town.png-5a7fe82bf655e384e66f966bb9bbcfda.s3tc.ctex"
-path.etc2="res://.godot/imported/skyline_town.png-5a7fe82bf655e384e66f966bb9bbcfda.etc2.ctex"
+uid="uid://djlgyljo0nxbs"
+path.s3tc="res://.godot/imported/skyline_monsoon.png-fd2ae644a8dbebbcac1fcdcf5a7e6dc5.s3tc.ctex"
+path.etc2="res://.godot/imported/skyline_monsoon.png-fd2ae644a8dbebbcac1fcdcf5a7e6dc5.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/sky/skyline_town.png"
-dest_files=["res://.godot/imported/skyline_town.png-5a7fe82bf655e384e66f966bb9bbcfda.s3tc.ctex", "res://.godot/imported/skyline_town.png-5a7fe82bf655e384e66f966bb9bbcfda.etc2.ctex"]
+source_file="res://assets/sky/skyline_monsoon.png"
+dest_files=["res://.godot/imported/skyline_monsoon.png-fd2ae644a8dbebbcac1fcdcf5a7e6dc5.s3tc.ctex", "res://.godot/imported/skyline_monsoon.png-fd2ae644a8dbebbcac1fcdcf5a7e6dc5.etc2.ctex"]
 
 [params]
 
@@ -25,7 +25,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

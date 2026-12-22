@@ -2,7 +2,7 @@ extends SceneTree
 ## Step 1 of the light-volume bake (graphics loop: baked lighting). Writes the map's solid layout as JSON:
 ## a walkable grid every 0.5 m, which cells are roofed, every cover / ledge box.
 ## Run: godot --headless --script tools/art/export_light_grid.gd -- /tmp/foundry_grid.json foundry
-## Then: tools/art/bake_light_volume (C) turns it into assets/textures/light/<map>_light.png.
+## Then: tools/art/bake_bounce.py uses it (with export_map_tris.tscn) to make assets/textures/light/<map>_light.png.
 const STEP := 0.5
 
 func _init() -> void:
