@@ -201,6 +201,11 @@ func _kitbash_and_bake(m: MatchManager, L: Dictionary) -> void:
 	check(open_v > room_v + 0.2, "sky openness: site A %.2f, covered %s %.2f" % [open_v, L.roofed[0], room_v])
 	if bool(L.get("puddles", false)):
 		check(m.map.find_child("*kbpud*", true, false) != null or Settings.quality < 1, "rain puddles on the open streets")
+		var plan := FoundryKitbash.floor_plan()
+		var at := func(x: float, z: float) -> float:
+			return plan.get_pixel(int((x - b.position.x) * 2), int((z - b.position.y) * 2)).r
+		check(at.call((site[0] + site[1]) * 0.5, (site[2] + site[3]) * 0.5) > 0.9 and at.call(b.position.x + 0.5, b.position.y + 0.5) < 0.1,
+			"puddle reflections know the streets from the walls")
 
 
 func _cover_perches(m: MatchManager, L: Dictionary) -> void:

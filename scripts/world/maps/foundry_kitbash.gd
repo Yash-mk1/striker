@@ -219,18 +219,33 @@ static func _puddles(b: Dictionary, cells: Array) -> void:
 			[Vector2(u0, v1), Vector2(u1, v1), Vector2(u1, v0), Vector2(u0, v0)], Vector3.UP)
 
 
-static var _pud_mat: StandardMaterial3D
+static var _pud_mat: ShaderMaterial
 
-static func _puddle_mat() -> StandardMaterial3D:
+static func _puddle_mat() -> ShaderMaterial:
 	if _pud_mat == null:
-		_pud_mat = StandardMaterial3D.new()
-		_pud_mat.albedo_texture = load("res://assets/textures/decals/puddles.png")
-		_pud_mat.albedo_color = Color(0.045, 0.05, 0.06, 0.62)
-		_pud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_pud_mat.roughness = 0.1
-		_pud_mat.metallic_specular = 0.6
-		_pud_mat.texture_repeat = false
+		_pud_mat = ShaderMaterial.new()
+		_pud_mat.shader = load("res://shaders/puddle.gdshader")
+		_pud_mat.set_shader_parameter("mask_tex", load("res://assets/textures/decals/puddles.png"))
+	var bd: Rect2 = FoundryMap.BOUNDS
+	_pud_mat.set_shader_parameter("plan_tex", ImageTexture.create_from_image(floor_plan()))
+	_pud_mat.set_shader_parameter("plan_box", Vector4(bd.position.x, bd.position.y, bd.size.x, bd.size.y))
 	return _pud_mat
+
+
+## Top-down plan of the current map for the puddle reflections, 0.5 m per pixel:
+## white = open street, grey = under a roof, black = wall.
+static func floor_plan() -> Image:
+	var bd: Rect2 = FoundryMap.BOUNDS
+	var img := Image.create(int(bd.size.x * 2), int(bd.size.y * 2), false, Image.FORMAT_L8)
+	for roofed in [true, false]:          # open areas last: where they overlap a roofed one, there is sky
+		for area in FoundryMap.AREAS:
+			if FoundryMap.ROOFED.has(area) != roofed:
+				continue
+			var r: Array = FoundryMap.AREAS[area]
+			var at := Vector2i(roundi((r[0] - bd.position.x) * 2), roundi((r[2] - bd.position.y) * 2))
+			img.fill_rect(Rect2i(at, Vector2i(roundi((r[1] - r[0]) * 2), roundi((r[3] - r[2]) * 2))),
+				Color(0.5, 0.5, 0.5) if roofed else Color.WHITE)
+	return img
 
 
 static func _commit(b: Dictionary, parent: Node3D) -> void:

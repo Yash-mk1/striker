@@ -450,6 +450,13 @@ Phones use Godot's **Mobile** renderer (no SSAO/SSR/SDFGI), so the look comes fr
 - Foundry defender spawn walls: neutral painted plaster (was loud lavender). Monsoon B site floor: stone paving
   (was a dark, muddy concrete).
 
+## Graphics (loop 6: puddles, Training skyline)
+- **Puddles** (`shaders/puddle.gdshader`): each pixel walks its reflected ray over a top-down plan of the map
+  (`FoundryKitbash.floor_plan`, made from the layout at load) and draws the facade or the sky it would hit, so
+  reflections line up with the real walls. Agents and cover are not reflected.
+- **Training skyline** (`RangeDressing._skyline`, `shaders/city_tower.gdshader`): two rows of stepped towers with
+  window grids, some lit, rooftop tanks and antennas, and haze that keeps them darker than the target bots.
+
 ## Crosshair and enemy colour
 - **Settings > Crosshair**: style (*Dynamic cross* opens with your real spread, *Fixed cross*, *Dot*, *Circle*),
   colour (7), length, thickness, centre gap, black outline and centre dot, with a live preview. Drawn by

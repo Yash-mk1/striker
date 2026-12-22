@@ -24,7 +24,6 @@ const SURFACES := {
 	"crate": ["painted_metal_shutter", Color(0.38, 0.46, 0.36), 9.0, 0.6, 0.3, 0.0, 0.9, 0.7],
 	"steel": ["metal_plate", Color(0.16, 0.18, 0.22), 9.0, 0.8, 0.8, 0.0, 0.6, 0.3],
 	"lane": ["concrete_floor_painted", Color(0.3, 0.33, 0.38), 9.0, 0.3, 0.0, 0.0, 0.8, 0.5],
-	"tower": ["concrete_wall_003", Color(0.3, 0.35, 0.46), 4.0, 0.08, 0.0, 0.0, 1.0, 0.25],
 }
 
 static var _cache: Dictionary = {}
@@ -67,7 +66,7 @@ func _init(parent: Node3D, mats: Dictionary) -> void:
 
 
 ## A visual-only box merged into its material's mesh.
-func box(key: String, c: Vector3, s: Vector3, rot_y := 0.0) -> void:
+func box(key: String, c: Vector3, s: Vector3, rot_y := 0.0, col := Color.WHITE) -> void:
 	if not _st.has(key):
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -87,6 +86,7 @@ func box(key: String, c: Vector3, s: Vector3, rot_y := 0.0) -> void:
 			var p := [o - u - v, o + u - v, o + u + v, o - u + v]
 			var order := [0, 1, 2, 0, 2, 3] if sgn > 0 else [0, 2, 1, 0, 3, 2]
 			for i in order:
+				st.set_color(col)
 				st.set_normal(b * n)
 				st.add_vertex(c + b * p[i])
 
@@ -99,7 +99,7 @@ func commit() -> int:
 		mi.name = "Dress_" + key
 		mi.mesh = st.commit()
 		mi.material_override = _mats[key]
-		if key.begins_with("glow") or key in ["lamp", "tower", "window"]:
+		if key.begins_with("glow") or key in ["lamp", "tower"]:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
 		n += 1
@@ -111,11 +111,12 @@ static func build(map: Node3D, mats: Dictionary) -> Dictionary:
 	var all := mats.duplicate()
 	all["steel"] = material("steel") if Settings.quality >= 1 else mats["dark"]
 	all["lane"] = material("lane") if Settings.quality >= 1 else mats["dark"]
-	all["tower"] = material("tower") if Settings.quality >= 1 else mats["concrete"]
+	var tower := ShaderMaterial.new()
+	tower.shader = preload("res://shaders/city_tower.gdshader")
+	all["tower"] = tower
 	all["glow"] = WorldStyle.emissive(CYAN, 3.2)
 	all["glow_warm"] = WorldStyle.emissive(Color(1.0, 0.72, 0.4), 2.6)
 	all["lamp"] = WorldStyle.emissive(Color(0.95, 0.97, 1.0), 3.6)
-	all["window"] = WorldStyle.emissive(Color(1.0, 0.86, 0.62), 1.4)
 	var d := RangeDressing.new(map, all)
 	d._walls()
 	d._gantry()
@@ -194,39 +195,60 @@ func _floor_paint() -> void:
 	box("glow", Vector3(28, 0.012, -20), Vector3(8.0, 0.01, 0.06))
 
 
-## Blocks of a city beyond the walls: tall towers with lit window bands, so the
-## horizon isn't empty sky.
+const TOWER_TINTS := [Color(0.62, 0.5, 0.42), Color(0.46, 0.5, 0.58), Color(0.7, 0.64, 0.56), Color(0.4, 0.36, 0.4), Color(0.56, 0.42, 0.36)]
+
+
+## A city beyond the walls, in two rows: a near one with stepped tops and rooftop clutter, and a taller, hazier
+## one behind it. The facades come from shaders/city_tower.gdshader; everything is one mesh.
 func _skyline() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7731
-	var sides := [
-		[Vector3(0, 0, -80), Vector3.RIGHT, 110.0],
-		[Vector3(62, 0, -20), Vector3.BACK, 110.0],
-		[Vector3(-62, 0, -20), Vector3.BACK, 110.0],
-		[Vector3(0, 0, 42), Vector3.RIGHT, 110.0],
-	]
-	for s in sides:
-		var c: Vector3 = s[0]
-		var along: Vector3 = s[1]
-		var length: float = s[2]
-		var out := Vector3(c.x, 0, c.z + 20).normalized() if absf(along.x) > 0.5 else Vector3(signf(c.x), 0, 0)
-		var k := -length * 0.5
-		while k < length * 0.5:
-			var w := rng.randf_range(7.0, 14.0)
-			var h := rng.randf_range(10.0, 30.0)
-			var dep := rng.randf_range(8.0, 14.0)
-			var p := c + along * (k + w * 0.5) + out * rng.randf_range(0.0, 10.0)
-			var sz := Vector3(w, h, dep) if absf(along.x) > 0.5 else Vector3(dep, h, w)
-			box("tower", p + Vector3.UP * h * 0.5, sz)
-			# Window bands on the side facing the range.
-			var face := p - out * (dep * 0.5 + 0.05)
-			var y := 7.0
-			while y < h - 1.5:
-				if rng.randf() < 0.75:
-					var bw := Vector3(w * 0.8, 0.5, 0.06) if absf(along.x) > 0.5 else Vector3(0.06, 0.5, w * 0.8)
-					box("window", face + Vector3.UP * y, bw)
-				y += 2.6
-			if rng.randf() < 0.3:      # rooftop antenna with a red light
-				box("steel", p + Vector3.UP * (h + 2.5), Vector3(0.25, 5.0, 0.25))
-				box("glow_warm", p + Vector3.UP * (h + 5.1), Vector3(0.4, 0.3, 0.4))
-			k += w + rng.randf_range(1.0, 5.0)
+	for row in 2:
+		var far := row == 1
+		var off := 34.0 if far else 0.0
+		var sides := [      # [centre, along, outwards]
+			[Vector3(0, 0, -82 - off), Vector3.RIGHT, Vector3.FORWARD],
+			[Vector3(0, 0, 42 + off), Vector3.RIGHT, Vector3.BACK],
+			[Vector3(62 + off, 0, -20), Vector3.BACK, Vector3.RIGHT],
+			[Vector3(-62 - off, 0, -20), Vector3.BACK, Vector3.LEFT],
+		]
+		for s in sides:
+			var k := -60.0 - off
+			while k < 60.0 + off:
+				var w := rng.randf_range(8.0, 15.0) * (1.3 if far else 1.0)
+				var h := rng.randf_range(26.0, 52.0) if far else rng.randf_range(11.0, 27.0)
+				_tower(rng, s[0] + s[1] * (k + w * 0.5) + s[2] * rng.randf_range(0.0, 9.0), s[1], w, h, far)
+				k += w + rng.randf_range(0.5, 4.0)
+
+
+func _tower(rng: RandomNumberGenerator, p: Vector3, along: Vector3, w: float, h: float, far: bool) -> void:
+	var col: Color = TOWER_TINTS[rng.randi() % TOWER_TINTS.size()]
+	col = col.lightened(rng.randf_range(0.0, 0.12))
+	col.a = 0.5 if far else 0.14
+	var dep := rng.randf_range(8.0, 13.0)
+	var dims := func(a: float, y: float, d: float) -> Vector3:
+		return Vector3(a, y, d) if absf(along.x) > 0.5 else Vector3(d, y, a)
+	# Body, then one or two narrower steps.
+	var y := h * rng.randf_range(0.55, 0.8) if rng.randf() < 0.7 else h
+	box("tower", p + Vector3.UP * y * 0.5, dims.call(w, y, dep), 0.0, col)
+	box("tower", p + Vector3.UP * (y + 0.2), dims.call(w + 0.5, 0.4, dep + 0.5), 0.0, col.darkened(0.25))
+	var tw := w
+	while y < h - 0.5:
+		var step := minf(h - y, maxf(3.0, h * 0.2))
+		tw *= 0.72
+		dep *= 0.76
+		box("tower", p + Vector3.UP * (y + step * 0.5), dims.call(tw, step, dep), 0.0, col)
+		y += step
+	if far:
+		return
+	# Rooftop: plant room, water tank, antenna with a warning light.
+	var side := along * tw * 0.25
+	box("tower", p + side + Vector3.UP * (y + 0.8), dims.call(tw * 0.3, 1.6, dep * 0.4), 0.0, col.darkened(0.35))
+	if rng.randf() < 0.45:
+		box("steel", p - side + Vector3.UP * (y + 2.3), Vector3(1.8, 1.8, 1.8))
+		for lx in [-0.7, 0.7]:
+			for lz in [-0.7, 0.7]:
+				box("steel", p - side + Vector3(lx, y + 0.7, lz), Vector3(0.14, 1.4, 0.14))
+	if rng.randf() < 0.35:
+		box("steel", p + Vector3.UP * (y + 2.5), Vector3(0.2, 5.0, 0.2))
+		box("glow_warm", p + Vector3.UP * (y + 5.1), Vector3(0.35, 0.3, 0.35))
