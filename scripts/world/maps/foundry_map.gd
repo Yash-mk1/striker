@@ -26,6 +26,7 @@ static var CALLOUTS: Dictionary = LAYOUT.callouts
 # [center x, center z, size x, height, size z]
 static var COVER: Array = LAYOUT.cover
 # Ledges Vatic and Deon can teleport onto.
+const PERCH_SIZE := Vector3(2.6, 2.8, 2.6)
 static var PERCHES: Array = LAYOUT.perches
 # Plant zones in XZ: [x0, x1, z0, z1]
 static var PLANT_ZONES: Dictionary = LAYOUT.plant_zones
@@ -141,7 +142,9 @@ func build() -> void:
 			Perch.tag(cbody, csize)
 	# Ledges Vatic and Deon can teleport onto (on each site and in each back path to a site).
 	for pr in PERCHES:
-		Perch.make(self, Vector2(pr[0], pr[1]), Vector3(2.6, 2.8, 2.6))
+		var ledge := Perch.make(self, Vector2(pr[0], pr[1]), PERCH_SIZE)
+		if not plain and Settings.quality >= 1:      # FoundryCover builds a container shell round it
+			(ledge.get_node("PerchBody") as MeshInstance3D).scale = Vector3(0.955, 1.0, 0.955)
 	_labels()
 	_build_graph()
 	set_barriers(true)

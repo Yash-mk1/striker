@@ -10,6 +10,9 @@ const MAP_VIEWS := {
 		["f_def_spawn", Vector3(0, 1.7, -32), Vector3(0, 2.0, -48)],
 		["f_amain_wall", Vector3(-29.0, 1.7, 26.0), Vector3(-35.0, 1.5, 18.0)],
 		["f_bmain_wall", Vector3(29.0, 1.7, 26.0), Vector3(35.0, 1.5, 18.0)],
+		["f_cover_stone", Vector3(-25.2, 1.7, -14.6), Vector3(-29.5, 0.7, -18.4)],
+		["f_cover_crate", Vector3(34.6, 1.7, -6.8), Vector3(38, 0.9, -10)],
+		["f_window", Vector3(-31.0, 1.9, 14.0), Vector3(-35.2, 2.6, 11.0)],
 		["f_overview", Vector3(0, 55, 48), Vector3(0, 0, -6)],
 	],
 	"monsoon": [
@@ -17,6 +20,9 @@ const MAP_VIEWS := {
 		["m_mid", Vector3(0, 1.7, 12), Vector3(0, 1.4, -4)],
 		["m_b_site", Vector3(24, 1.7, -14), Vector3(38, 1.4, -26)],
 		["m_lane_wall", Vector3(-42, 1.7, 26), Vector3(-42, 1.4, -10)],
+		["m_cover_stall", Vector3(-4.2, 1.7, 1.0), Vector3(-7, 0.7, -2)],
+		["m_cover_shrine", Vector3(-0.5, 1.7, 9.0), Vector3(5, 1.7, 4)],
+		["m_cover_box", Vector3(29.6, 1.7, -18.6), Vector3(33, 0.6, -22)],
 		["m_overview", Vector3(0, 55, 48), Vector3(0, 0, -6)],
 	],
 }
@@ -64,7 +70,14 @@ func _range() -> void:
 	rm.add_child(cam)
 	cam.current = true
 	var p: Vector3 = rm.player.global_position
-	for v in [["r_overview", p + Vector3(0, 9, 14), p + Vector3(0, 0, -12)], ["r_lanes", p + Vector3(-6, 2.2, 4), p + Vector3(4, 1.2, -20)]]:
+	var near: TrainingBot = null
+	for n in get_tree().get_nodes_in_group("assist_targets"):
+		if n is TrainingBot and (near == null or n.global_position.distance_to(rm.player.global_position) < near.global_position.distance_to(rm.player.global_position)):
+			near = n
+	near.active = false
+	var bp := near.global_position
+	for v in [["r_bot", bp + near.global_basis * Vector3(0.9, 1.45, 2.3), bp + Vector3(0, 0.95, 0)],
+			["r_overview", p + Vector3(0, 9, 14), p + Vector3(0, 0, -12)], ["r_lanes", p + Vector3(-6, 2.2, 4), p + Vector3(4, 1.2, -20)]]:
 		cam.global_position = v[1]
 		cam.look_at(v[2], Vector3.UP)
 		await _shot(v[0])

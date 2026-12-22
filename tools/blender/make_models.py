@@ -40,7 +40,11 @@ def mat(name, color, metallic=0.0, rough=0.5, emission=None, strength=0.0):
     return m
 
 
-def _finish(obj, material, bevel, segments=2):
+BEVEL_SEGMENTS = 2
+
+
+def _finish(obj, material, bevel, segments=None):
+    segments = segments or BEVEL_SEGMENTS
     obj.data.materials.append(material)
     if bevel > 0:
         mod = obj.modifiers.new("Bevel", "BEVEL")
@@ -277,33 +281,86 @@ def knife(name):
 
 # ------------------------------------------------------------------- training bot
 
+def taper(loc, bottom, top, height, material, bevel=0.02, segments=None):
+    """A box whose top face has its own size and offset: bottom=(w, d), top=(w, d, shift_y)."""
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+    o = bpy.context.active_object
+    for v in o.data.vertices:
+        up = v.co.z > 0
+        w, d = (top[0], top[1]) if up else bottom
+        v.co.x *= w
+        v.co.y = v.co.y * d + (top[2] if up and len(top) > 2 else 0.0)
+        v.co.z *= height
+    return _finish(o, material, bevel, segments)
+
+
+def ring(loc, radius, thick, material, rot=(math.pi / 2, 0, 0), segs=24):
+    bpy.ops.mesh.primitive_torus_add(major_radius=radius, minor_radius=thick, major_segments=segs, minor_segments=4,
+                                     location=loc, rotation=rot)
+    return _finish(bpy.context.active_object, material, 0)
+
+
 def training_bot():
+    """Range target: a plated android. The silhouette follows TrainingBot's hitboxes (head r 0.2 at 1.66,
+    torso 0.5 x 0.65 at 1.2, legs to 0.87), so what you aim at is what you hit."""
+    global BEVEL_SEGMENTS
+    BEVEL_SEGMENTS = 1          # twenty of these stand on the range: weighted normals hide the low count
     reset()
-    shell = mat("BotShell", (0.78, 0.8, 0.83), 0.1, 0.45)
-    joint = mat("BotJoint", (0.12, 0.13, 0.15), 0.6, 0.4)
+    shell = mat("BotShell", (0.5, 0.52, 0.56), 0.15, 0.36)
+    plate = mat("BotPlate", (0.2, 0.225, 0.27), 0.55, 0.38)
+    joint = mat("BotJoint", (0.05, 0.055, 0.065), 0.7, 0.45)
     accent = mat("Accent", (0.95, 0.45, 0.2), 0.0, 0.4, (0.95, 0.45, 0.2), 1.0)
     visor = mat("AccentVisor", (0.95, 0.45, 0.2), 0.0, 0.2, (0.95, 0.45, 0.2), 2.0)
-    # Legs (Blender: front faces -Y)
-    for x in (-0.11, 0.11):
-        cyl((x, 0, 0.24), 0.07, 0.42, shell, axis="Z", verts=12, bevel=0.01)
-        sphere((x, 0, 0.47), 0.075, joint)
-        cyl((x, 0, 0.7), 0.08, 0.38, shell, axis="Z", verts=12, bevel=0.01)
-        box((x, -0.03, 0.04), (0.11, 0.2, 0.07), joint, 0.02)
-    box((0, 0, 0.92), (0.34, 0.2, 0.14), joint, 0.03)                      # pelvis
-    box((0, 0, 1.2), (0.46, 0.27, 0.46), shell, 0.06)                      # torso
-    box((0, -0.14, 1.25), (0.3, 0.03, 0.22), accent, 0.015)                # chest plate
-    box((0, 0.14, 1.2), (0.26, 0.04, 0.32), joint, 0.02)                   # back pack
-    cyl((0, 0, 1.47), 0.06, 0.1, joint, axis="Z", verts=12)                # neck
-    box((0, 0, 1.66), (0.24, 0.26, 0.26), shell, 0.07)                     # head
-    box((0, -0.13, 1.67), (0.2, 0.03, 0.06), visor, 0.012)                 # visor
-    for x in (-0.3, 0.3):
-        sphere((x, 0, 1.38), 0.09, joint)                                  # shoulders
-        cyl((x * 1.07, 0, 1.17), 0.055, 0.34, shell, axis="Z", verts=12, bevel=0.01)
-        sphere((x * 1.07, 0, 0.98), 0.055, joint)
-        cyl((x * 1.07, -0.03, 0.82), 0.05, 0.3, shell, axis="Z", verts=12, bevel=0.01)
+    # Blender: front faces -Y
+    for s in (-1, 1):
+        x = 0.115 * s
+        taper((x, -0.035, 0.045), (0.12, 0.27), (0.09, 0.17, 0.03), 0.09, plate, 0.018)     # boot
+        cyl((x, 0.01, 0.11), 0.042, 0.13, joint, axis="X", verts=12, bevel=0.006)           # ankle
+        taper((x, 0.015, 0.27), (0.085, 0.1), (0.125, 0.15), 0.28, shell, 0.03)             # shin
+        taper((x, -0.055, 0.29), (0.05, 0.03), (0.08, 0.04), 0.2, plate, 0.01)              # shin plate
+        box((x, -0.078, 0.36), (0.045, 0.008, 0.012), accent, 0.002)
+        cyl((x, 0, 0.465), 0.062, 0.14, joint, axis="X", verts=12, bevel=0.008)             # knee
+        taper((x, -0.05, 0.47), (0.075, 0.05), (0.06, 0.04), 0.1, shell, 0.015)             # knee cap
+        taper((x, 0, 0.67), (0.12, 0.14), (0.155, 0.185), 0.31, shell, 0.035)               # thigh
+        taper((x + 0.066 * s, 0, 0.68), (0.03, 0.09), (0.035, 0.12), 0.2, plate, 0.01)      # outer panel
+        sphere((x, 0, 0.85), 0.075, joint, segs=12, rings=8)                                # hip
+    taper((0, 0, 0.91), (0.2, 0.17), (0.32, 0.2), 0.13, plate, 0.03)                        # pelvis
+    taper((0, -0.1, 0.9), (0.07, 0.03), (0.12, 0.04), 0.11, shell, 0.01)
+    for i in range(3):                                                                       # ribbed waist
+        cyl((0, 0, 1.0 + i * 0.035), 0.115 - 0.004 * i, 0.026, joint, axis="Z", verts=14, bevel=0.006)
+    taper((0, 0, 1.24), (0.3, 0.19), (0.45, 0.25), 0.36, shell, 0.055, 3)                    # chest
+    for s in (-1, 1):
+        taper((0.115 * s, -0.115, 1.3), (0.15, 0.04), (0.2, 0.05), 0.17, shell, 0.018)       # pecs
+        taper((0.085 * s, -0.095, 1.125), (0.085, 0.03), (0.12, 0.035), 0.12, plate, 0.01)   # abs
+        box((0.19 * s, -0.08, 1.17), (0.012, 0.09, 0.1), accent, 0.002)                      # side vents
+    cyl((0, -0.135, 1.27), 0.062, 0.04, joint, axis="Y", verts=12, bevel=0.006)              # target core
+    ring((0, -0.158, 1.27), 0.052, 0.007, accent)
+    cyl((0, -0.158, 1.27), 0.02, 0.012, accent, axis="Y", verts=12, bevel=0.002)
+    taper((0, 0.13, 1.25), (0.2, 0.06), (0.28, 0.08), 0.28, plate, 0.02)                     # back unit
+    for s in (-1, 1):
+        cyl((0.07 * s, 0.17, 1.25), 0.022, 0.2, joint, axis="Z", verts=10, bevel=0.004)
+    taper((0, 0, 1.43), (0.24, 0.17), (0.15, 0.13), 0.05, plate, 0.012)                      # collar
+    cyl((0, 0, 1.49), 0.05, 0.09, joint, axis="Z", verts=12, bevel=0.004)                    # neck
+    sphere((0, 0.005, 1.7), 0.135, shell, (0.93, 1.08, 1.0), 16, 10)                         # skull
+    taper((0, -0.02, 1.605), (0.13, 0.15), (0.2, 0.22), 0.11, shell, 0.03)                   # jaw
+    taper((0, -0.115, 1.685), (0.19, 0.07), (0.2, 0.06, 0.012), 0.085, joint, 0.02)          # face glass
+    box((0, -0.147, 1.695), (0.155, 0.012, 0.026), visor, 0.004)                             # eye line
+    box((0, 0.0, 1.832), (0.022, 0.15, 0.014), accent, 0.004)                                # crown stripe
+    for s in (-1, 1):
+        cyl((0.128 * s, 0.01, 1.675), 0.042, 0.03, plate, axis="X", verts=12, bevel=0.006)   # ears
+        sphere((0.27 * s, 0, 1.375), 0.07, joint, segs=12, rings=8)                          # shoulder joint
+        sphere((0.285 * s, 0, 1.39), 0.098, shell, (0.9, 1.0, 0.86), 12, 8)                  # shoulder cap
+        ring((0.3 * s, 0, 1.345), 0.082, 0.006, accent, (0, 0, 0), 18)
+        taper((0.31 * s, 0, 1.2), (0.075, 0.085), (0.09, 0.105), 0.2, plate, 0.02)           # upper arm
+        cyl((0.315 * s, 0, 1.075), 0.045, 0.1, joint, axis="X", verts=14, bevel=0.006)       # elbow
+        taper((0.32 * s, -0.02, 0.945), (0.07, 0.075), (0.105, 0.115), 0.22, shell, 0.025)   # forearm
+        box((0.372 * s, -0.02, 0.96), (0.008, 0.03, 0.11), accent, 0.002)
+        taper((0.32 * s, -0.03, 0.78), (0.045, 0.07), (0.06, 0.085), 0.12, joint, 0.015)     # hand
+        box((0.295 * s, -0.075, 0.8), (0.022, 0.025, 0.07), joint, 0.006)                    # thumb
     char_dir = os.path.join(OUT, "..", "characters")
     os.makedirs(char_dir, exist_ok=True)
     export("training_bot", char_dir)
+
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)

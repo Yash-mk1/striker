@@ -457,6 +457,15 @@ Phones use Godot's **Mobile** renderer (no SSAO/SSR/SDFGI), so the look comes fr
 - **Training skyline** (`RangeDressing._skyline`, `shaders/city_tower.gdshader`): two rows of stepped towers with
   window grids, some lit, rooftop tanks and antennas, and haze that keeps them darker than the target bots.
 
+## Graphics (loop 7: cover props, window glass, range bots)
+- **Cover** (`scripts/world/maps/foundry_cover.gd`): each cover box becomes a crate stack, stone block, market stall,
+  desk, shrine or shipping container, picked from the layout's `cover_tex`. Teleport ledges are containers too.
+  Collision is unchanged; `layout_tests` fails if a prop sticks out more than 12 cm sideways from its box.
+- **Windows** (`shaders/window_glass.gdshader`): the blue panes show a small room behind the glass (interior
+  mapping), some lit, some with curtains, plus a sky reflection. Medium and High; Low keeps the flat panes.
+- **Training bot** (`training_bot()` in `tools/blender/make_models.py`): a plated android of about 5,200 triangles
+  that follows the hitboxes. Accent colours still show its armour.
+
 ## Crosshair and enemy colour
 - **Settings > Crosshair**: style (*Dynamic cross* opens with your real spread, *Fixed cross*, *Dot*, *Circle*),
   colour (7), length, thickness, centre gap, black outline and centre dot, with a live preview. Drawn by

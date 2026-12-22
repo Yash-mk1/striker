@@ -7,6 +7,7 @@ extends RefCounted
 
 const SHADER := preload("res://shaders/map_surface.gdshader")
 const SHADER_2SIDED := preload("res://shaders/map_surface_2sided.gdshader")
+const WINDOW := preload("res://shaders/window_glass.gdshader")
 const VOLUME := "res://assets/textures/light/%s_light.png"
 static var _cache := {}
 
@@ -58,6 +59,12 @@ static func apply(root: Node, map_id: String, bounds: Rect2) -> int:
 static func _convert(s: BaseMaterial3D, vol: Texture3D, bounds: Rect2) -> Material:
 	if _cache.has(s):
 		return _cache[s]
+	if s.albedo_texture and s.albedo_texture.resource_path == FoundryDressing.WINDOW_ATLAS:
+		var wm := ShaderMaterial.new()
+		wm.shader = WINDOW
+		wm.set_shader_parameter("atlas", s.albedo_texture)
+		_cache[s] = wm
+		return wm
 	# Leave glass, decals, glows, unlit and triplanar materials as they are.
 	if s.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or s.shading_mode != BaseMaterial3D.SHADING_MODE_PER_PIXEL \
 			or s.emission_enabled or s.uv1_triplanar or s.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED:

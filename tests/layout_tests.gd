@@ -199,6 +199,24 @@ func _kitbash_and_bake(m: MatchManager, L: Dictionary) -> void:
 	var open_v: float = px.call((site[0] + site[1]) * 0.5, (site[2] + site[3]) * 0.5)
 	var room_v: float = px.call((room[0] + room[1]) * 0.5, (room[2] + room[3]) * 0.5)
 	check(open_v > room_v + 0.2, "sky openness: site A %.2f, covered %s %.2f" % [open_v, L.roofed[0], room_v])
+	# Cover props: every box became something, and nothing solid pokes out past its collision box.
+	var plain_boxes := 0
+	for c in L.cover:
+		if not FoundryMap.is_statue_cover(c) and FoundryCover.kind(c) == "":
+			plain_boxes += 1
+	check(plain_boxes <= 1, "cover boxes are crates, stone, stalls or containers (%d left plain)" % plain_boxes)
+	var worst := 0.0
+	for c in L.cover:
+		if FoundryMap.is_statue_cover(c) or FoundryCover.kind(c) == "":
+			continue
+		var parts := {}
+		FoundryCover.build(parts, c, 1)
+		var half := Vector2(c[2], c[4]) * 0.5
+		for k in parts:
+			var ab: AABB = (parts[k].st as SurfaceTool).commit().get_aabb()
+			worst = maxf(worst, maxf(maxf(float(c[0]) - half.x - ab.position.x, ab.end.x - float(c[0]) - half.x),
+				maxf(float(c[1]) - half.y - ab.position.z, ab.end.z - float(c[1]) - half.y)))
+	check(worst <= 0.12, "cover props stay on their collision box (%.0f cm at most)" % (worst * 100.0))
 	if bool(L.get("puddles", false)):
 		check(m.map.find_child("*kbpud*", true, false) != null or Settings.quality < 1, "rain puddles on the open streets")
 		var plan := FoundryKitbash.floor_plan()

@@ -299,6 +299,9 @@ static func _window_quad(batches: Dictionary, mid: Vector3, left: Vector3, n: Ve
 			uv_box(pb, p + left * ((hw + 0.2) * sgn) + Vector3(0, y0 + h * 0.5, 0), _sz(n, 0.36, h, 0.05), 1.0)
 	var u0 := cell * 0.25 + 0.004
 	var u1 := (cell + 1) * 0.25 - 0.004
+	# Per-window random numbers for shaders/window_glass.gdshader (room colour, lamp, curtains).
+	var wk := mid + Vector3(0, y0, 0)
+	wb.st.set_color(Color(_hash01(wk, n, 63), _hash01(wk, n, 64), _hash01(wk, n, 65)))
 	quad(wb, [p - left * hw + Vector3(0, y0, 0), p + left * hw + Vector3(0, y0, 0),
 		p + left * hw + Vector3(0, y0 + h, 0), p - left * hw + Vector3(0, y0 + h, 0)],
 		[Vector2(u0, 1), Vector2(u1, 1), Vector2(u1, 0), Vector2(u0, 0)], n)
@@ -493,7 +496,8 @@ static func apply(map: FoundryMap) -> Dictionary:
 			continue
 		var tex := cover_texture(c)
 		var cb := _batch(batches, "cover_%s|%s" % [area_of(float(c[0]), float(c[1])), tex])
-		uv_box(cb, Vector3(c[0], float(c[3]) * 0.5, c[1]), Vector3(c[2], c[3], c[4]), TILE[tex], 1.0)
+		var ins := FoundryCover.inset(c)      # room for the frames FoundryCover adds
+		uv_box(cb, Vector3(c[0], float(c[3]) * 0.5, c[1]), Vector3(c[2] - ins, c[3], c[4] - ins), TILE[tex], 1.0)
 	var root := Node3D.new()
 	root.name = "Dressing"
 	map.add_child(root)

@@ -395,6 +395,9 @@ static func _floor(b: Dictionary, cells: Array, q: int) -> void:
 
 static func _covers(b: Dictionary, q: int) -> void:
 	var i := 0
+	if q >= 1:
+		for k in FoundryMap.PERCHES.size():
+			FoundryCover.build_perch(b, FoundryMap.PERCHES[k], FoundryMap.PERCH_SIZE, k)
 	for c in FoundryMap.COVER:
 		i += 1
 		if FoundryMap.is_statue_cover(c):
@@ -417,38 +420,11 @@ static func _covers(b: Dictionary, q: int) -> void:
 			[Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)], Vector3.UP)
 		if q < 1:
 			continue
-		var tex := FoundryDressing.cover_texture(c)
 		var area := FoundryDressing.area_of(float(c[0]), float(c[1]))
 		var tall := sz.y >= 2.5
-		var dd := _b(b, "cvr|_paint")
-		match tex:
-			"wood_planks":       # crate: corner posts, top and bottom rails, a cross brace on the big ones
-				_color(dd, Color(0.36, 0.25, 0.15))
-				for sx in [-1.0, 1.0]:
-					for sz2 in [-1.0, 1.0]:
-						FoundryDressing.uv_box(dd, pos + Vector3(sx * (hx - 0.03), sz.y * 0.5, sz2 * (hz - 0.03)), Vector3(0.14, sz.y + 0.04, 0.14), 1.0)
-				for yy in [0.07, sz.y - 0.05]:
-					FoundryDressing.uv_box(dd, pos + Vector3(0, yy, 0), Vector3(sz.x + 0.04, 0.1, sz.z + 0.04), 1.0)
-				if sz.y > 1.3:
-					FoundryDressing.uv_box(dd, pos + Vector3(0, sz.y * 0.5, 0), Vector3(sz.x + 0.04, 0.09, sz.z + 0.04), 1.0)
-				_color(dd, Color(0.5, 0.52, 0.55))     # steel corner caps
-				for sx in [-1.0, 1.0]:
-					for sz2 in [-1.0, 1.0]:
-						FoundryDressing.uv_box(dd, pos + Vector3(sx * (hx - 0.03), sz.y + 0.01, sz2 * (hz - 0.03)), Vector3(0.18, 0.04, 0.18), 1.0)
-			"stone_blocks":      # capstone and plinth
-				var sb := _b(b, "cvs|stone_blocks")
-				_box_full(sb, pos + Vector3(0, sz.y + 0.04, 0), Vector3(sz.x + 0.16, 0.1, sz.z + 0.16), 1.6)
-				_box_full(sb, pos + Vector3(0, 0.09, 0), Vector3(sz.x + 0.1, 0.18, sz.z + 0.1), 1.6)
-			"dark_wood":
-				if area != "courtyard":
-					_color(dd, Color(0.74, 0.56, 0.24))      # brass trim
-					FoundryDressing.uv_box(dd, pos + Vector3(0, sz.y - 0.03, 0), Vector3(sz.x + 0.03, 0.05, sz.z + 0.03), 1.0)
-					FoundryDressing.uv_box(dd, pos + Vector3(0, 0.1, 0), Vector3(sz.x + 0.03, 0.05, sz.z + 0.03), 1.0)
-				else:
-					_color(dd, Color(0.74, 0.56, 0.24))
-					FoundryDressing.uv_box(dd, pos + Vector3(0, sz.y - 0.03, 0), Vector3(sz.x + 0.03, 0.05, sz.z + 0.03), 1.0)
+		FoundryCover.build(b, c, i)
 		# small clutter on top of low cover
-		if not tall and sz.y < 1.7 and area != "courtyard" and sz.x >= 1.2:
+		if not tall and sz.y < 1.7 and area != "courtyard" and sz.x >= 1.2 and FoundryCover.kind(c) != "stall":
 			var k := i % 3
 			var top := pos + Vector3(0, sz.y, 0)
 			if k == 0 or k == 1:

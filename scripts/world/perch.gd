@@ -23,6 +23,7 @@ static func make(parent: Node3D, center_xz: Vector2, size: Vector3, rot_y := 0.0
 	cs.shape = sh
 	body.add_child(cs)
 	var mi := MeshInstance3D.new()
+	mi.name = "PerchBody"
 	var bm := BoxMesh.new()
 	bm.size = size
 	mi.mesh = bm
