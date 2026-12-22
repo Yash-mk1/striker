@@ -78,12 +78,12 @@ static func _face(b: Dictionary, area: String, a: Vector3, c: Vector3, n: Vector
 		FoundryDressing.uv_box(p, a + along * 0.2 + n * 0.05 + up * (CONDUIT_Y + 0.06), FoundryDressing._sz(n, 0.06, 0.26, 0.1), 1.0)
 		if _h(a, n, 41) < 0.3:
 			FoundryDetail._color(p, Color(0.62, 0.64, 0.6))
-			FoundryDressing.uv_box(p, mid + n * 0.1 + up * (CONDUIT_Y - 0.12), FoundryDressing._sz(n, 0.34, 0.42, 0.14), 1.0)
+			FoundryDressing.uv_box(p, mid + left * 0.88 + n * 0.1 + up * (CONDUIT_Y - 0.12), FoundryDressing._sz(n, 0.34, 0.42, 0.14), 1.0)
 			FoundryDetail._color(p, Color(0.95, 0.75, 0.2))     # warning label
-			FoundryDressing.uv_box(p, mid + n * 0.175 + up * (CONDUIT_Y - 0.05), FoundryDressing._sz(n, 0.16, 0.1, 0.01), 1.0)
+			FoundryDressing.uv_box(p, mid + left * 0.88 + n * 0.175 + up * (CONDUIT_Y - 0.05), FoundryDressing._sz(n, 0.16, 0.1, 0.01), 1.0)
 			FoundryDetail._color(p, Color(0.32, 0.34, 0.36))     # drop to a meter box
-			FoundryDressing.uv_box(p, mid + left * 0.1 + n * 0.07 + up * (CONDUIT_Y - 0.95), FoundryDressing._sz(n, 0.05, 1.5, 0.05), 1.0)
-			FoundryDressing.uv_box(p, mid + left * 0.1 + n * 0.11 + up * 1.75, FoundryDressing._sz(n, 0.3, 0.38, 0.16), 1.0)
+			FoundryDressing.uv_box(p, mid + left * 0.88 + n * 0.07 + up * (CONDUIT_Y - 0.95), FoundryDressing._sz(n, 0.05, 1.5, 0.05), 1.0)
+			FoundryDressing.uv_box(p, mid + left * 0.88 + n * 0.11 + up * 1.75, FoundryDressing._sz(n, 0.3, 0.38, 0.16), 1.0)
 
 	# --- 2D pieces: exposed brick, climbing ivy, hanging vines
 	var d := FoundryDetail._b(b, "kbdec|kbdec")
@@ -101,32 +101,11 @@ static func _face(b: Dictionary, area: String, a: Vector3, c: Vector3, n: Vector
 	var ch := _h(a, n, 47)
 	if ch < 0.085 and length >= 1.9:
 		var spot := mid + left * ((_h(a, n, 48) - 0.5) * 0.8) + n * 0.32
-		var kind := int(_h(a, n, 49) * 3.0)
-		var cl := FoundryDetail._b(b, "kbclut|_paint")
-		match kind:
-			0:   # two terracotta pots with plants
-				var pot := FoundryDetail._b(b, "kbpot|terracotta_tiles")
-				for k in 2:
-					var pp := spot + left * (k * 0.42 - 0.21)
-					var s := 0.3 + k * 0.06
-					FoundryDressing.uv_box(pot, pp + up * s * 0.45, Vector3(s * 0.9, s * 0.9, s * 0.9), 0.6)
-					FoundryDressing.uv_box(pot, pp + up * (s * 0.9 + 0.03), Vector3(s, 0.06, s), 0.6)       # rim
-					# The plant: two crossed leafy cards (2D) instead of green blocks.
-					var dd := FoundryDetail._b(b, "kbdec|kbdec")
-					var ph := 0.55 + s * 0.6
-					for r in 2:
-						var ax := (left if r == 0 else n) * (ph * 0.42)
-						_cell(dd, pp + up * (s * 0.9 + ph * 0.5), ax, up * (ph * 0.5), 0, n if r == 0 else left)
-			1:   # wheelie bin
-				FoundryDetail._color(cl, Color(0.2, 0.36, 0.26))
-				FoundryDressing.uv_box(cl, spot + up * 0.36, FoundryDressing._sz(n, 0.5, 0.72, 0.44), 1.0)
-				FoundryDetail._color(cl, Color(0.15, 0.27, 0.2))
-				FoundryDressing.uv_box(cl, spot + up * 0.75 - n * 0.02, FoundryDressing._sz(n, 0.54, 0.06, 0.5), 1.0)
-			_:   # stacked sacks
-				FoundryDetail._color(cl, Color(0.72, 0.63, 0.46))
-				FoundryDressing.uv_box(cl, spot + up * 0.14, FoundryDressing._sz(n, 0.62, 0.28, 0.38), 1.0)
-				FoundryDetail._color(cl, Color(0.66, 0.57, 0.4))
-				FoundryDressing.uv_box(cl, spot + up * 0.4 + left * 0.06, FoundryDressing._sz(n, 0.56, 0.24, 0.34), 1.0)
+		var kind := int(_h(a, n, 50) * 4.0)
+		var kinds := ["pot:%d" % int(_h(a, n, 51) * 12.0), "barrel", "sack", "basket:%d" % kind, "crate:%d" % kind]
+		FoundryKit.put(kinds[int(_h(a, n, 49) * 5.0) % 5], spot, n, true)
+		if _h(a, n, 52) < 0.6:       # a second piece beside it
+			FoundryKit.put(kinds[int(_h(a, n, 53) * 5.0) % 5], spot + left * 0.62, n, true, Vector3.ONE * 0.9)
 
 
 ## A leafy bush: three crossed leaf cards (atlas ivy cell) round a point, h metres tall. Used instead of
@@ -270,7 +249,7 @@ static func _commit(b: Dictionary, parent: Node3D) -> void:
 		else:
 			var custom := FoundryDetail._mat(id)
 			mi.material_override = custom if custom != null else FoundryDressing.material(id)
-			if k.begins_with("kbpipe") or k.begins_with("kbclut") or k.begins_with("kbpot"):
+			if k.begins_with("kbpipe"):
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # thin: their shadows are noise
 		parent.add_child(mi)
 

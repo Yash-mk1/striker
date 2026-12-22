@@ -62,6 +62,18 @@ static func _cyl(root: Node3D, tex: String, pos: Vector3, r: float, h: float, si
 	return mi
 
 
+## Wall lamp: a wrought-iron lantern (a plain glowing plate on Low).
+static func _wall_lamp(b: Dictionary, at: Vector3, plate: Vector3) -> void:
+	if FoundryKit.on():
+		var n := Vector3(-signf(at.x), 0, 0)
+		# Which way the wall faces: the side that is open floor.
+		if not FoundryMap.is_walkable_point(at.x + n.x * 0.5, at.z):
+			n = -n
+		FoundryKit.lantern(Vector3(roundf(at.x), at.y, at.z), n)
+	else:
+		_glow(b, "warm", at, plate)
+
+
 static func _light(root: Node3D, pos: Vector3, col: Color, energy: float, rng: float) -> void:
 	if Settings.quality < 1:
 		return
@@ -245,7 +257,7 @@ static func _halls_and_spawns(b: Dictionary, root: Node3D) -> void:
 	# Wall lamps in the mid halls (on both walls, every 6 m).
 	for z in [14.0, 20.0, 26.0, 32.0, -14.0, -20.0, -26.0]:
 		for x in [-3.93, 3.93]:
-			_glow(b, "warm", Vector3(x, 2.6, z), Vector3(0.12, 0.35, 0.5))
+			_wall_lamp(b, Vector3(x, 2.6, z), Vector3(0.12, 0.35, 0.5))
 	# Attacker spawn: floodlights on the wall tops.
 	for x in [-8.0, 8.0]:
 		_box(b, "rusty_metal_sheet", Vector3(x, 6.0, 48.6), Vector3(0.2, 2.0, 0.2))
@@ -265,17 +277,17 @@ static func _halls_and_spawns(b: Dictionary, root: Node3D) -> void:
 ## garage, the same spawn-room kit as Foundry (floodlights, control screens, lockers).
 static func _monsoon(b: Dictionary, root: Node3D) -> void:
 	for z in [20.0, 8.0, -4.0]:          # A long, west wall
-		_glow(b, "warm", Vector3(-45.93, 2.7, z), Vector3(0.12, 0.35, 0.5))
+		_wall_lamp(b, Vector3(-45.93, 2.7, z), Vector3(0.12, 0.35, 0.5))
 	for z in [22.0, 12.0]:               # B main, east wall
-		_glow(b, "warm", Vector3(41.93, 2.7, z), Vector3(0.12, 0.35, 0.5))
+		_wall_lamp(b, Vector3(41.93, 2.7, z), Vector3(0.12, 0.35, 0.5))
 	for z in [-14.0, -20.0, -26.0, -32.0]:   # canal walk, both walls
 		for x in [-3.93, 3.93]:
-			_glow(b, "warm", Vector3(x, 2.6, z), Vector3(0.12, 0.35, 0.5))
+			_wall_lamp(b, Vector3(x, 2.6, z), Vector3(0.12, 0.35, 0.5))
 	for z in [18.0, 24.0]:               # market lane
 		for x in [4.07, 11.93]:
-			_glow(b, "warm", Vector3(x, 2.6, z), Vector3(0.12, 0.35, 0.5))
+			_wall_lamp(b, Vector3(x, 2.6, z), Vector3(0.12, 0.35, 0.5))
 	for spec in [[-11.93, 10.0], [-11.93, -4.0], [11.93, 8.0], [11.93, -5.0]]:   # market walls
-		_glow(b, "warm", Vector3(spec[0], 3.0, spec[1]), Vector3(0.12, 0.4, 0.6))
+		_wall_lamp(b, Vector3(spec[0], 3.0, spec[1]), Vector3(0.12, 0.4, 0.6))
 	for x in [29.0, 34.0, 39.0]:          # garage strip lights under the roof
 		_glow(b, "blue", Vector3(x, 4.85, 0.0), Vector3(2.4, 0.08, 0.25))
 	# Attacker spawn: floodlights on the wall tops.

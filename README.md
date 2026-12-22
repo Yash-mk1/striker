@@ -582,3 +582,18 @@ godot --headless --path . res://tests/net_test.tscn -- --role=client
   image on a ring (one draw call); the 22 plain box houses round the map are gone.
 - **Ultra quality** (Settings and Training menu): 16x texture filtering, 4096 shadow map with four cascades out to
   90 m, softer shadow edges, full-detail meshes for longer. High keeps its old settings.
+
+## Graphics (loop 9: architecture kit, surface textures)
+- **Architecture kit** (`scripts/world/maps/foundry_kit.gd`): windows with moulded stone surrounds, glazing bars,
+  louvred shutters and flower boxes; planked double doors under voussoir arches; wrought-iron balconies; rows of
+  round clay roof tiles on shaped rafters; lanterns, scalloped awnings, air-conditioners, barrels, sacks, oil jars,
+  shrubs, baskets and fruit crates; and a stone arch over every doorway between areas (`FoundryMap.ENTRANCES`), from
+  3.3 m up. Pieces are built in code once (sweeps, lathes, bevelled blocks) and copied into merged batches per
+  material and map quarter. Visual only, no collision. Medium uses lighter versions; Low keeps the flat windows.
+  To add a piece: write a `_name(p: Piece, ...)`, list it in `piece()`, place it with `FoundryKit.put(...)`.
+- **Surface textures** (`tools/art/make_surfaces.py`): stone, flagstones, clay tiles, plaster, roof tiles and planks
+  repainted at 1024 px from height fields (chips, pits, chisel marks, worn edges, wood grain, nails). These textures
+  had no mipmaps before, so they shimmered in the distance; they do now.
+- **Paint colours**: vertex colours are read as linear light, so `FoundryDetail._color` now converts the picked colour.
+  Bunting, signs and pipes used to look washed out.
+- The light was baked again with the new pieces in place (roofs, arches and awnings cast their shade).

@@ -187,6 +187,23 @@ func _kitbash_and_bake(m: MatchManager, L: Dictionary) -> void:
 	check(vol != null, "baked light volume for %s loads as a 3D texture" % L.id)
 	if Settings.quality >= 1:
 		check(int(st.get("baked_light_meshes", 0)) > 10, "map surfaces use the baked lighting (%d meshes)" % int(st.get("baked_light_meshes", 0)))
+	if Settings.quality >= 1:
+		var kit := {"tris": 0, "shadow_only": true}
+		for q in m.map.find_children("*kit*_*", "MeshInstance3D", true, false):
+			var nm := str((q as Node).name)
+			if nm.contains("kitw") or nm.contains("kits"):
+				kit.tris += (q as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3
+			elif nm.contains("kito"):
+				kit.shadow_only = kit.shadow_only and (q as MeshInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		check(kit.tris > 50000 and kit.tris < 420000, "modelled windows, doors, roofs and props, within budget (%d triangles)" % kit.tris)
+		check(kit.shadow_only, "the roof shadow slabs are never drawn on screen")
+	# Everything at eye level that is not a real wall must stay flat against one (no collision there).
+	for piece in ["door:0", "window:1.30:1.95:arch:0:0:near", "lantern", "barrel", "pot:0"]:
+		var out := 0.0
+		for sf in FoundryKit.piece(piece):
+			var bx: AABB = (sf[1] as Mesh).get_aabb()
+			out = maxf(out, bx.end.z)
+		check(out < 0.6, "%s sticks out %.2f m at most" % [piece, out])
 	# A covered room sees less sky than the open site.
 	var img := Image.new()
 	img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/textures/light/%s_light.png" % L.id))

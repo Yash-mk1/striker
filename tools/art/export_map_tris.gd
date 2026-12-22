@@ -23,7 +23,7 @@ func _ready() -> void:
 	var skipped := {}
 	for n in map.find_children("*", "GeometryInstance3D", true, false):
 		var g := n as GeometryInstance3D
-		if not g.is_visible_in_tree():
+		if not g.is_visible_in_tree() or g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
 			continue
 		if g is MeshInstance3D and (g as MeshInstance3D).mesh:
 			var mi := g as MeshInstance3D

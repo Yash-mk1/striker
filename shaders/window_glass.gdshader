@@ -30,6 +30,10 @@ void fragment() {
 	// Panes are the only blue-ish texels between the shutters.
 	float pane = smoothstep(0.12, 0.3, (t.b - t.r) / max(t.b, 0.004))
 		* step(cell, 2.5) * step(0.13, q.x) * step(q.x, 0.87) * step(q.y, 0.89);
+	if (COLOR.a < 0.5) {         // FoundryKit window: this quad is glass only, the frame is modelled
+		pane = 1.0;
+		ALPHA = 1.0;
+	}
 	if (pane > 0.01) {
 		vec3 rnd = COLOR.rgb;
 		vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);

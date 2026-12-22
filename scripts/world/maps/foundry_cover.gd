@@ -7,7 +7,6 @@ extends RefCounted
 
 const CLOTH := [[Color(0.72, 0.2, 0.16), Color(0.93, 0.87, 0.74)], [Color(0.12, 0.42, 0.45), Color(0.93, 0.87, 0.74)],
 	[Color(0.85, 0.58, 0.16), Color(0.55, 0.16, 0.2)]]
-const FRUIT := [Color(0.86, 0.36, 0.08), Color(0.75, 0.12, 0.1), Color(0.55, 0.62, 0.14), Color(0.9, 0.7, 0.16)]
 const PANEL_PAINT := [Color(0.16, 0.36, 0.42), Color(0.62, 0.27, 0.13), Color(0.3, 0.38, 0.24)]
 
 
@@ -99,7 +98,7 @@ static func _tex(b: Dictionary, id: String, tint := Color.WHITE) -> FoundryDress
 
 static func _paint(b: Dictionary, col: Color) -> FoundryDressing.Batch:
 	var bt := FoundryDetail._b(b, "cvr|_paint")
-	FoundryDetail._color(bt, col.srgb_to_linear())      # vertex colours are read as linear
+	FoundryDetail._color(bt, col)
 	return bt
 
 
@@ -304,11 +303,7 @@ static func _stall(b: Dictionary, pos: Vector3, sz: Vector3, index: int) -> void
 	var span := maxf(sz.x, sz.z)
 	for sg in ([-1.0, 1.0] if span > 1.7 else [1.0]):
 		var t: Vector3 = pos + along * span * 0.27 * sg + Vector3.UP * sz.y
-		_bx(wood, t + Vector3.UP * 0.05, Vector3(0.56, 0.08, 0.42))
-		var col: Color = FRUIT[(index + int(sg)) % FRUIT.size()]
-		for k in 9:
-			var at: Vector3 = t + Vector3((k % 3 - 1) * 0.16, 0.14, (k / 3 - 1) * 0.12)
-			FoundryDressing._ico(FoundryDetail._b(b, "foliage|_foliage"), at, 0.075, col.lightened(0.05 * (k % 3)))
+		FoundryKit.put("crate:%d" % ((index + int(sg) + 1) % 4), t, Vector3.BACK if sz.x >= sz.z else Vector3.RIGHT)
 
 
 static func _shrine(b: Dictionary, pos: Vector3, sz: Vector3) -> void:

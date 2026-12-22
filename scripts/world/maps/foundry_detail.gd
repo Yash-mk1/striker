@@ -14,7 +14,7 @@ extends RefCounted
 const DIR := "res://assets/textures/decals/"
 const PAINT := [Color(0.16, 0.52, 0.56), Color(0.8, 0.27, 0.22), Color(0.92, 0.74, 0.3), Color(0.24, 0.38, 0.66),
 	Color(0.3, 0.55, 0.32), Color(0.9, 0.86, 0.76), Color(0.85, 0.5, 0.2)]
-const DARK := Color(0.2, 0.21, 0.24)
+const DARK := Color(0.37, 0.35, 0.35)
 const WALL_TOP := 4.55            # where the plaster ends and the cornice starts (see FoundryDressing)
 const STOREY_H := [0.0, 8.4, 11.4]
 
@@ -67,8 +67,9 @@ static func _cell_hash(x: float, z: float, salt: int) -> float:
 	return FoundryDressing._hash01(Vector3(x, 0, z), Vector3.UP, salt)
 
 
+## Paint colour as you would pick it on screen; vertex colours are read as linear light.
 static func _color(batch: FoundryDressing.Batch, c: Color) -> void:
-	batch.st.set_color(c)
+	batch.st.set_color(c.srgb_to_linear())
 
 
 ## Box with a bottom face too (eaves, cornices: seen from below).
@@ -99,7 +100,7 @@ static func _decal(batch: FoundryDressing.Batch, centre: Vector3, ax: Vector3, a
 
 static func _tri(batch: FoundryDressing.Batch, p0: Vector3, p1: Vector3, p2: Vector3, col: Color) -> void:
 	var n := (p1 - p0).cross(p2 - p0).normalized()
-	batch.st.set_color(col)
+	batch.st.set_color(col.srgb_to_linear())
 	for p in [p0, p1, p2]:
 		batch.st.set_normal(n)
 		batch.st.set_uv(Vector2.ZERO)
@@ -157,6 +158,7 @@ static func build(map: FoundryMap, root: Node3D) -> Dictionary:
 	_covers(b, q)
 	if q >= 1:
 		_bunting(b)
+		FoundryKit.arches()
 	_commit(b, detail)
 	if q >= 1:
 		_motes(detail)
@@ -260,12 +262,7 @@ static func _face(b: Dictionary, area: String, a: Vector3, c: Vector3, n: Vector
 			FoundryDressing.uv_box(dp, pp + up * y, FoundryDressing._sz(n, 0.18, 0.08, 0.14), 1.0)
 	if not has_window:
 		if _hash(a, n, 27) < 0.07:
-			var ac := _b(b, "unit|_paint")
-			_color(ac, Color(0.78, 0.78, 0.8))
-			FoundryDressing.uv_box(ac, mid + n * 0.25 + up * 3.7, FoundryDressing._sz(n, 0.9, 0.55, 0.46), 1.0)
-			_color(ac, DARK)
-			FoundryDressing.uv_box(ac, mid + n * 0.49 + up * 3.7, FoundryDressing._sz(n, 0.7, 0.36, 0.03), 1.0)
-			FoundryDressing.uv_box(ac, mid + n * 0.12 + up * 3.35, FoundryDressing._sz(n, 0.08, 0.3, 0.1), 1.0)
+			FoundryKit.put("ac", mid + up * 3.7, n)
 		elif _hash(a, n, 28) < 0.06 and not has_lantern:
 			var sg := _b(b, "sign|_paint")
 			_color(sg, DARK)
@@ -280,6 +277,9 @@ static func _face(b: Dictionary, area: String, a: Vector3, c: Vector3, n: Vector
 
 
 static func _awning(b: Dictionary, mid: Vector3, n: Vector3, left: Vector3, col_i: int) -> void:
+	if FoundryKit.on():
+		FoundryKit.put("awning:%d" % (col_i % 4), mid + Vector3(0, 3.5, 0), n, true)
+		return
 	var aw := _b(b, "awning|_paint")
 	var c1: Color = PAINT[col_i]
 	var c2 := Color(0.93, 0.9, 0.82)
@@ -331,7 +331,11 @@ static func _storey(b: Dictionary, area: String, a: Vector3, c: Vector3, n: Vect
 	var tb := _b(b, "uroof|stucco_cream")
 	_box_full(tb, mid + n * 0.1 + Vector3(0, top - 0.25, 0), FoundryDressing._sz(n, 2.004, 0.5, 0.22), 3.0)
 	var rb := _b(b, "uroof|roof_tiles")
-	_box_full(rb, mid - n * 0.25 + Vector3(0, top + 0.16, 0), FoundryDressing._sz(n, 2.004, 0.32, 1.35), 2.4)
+	if FoundryKit.on():
+		FoundryKit.put("eave:0.36:far", mid + Vector3(0, top, 0), n)
+		_box_full(rb, mid - n * 0.45 + Vector3(0, top + 0.16, 0), FoundryDressing._sz(n, 2.004, 0.32, 0.9), 2.4)
+	else:
+		_box_full(rb, mid - n * 0.25 + Vector3(0, top + 0.16, 0), FoundryDressing._sz(n, 2.004, 0.32, 1.35), 2.4)
 	# rooftop clutter
 	if ci % 4 == 2 and _hash(a, n, 50) < 0.6:
 		var kind := int(_hash(a, n, 51) * 3.0)
@@ -428,11 +432,7 @@ static func _covers(b: Dictionary, q: int) -> void:
 			var k := i % 3
 			var top := pos + Vector3(0, sz.y, 0)
 			if k == 0 or k == 1:
-				var pb := _b(b, "pots|terracotta_tiles")
-				FoundryDressing.uv_box(pb, top + Vector3(0.0, 0.18, 0.0), Vector3(0.34, 0.36, 0.34), 0.5)
-				var fb := _b(b, "foliage|_foliage")
-				FoundryDressing._ico(fb, top + Vector3(0, 0.5, 0), 0.18, Color(0.08, 0.36, 0.11))
-				FoundryKitbash.bush(_b(b, "leaf|kbdec"), top + Vector3(0, 0.32, 0), 0.75, top.x * 0.37)
+				FoundryKit.put("pot:%d" % (i % 4 * 3 + (0 if k == 0 else 2)), top, Vector3.BACK, false, Vector3.ONE * 0.72)
 
 
 # ------------------------------------------------------------------ bunting

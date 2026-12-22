@@ -13,6 +13,10 @@ const MAP_VIEWS := {
 		["f_cover_stone", Vector3(-25.2, 1.7, -14.6), Vector3(-29.5, 0.7, -18.4)],
 		["f_cover_crate", Vector3(34.6, 1.7, -6.8), Vector3(38, 0.9, -10)],
 		["f_window", Vector3(-31.0, 1.9, 14.0), Vector3(-35.2, 2.6, 11.0)],
+		["f_kit_door", Vector3(1.2, 1.7, 26.5), Vector3(4.2, 1.6, 23.5)],
+		["f_kit_balcony", Vector3(-32.2, 1.7, 13.4), Vector3(-34.2, 3.3, 15.6)],
+		["f_kit_stall", Vector3(-1.0, 1.7, 22.5), Vector3(-3.4, 1.1, 18.6)],
+		["f_kit_arch", Vector3(-30, 1.7, 8.0), Vector3(-30, 3.2, 1.5)],
 		["f_overview", Vector3(0, 55, 48), Vector3(0, 0, -6)],
 	],
 	"monsoon": [

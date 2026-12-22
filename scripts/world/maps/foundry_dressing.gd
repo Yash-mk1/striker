@@ -287,6 +287,9 @@ static func _sz(n: Vector3, along: float, up: float, depth: float) -> Vector3:
 
 
 static func _window_quad(batches: Dictionary, mid: Vector3, left: Vector3, n: Vector3, cell: int, w: float, y0: float, h: float) -> void:
+	if FoundryKit.on() and cell < 3:
+		FoundryKit.window(mid, n, w, y0, h, y0 > 5.0)
+		return
 	var wb := _batch(batches, "windows|_window")
 	var p := mid + n * 0.025
 	var hw := w * 0.5
@@ -333,6 +336,9 @@ static func _decorate_face(batches: Dictionary, area: String, a: Vector3, c: Vec
 	if r < 0.07:
 		balcony = true
 		_window_quad(batches, mid, left, n, int(_hash01(a, n, 2) * 3.0), 0.95, 3.05, 1.42)
+		if FoundryKit.on():
+			FoundryKit.put("balcony:%d" % int(_hash01(a, n, 9) * 4.0), mid + Vector3(0, 2.92, 0), n, true)
+			return
 		var wood := _batch(batches, "balcony|dark_wood")
 		var wt: float = TILE["dark_wood"]
 		uv_box(wood, mid + n * 0.32 + Vector3(0, 2.95, 0), _sz(n, 1.5, 0.12, 0.64), wt)
@@ -348,6 +354,11 @@ static func _decorate_face(batches: Dictionary, area: String, a: Vector3, c: Vec
 		_window_quad(batches, mid, left, n, 3, 1.3, 0.0, 1.95)
 	var rp := _hash01(a, n, 4)
 	if rp < 0.11 and not balcony:   # potted plant against the wall
+		var pc := mid + n * 0.36 + left * (_hash01(a, n, 5) - 0.5) * 1.0
+		if FoundryKit.on():
+			FoundryKit.put("pot:%d" % int(_hash01(a, n, 8) * 12.0), pc, n, true)
+			rp = 1.0
+	if rp < 0.11 and not balcony:
 		var pb := _batch(batches, "pots|terracotta_tiles")
 		var pc := mid + n * 0.36 + left * (_hash01(a, n, 5) - 0.5) * 1.0
 		uv_box(pb, pc + Vector3(0, 0.24, 0), _sz(n, 0.5, 0.48, 0.5), 0.5)
@@ -357,6 +368,9 @@ static func _decorate_face(batches: Dictionary, area: String, a: Vector3, c: Vec
 		FoundryKitbash.bush(_batch(batches, "leaf|kbdec"), pc + Vector3(0, 0.46, 0), 1.0, _hash01(a, n, 8))
 	var rl := _hash01(a, n, 7)
 	if rl < (0.24 if FoundryMap.ROOFED.has(area) else 0.1):     # wall lantern (more in covered rooms)
+		if FoundryKit.on():
+			FoundryKit.lantern(mid + left * 0.5 + Vector3(0, 2.7, 0), n)
+			return
 		var lb := _batch(batches, "lantern|_lantern")
 		uv_box(lb, mid + n * 0.14 + left * 0.5 + Vector3(0, 2.7, 0), _sz(n, 0.2, 0.38, 0.2), 1.0)
 		var arm := _batch(batches, "lantern_arm|dark_wood")
@@ -443,6 +457,7 @@ static func apply(map: FoundryMap) -> Dictionary:
 			if n is MeshInstance3D:
 				(n as Node).queue_free()
 	var batches := {}
+	FoundryKit.begin()
 	var cell := FoundryMap.CELL
 	var b0 := FoundryMap.BOUNDS
 	var nx := int(b0.size.x / cell)
@@ -524,6 +539,7 @@ static func apply(map: FoundryMap) -> Dictionary:
 	FoundryProps.build(map, root)
 	var det := FoundryDetail.build(map, root)
 	var kb := FoundryKitbash.build(map, root)
+	stats["kit_tris"] = FoundryKit.commit(root)
 	stats["detail_quads"] = det.quads
 	stats["kitbash_quads"] = kb.kitbash_quads
 	FoundryProps.lighting(map)

@@ -26,6 +26,10 @@ static func eave(batches: Dictionary, a: Vector3, c: Vector3, n: Vector3) -> voi
 	var left := n.cross(Vector3.UP)
 	var sz := func(along: float, up: float, depth: float) -> Vector3:
 		return FoundryDressing._sz(n, along, up, depth)
+	if FoundryKit.on():
+		FoundryKit.put("eave:%.2f%s" % [EAVE_DEPTH, "" if Settings.quality >= 2 else ":far"], mid + Vector3(0, top, 0), n)
+		FoundryKit.put("slab:%.2f" % EAVE_DEPTH, mid + Vector3(0, top, 0), n, true)
+		return
 	var tiles := FoundryDressing._batch(batches, "eave|roof_tiles")
 	FoundryDressing.uv_box(tiles, mid + n * (EAVE_DEPTH * 0.5) + Vector3(0, top + 0.07, 0), sz.call(2.02, 0.14, EAVE_DEPTH), 2.4)
 	var wood := FoundryDressing._batch(batches, "eave_rafters|dark_wood")
@@ -36,6 +40,9 @@ static func eave(batches: Dictionary, a: Vector3, c: Vector3, n: Vector3) -> voi
 
 ## Stone-framed arched doorway with a timber door. Spans one face.
 static func arched_door(batches: Dictionary, mid: Vector3, left: Vector3, n: Vector3) -> void:
+	if FoundryKit.on():
+		FoundryKit.put("door:%d" % int(FoundryDressing._hash01(mid, n, 85) * 3.0), mid, n)
+		return
 	var stone := FoundryDressing._batch(batches, "arch|stone_blocks")
 	var wood := FoundryDressing._batch(batches, "door|dark_wood")
 	var r_in := 0.68
@@ -77,6 +84,9 @@ static func arched_door(batches: Dictionary, mid: Vector3, left: Vector3, n: Vec
 
 ## Sloped striped cloth awning with a timber front beam, above a window.
 static func awning(batches: Dictionary, mid: Vector3, left: Vector3, n: Vector3, y: float, hash: float) -> void:
+	if FoundryKit.on():
+		FoundryKit.put("awning:%d" % (int(hash * 40.0) % 4), mid + Vector3(0, y + 0.05, 0), n, true)
+		return
 	var paint := FoundryDressing._batch(batches, "awning|_paint")
 	var wood := FoundryDressing._batch(batches, "awning_beam|dark_wood")
 	var hw := 1.0
