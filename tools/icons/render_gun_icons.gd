@@ -13,11 +13,13 @@ func _init() -> void:
 
 func _run() -> void:
 	var weapons: Dictionary = {}
+	var optics := {}
 	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/weapons.json"))
 	var raw = data.get("weapons", data) if data is Dictionary else data
 	var list: Array = raw.values() if raw is Dictionary else raw
 	for w in list:
 		weapons[str(w.id)] = str(w.get("model", ""))
+		optics[str(w.id)] = w.get("optic", {})
 	var vp := SubViewport.new()
 	vp.size = Vector2i(H * 2, H)
 	vp.transparent_bg = true
@@ -38,6 +40,10 @@ func _run() -> void:
 			continue
 		var gun: Node3D = (load(path) as PackedScene).instantiate()
 		vp.add_child(gun)
+		if not (optics[id] as Dictionary).is_empty():
+			var sight: Node3D = (load("res://models/weapons/%s.glb" % optics[id].model) as PackedScene).instantiate()
+			sight.position = Vector3(optics[id].pos[0], optics[id].pos[1], optics[id].pos[2])
+			gun.add_child(sight)
 		var box := AABB()
 		var first := true
 		for mi in gun.find_children("*", "MeshInstance3D", true, false):

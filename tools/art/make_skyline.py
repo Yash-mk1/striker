@@ -1,6 +1,6 @@
 """Renders the town and hills behind each map with Blender Cycles, as a see-through 360-degree strip that
 foundry_props.gd wraps on a ring. Lit by the map's own sun, with haze added by distance.
-  python3 tools/art/make_skyline.py foundry [monsoon] [--width 8192] [--samples 48] [--out dir]
+  python3 tools/art/make_skyline.py foundry [monsoon] [range] [--width 8192] [--samples 48] [--out dir]
 Needs: pip install bpy numpy pillow.
 """
 import argparse, math, os, random, sys
@@ -179,6 +179,37 @@ def noise1(a, seed, octs=((2, 1.0), (3, .8), (5, .6), (9, .35), (17, .18))):
     r = random.Random(seed); return sum(w * math.sin(f * a + r.uniform(0, 6.28)) for f, w in octs) / 1.7
 
 
+def ground(col, name, rs, na, hf, mat):
+    b = M(); vs = []
+    for r in rs:
+        for i in range(na): a = 6.28318 * i / na; vs.append((r * math.cos(a), r * math.sin(a), hf(r, a)))
+    b.add(vs, [(k * na + i, k * na + (i + 1) % na, (k + 1) * na + (i + 1) % na, (k + 1) * na + i) for k in range(len(rs) - 1) for i in range(na)], 0)
+    o = bpy.data.objects.new(name, b.mesh(name, [mat], True)); col.objects.link(o)
+
+
+def ranges(col, L):
+    from mathutils import noise as mn, Vector
+    def range_h(base, peak, seed):
+        def f(r, a):
+            t = (r - base) / (base * .5); p = Vector((math.cos(a) * r / base * 3.2 + seed, math.sin(a) * r / base * 3.2, seed))
+            rid = mn.ridged_multi_fractal(p, 0.9, 2.1, 7, 1.0, 2.0) / 2.2
+            return peak * (max(0, math.sin(math.pi * min(1, max(0, t))))) * (.35 + .75 * rid) * (.75 + .35 * noise1(a, seed)) - 30
+        return f
+    rock = material("rock", lin(L["rock"]), 1, .4, .004)
+    ground(col, "range1", list(np.linspace(2200, 3300, 60)), 1400, range_h(2200, 620, L["seed"] + 1), rock)
+    ground(col, "range2", list(np.linspace(6000, 9000, 60)), 1400, range_h(6000, 2300, L["seed"] + 5), rock)
+
+
+def sun_and_sky(sc, L):
+    col = sc.collection
+    az, el = math.radians(L["az"]), math.radians(L["el"])
+    from mathutils import Vector as V
+    to_sun = V((math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))   # game (x, y, z) -> here (x, -z, y)
+    sd = bpy.data.lights.new("sun", "SUN"); sd.energy = L["sun_e"]; sd.color = L["sun"]; sd.angle = .02
+    so = bpy.data.objects.new("sun", sd); so.rotation_euler = to_sun.to_track_quat("Z", "Y").to_euler(); col.objects.link(so)
+    w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (*L["sky"], 1); w.node_tree.nodes["Background"].inputs[1].default_value = L["sky_e"]
+
+
 def build(L):
     rng = random.Random(L["seed"])
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -226,30 +257,8 @@ def build(L):
         a = rng.uniform(0, 6.283); r = 142 + 640 * rng.random() ** .8
         if free(r, a, .5): put(rng.choice(trees), r, a, rng.uniform(0, 6), rng.uniform(.7, 1.35), -.3)
     # ground: hills near, mountain ranges far
-    def ground(name, rs, na, hf, mat):
-        b = M(); vs = []
-        for r in rs:
-            for i in range(na): a = 6.28318 * i / na; vs.append((r * math.cos(a), r * math.sin(a), hf(r, a)))
-        b.add(vs, [(k * na + i, k * na + (i + 1) % na, (k + 1) * na + (i + 1) % na, (k + 1) * na + i) for k in range(len(rs) - 1) for i in range(na)], 0)
-        o = bpy.data.objects.new(name, b.mesh(name, [mat], True)); col.objects.link(o)
-    ground("hills", list(np.linspace(100, 1000, 70)), 700, lambda r, a: hill(r, a) - .1 - max(0, r - 760) * .35 + 2.5 * noise1(a * 7 + r * .013, 3) * max(0, min(1, (r - 600) / 200)) - (2 if r < 150 else 0), material("grass", lin(L["hill"]), 1, .5, .03))
-    from mathutils import noise as mn, Vector
-    def range_h(base, peak, seed):
-        def f(r, a):
-            t = (r - base) / (base * .5); p = Vector((math.cos(a) * r / base * 3.2 + seed, math.sin(a) * r / base * 3.2, seed))
-            rid = mn.ridged_multi_fractal(p, 0.9, 2.1, 7, 1.0, 2.0) / 2.2
-            return peak * (max(0, math.sin(math.pi * min(1, max(0, t))))) * (.35 + .75 * rid) * (.75 + .35 * noise1(a, seed)) - 30
-        return f
-    rock = material("rock", lin(L["rock"]), 1, .4, .004)
-    ground("range1", list(np.linspace(2200, 3300, 60)), 1400, range_h(2200, 620, L["seed"] + 1), rock)
-    ground("range2", list(np.linspace(6000, 9000, 60)), 1400, range_h(6000, 2300, L["seed"] + 5), rock)
-    # sun, sky
-    az, el = math.radians(L["az"]), math.radians(L["el"])
-    from mathutils import Vector as V
-    to_sun = V((math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))   # game (x, y, z) -> here (x, -z, y)
-    sd = bpy.data.lights.new("sun", "SUN"); sd.energy = L["sun_e"]; sd.color = L["sun"]; sd.angle = .02
-    so = bpy.data.objects.new("sun", sd); so.rotation_euler = to_sun.to_track_quat("Z", "Y").to_euler(); col.objects.link(so)
-    w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (*L["sky"], 1); w.node_tree.nodes["Background"].inputs[1].default_value = L["sky_e"]
+    ground(col, "hills", list(np.linspace(100, 1000, 70)), 700, lambda r, a: hill(r, a) - .1 - max(0, r - 760) * .35 + 2.5 * noise1(a * 7 + r * .013, 3) * max(0, min(1, (r - 600) / 200)) - (2 if r < 150 else 0), material("grass", lin(L["hill"]), 1, .5, .03))
+    ranges(col, L); sun_and_sky(sc, L)
     print("houses", n, "objects", len(col.objects))
     return sc
 
@@ -275,7 +284,11 @@ def main():
     p = argparse.ArgumentParser(); p.add_argument("maps", nargs="+"); p.add_argument("--width", type=int, default=8192); p.add_argument("--samples", type=int, default=48); p.add_argument("--out", default=os.path.join(ROOT, "assets/sky"))
     a = p.parse_args()
     for m in a.maps:
-        L = LOOKS[m]; sc = build(L); tmp = "/tmp/skyline_%s.exr" % m
+        if m == "range":
+            import make_city; L = make_city.LOOK; sc = make_city.build(L)
+        else:
+            L = LOOKS[m]; sc = build(L)
+        tmp = "/tmp/skyline_%s.exr" % m
         render(sc, a.width, a.samples, tmp); finish(m, L, tmp, a.out)
 
 

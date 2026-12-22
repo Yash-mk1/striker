@@ -59,43 +59,37 @@ func build() -> void:
 func _environment() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	# Late-afternoon sky, same family as the match maps: deep top, warm haze at the horizon.
-	sky_mat.sky_top_color = Color(0.13, 0.33, 0.72)
-	sky_mat.sky_horizon_color = Color(0.93, 0.84, 0.76)
-	sky_mat.sky_curve = 0.12
-	sky_mat.ground_horizon_color = Color(0.82, 0.74, 0.7)
-	sky_mat.ground_bottom_color = Color(0.22, 0.22, 0.26)
-	sky_mat.sun_angle_max = 20.0
+	# Clear afternoon over the city, painted with the same sun as below (tools/art/make_sky.c "range").
+	var sky_mat := PanoramaSkyMaterial.new()
+	sky_mat.panorama = load("res://assets/sky/sky_range.jpg")
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.55
-	env.ambient_light_sky_contribution = 0.6
-	env.ambient_light_color = Color(0.6, 0.66, 0.82)
+	env.ambient_light_energy = 0.62
+	env.ambient_light_sky_contribution = 0.5
+	env.ambient_light_color = Color(0.62, 0.68, 0.86)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.95
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC          # as on the match maps
+	env.tonemap_exposure = 0.94
 	env.glow_enabled = Settings.quality >= 1
-	env.glow_intensity = 0.5
-	env.glow_bloom = 0.05
-	env.glow_hdr_threshold = 1.0
+	env.glow_intensity = 0.4
+	env.glow_hdr_threshold = 1.1
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.9, 0.82, 0.78)
-	env.fog_density = 0.0022
-	env.fog_sky_affect = 0.12
+	env.fog_light_color = Color(0.8, 0.86, 0.94)
+	env.fog_density = 0.001
+	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
-	env.adjustment_contrast = 1.16
+	env.adjustment_saturation = 1.1
+	env.adjustment_contrast = 1.18
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, -38, 0)
+	sun.rotation_degrees = Vector3(-46, -38, 0)
 	sun.light_energy = 1.7
-	sun.light_color = Color(1.0, 0.86, 0.7)
+	sun.light_color = Color(1.0, 0.9, 0.76)
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 45.0

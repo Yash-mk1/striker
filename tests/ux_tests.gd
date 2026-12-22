@@ -417,6 +417,26 @@ func _match_tests() -> void:
 			bot = b
 			break
 	check(bot != null and bot._hold_ik != null, "bots hold their gun with IK")
+	if bot and bot._hold_ik:
+		# Leaning, flinching, recoil and aiming never carry the head out of its hitbox.
+		var hsk := bot._model.find_child("Skeleton3D", true, false) as Skeleton3D
+		var hb := hsk.find_bone("Head")
+		bot.set_physics_process(false)
+		var worst := 0.0
+		var ref := Vector3.INF
+		for c in [[0.0, Vector2.ZERO], [0.6, Vector2(0.05, 0.05)], [-0.6, Vector2(-0.05, 0.05)], [0.0, Vector2(0.05, -0.05)], [0.5, Vector2(0, -0.05)]]:
+			bot._hold_ik.aim_pitch = c[0]
+			bot._hold_ik.lean = c[1]
+			bot._hold_ik.fire()
+			await hsk.skeleton_updated
+			await hsk.skeleton_updated
+			var hp := hsk.get_bone_global_pose(hb).origin
+			if ref == Vector3.INF:
+				ref = hp
+			worst = maxf(worst, hp.distance_to(ref))
+		check(worst < 0.11, "the head stays inside its hitbox while leaning and aiming (moves %.3f m)" % worst)
+		bot._hold_ik.aim_pitch = 0.0
+		bot._hold_ik.lean = Vector2.ZERO
 	if bot:
 		bot.set_physics_process(false)
 		bot.give_primary("raptor")
@@ -818,12 +838,12 @@ func _training_tests() -> void:
 	var p: Player = rs.player
 	# Facility look: textured panels, gantry, skyline (Medium/High), flat grid on Low.
 	var dress: Node = rs.map.find_child("RangeDressing", false, false)
-	check(dress != null and int(rs.map.dressing_stats.get("dress_meshes", 0)) >= 5,
+	check(dress != null and int(rs.map.dressing_stats.get("dress_meshes", 0)) >= 4,
 		"the range is dressed (%d merged meshes)" % int(rs.map.dressing_stats.get("dress_meshes", 0)))
 	if Settings.quality >= 1:
 		var fm: Material = RangeDressing.material("floor")
 		check(fm is ShaderMaterial and (fm as ShaderMaterial).shader == RangeDressing.FACILITY, "range surfaces use the textured facility shader")
-		check(dress.find_child("Dress_tower", false, false) != null, "a skyline stands beyond the walls")
+		check(dress.find_child("Skyline", false, false) != null, "a skyline stands beyond the walls")
 	if Settings.quality >= 1:
 		check(rs.map._crates.size() >= 10 and rs.map.find_child("detail__cover3*", true, false) != null, "range crates and ledges use the match maps' props (%d crates)" % rs.map._crates.size())
 	# Bullet impacts know what they hit, and the pools never grow past their caps.
@@ -906,8 +926,16 @@ func _aim_tests() -> void:
 	await _wait(5)
 	PlayerInput.ads_active = true
 	await _wait(40)
-	check(p.weapons.is_iron_view(), "aiming a pistol shows the iron-sight view (rear notch + front post)")
-	check(not p.weapons._models[p.weapons.state().def["id"]].visible, "the 3D pistol is hidden while looking through its sights")
+	check(p.weapons.is_iron_view(), "aiming a pistol looks over its iron sights")
+	for slot in [1, 0]:
+		p.weapons.equip(slot, true)
+		PlayerInput.ads_active = true
+		await _wait(60)
+		var held: Node3D = p.weapons._models[p.weapons.state().def["id"]]
+		check(held.visible and p.weapons.arms.visible, "%s stays in your hands while you aim" % p.weapons.state().def.name)
+		var seen_at := p.camera.unproject_position((held.find_child("Sight", true, false) as Node3D).global_position)
+		check(seen_at.distance_to(p.aim_screen_point()) < 8.0, "...and its sight sits on the aim point (%.1f px off)" % seen_at.distance_to(p.aim_screen_point()))
+	p.weapons.equip(1, true)
 	PlayerInput.ads_active = false
 	await _wait(40)
 	check(not p.weapons.is_iron_view(), "lowering the gun returns to the normal view")

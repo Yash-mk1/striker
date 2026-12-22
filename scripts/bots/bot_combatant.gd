@@ -774,6 +774,8 @@ func _can_see(eye: Vector3, e: Node3D) -> bool:
 
 func _on_damaged(info: Dictionary) -> void:
 	var src: Variant = info.get("from", null)
+	if src is Vector3 and _hold_ik and is_instance_valid(_hold_ik):
+		_hold_ik.hurt(global_transform.basis.inverse() * (src - global_position))
 	if src is Vector3:
 		_last_threat_pos = src
 		_threat_t = 3.0
@@ -784,7 +786,14 @@ func _on_damaged(info: Dictionary) -> void:
 		_scan_t = 0.0
 
 
-func _on_died(_info: Dictionary) -> void:
+func _on_died(info: Dictionary) -> void:
+	# Fall away from the shooter: the death animation goes over backwards.
+	var by: Variant = info.get("from", null)
+	_death_yaw = 0.0
+	if by is Vector3:
+		var d: Vector3 = global_transform.basis.inverse() * (by - global_position)
+		if Vector2(d.x, d.z).length() > 0.5:
+			_death_yaw = clampf(atan2(d.x, d.z), -1.9, 1.9)
 	if _ally_pin:
 		_ally_pin.visible = false
 	interacting = false
@@ -834,7 +843,14 @@ func _fight(dt: float, w: WeaponState) -> void:
 	_shoot(w)
 
 
+## The body reacts to its own shot (recoil). Also called for shots that arrive over the network.
+func show_recoil() -> void:
+	if _hold_ik and is_instance_valid(_hold_ik):
+		_hold_ik.fire()
+
+
 func _shoot(w: WeaponState) -> void:
+	show_recoil()
 	var shot_idx := w.consume_shot()
 	w.cooldown /= status.fire_rate_mult()
 	var eye := eye_position()
@@ -1082,6 +1098,9 @@ const WALK_ANIM_SPEED := 3.2     # m/s the walk cycle is matched to (feet don't 
 const RUN_ANIM_SPEED := 6.0
 var _vel_est := Vector3.ZERO
 var _twist := 0.0
+var _death_yaw := 0.0
+var _trail := Vector3.ZERO
+var _trail_set := Vector3.ZERO
 
 
 ## Playback speed follows ground speed; walking backwards plays the cycle in reverse;
@@ -1112,6 +1131,21 @@ func _update_gait(dt: float) -> void:
 		_model.rotation.y = _twist
 	if _hold_ik and is_instance_valid(_hold_ik):
 		_hold_ik.torso_twist = -_twist
+		# Lean into the movement, look and aim up and down.
+		var k := clampf(dt * 8.0, 0.0, 1.0)
+		var want_lean := Vector2(clampf(side / 6.75, -1.0, 1.0) * 0.045, clampf(fwd / 6.75, -1.0, 1.0) * 0.05)
+		_hold_ik.lean = _hold_ik.lean.lerp(want_lean, k)
+		var look := look_direction()
+		_hold_ik.aim_pitch = lerpf(_hold_ik.aim_pitch, clampf(asin(clampf(look.y, -1.0, 1.0)), -0.6, 0.6), clampf(dt * 12.0, 0.0, 1.0))
+	if _model and not health.alive and absf(_death_yaw) > 0.01:
+		_model.rotation.y = lerp_angle(_model.rotation.y, _death_yaw, clampf(dt * 9.0, 0.0, 1.0))
+	# Coat tails and loose cloth stream behind (shaders/agent_body.gdshader).
+	var local_v := _model.global_transform.basis.inverse() * v if _model else Vector3.ZERO
+	_trail = _trail.lerp(Vector3(-local_v.x, 0.35 * minf(spd, 7.0), -local_v.z).limit_length(7.0) * 0.02, clampf(dt * 5.0, 0.0, 1.0))
+	if _trail.distance_to(_trail_set) > 0.006 and _model and Settings.quality >= 1:
+		_trail_set = _trail
+		for q in _model.find_children("AgentBody*", "MeshInstance3D", true, false):
+			(q as MeshInstance3D).set_instance_shader_parameter("trail", _trail)
 
 
 ## The enemy outline: only on living enemies, and never through smoke or fire walls.

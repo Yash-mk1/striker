@@ -494,6 +494,11 @@ func _update_drone_camera() -> void:
 	camera.transform = xf
 
 
+## Degrees between the middle of the picture and the line your bullets take.
+func aim_raise() -> float:
+	return _aim_raise
+
+
 ## Screen position of the real aim point (where bullets go), for the crosshair.
 ## `offset` (yaw right +, pitch up +, degrees) moves it the same way recoil moves a bullet.
 func aim_screen_point(offset := Vector2.ZERO) -> Vector2:

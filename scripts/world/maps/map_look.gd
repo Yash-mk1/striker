@@ -26,11 +26,14 @@ const INTERIOR_FILL := 0.32
 
 
 static func apply(root: Node, map_id: String, bounds: Rect2) -> int:
+	AgentVisuals.set_light_volume()
 	if Settings.quality < 1:
 		return 0
 	var vol := volume_for(map_id)
 	if vol == null:
 		return 0
+	AgentVisuals.set_light_volume(vol, bounds, float(FoundryMap.LAYOUT.light.get("bounce", BOUNCE_STRENGTH)))
+	root.tree_exiting.connect(func(): AgentVisuals.set_light_volume())
 	_cache.clear()
 	var n := 0
 	for node in root.find_children("*", "MeshInstance3D", true, false):

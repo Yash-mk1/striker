@@ -10,7 +10,8 @@ const VM_SCALE := 0.4
 const HIP_POS := Vector3(0.29, -0.275, -0.54)
 const HIP_ROT := Vector3(0.0, 8.0, -2.0)
 const ADS_Z := -0.64
-const MELEE_POS := Vector3(0.19, -0.2, -0.46)
+const MELEE_POS := Vector3(0.2, -0.235, -0.5)
+const MELEE_ROT := Vector3(34.0, 52.0, 6.0)      # blade up and across, its flat side to the player
 const PISTOL_POS := Vector3(0.2, -0.205, -0.5)   # small guns sit higher and nearer the middle than rifles
 # Height of each model's sight line above its origin, used to centre it when aiming.
 const SIGHT_Y := {
@@ -29,7 +30,7 @@ var ads := false
 var rng := RandomNumberGenerator.new()
 
 var _models: Dictionary = {}               # weapon id -> Node3D viewmodel
-var _sight_cache: Dictionary = {}          # model name -> sight-line height
+var _sight_cache: Dictionary = {}          # model name -> the point you aim through
 var _recoil_punch := Vector2.ZERO          # visual camera punch in degrees (yaw, pitch)
 var _climb := Vector2.ZERO                 # where the next bullet will go, off the aim (yaw, pitch degrees)
 var _kick := 0.0                           # viewmodel kickback 0..1
@@ -202,7 +203,7 @@ func is_scoped() -> bool:
 	return s != null and ads and bool(s.def.get("ads", {}).get("scoped", false)) and equip_left <= 0.0
 
 
-## Aiming down a reflex sight (rifles, SMGs): the HUD shows the view through the sight.
+## Aiming through a sight on the rail (rifles, SMGs, heavy guns): the HUD adds the sight's reticle.
 func is_reflex_view() -> bool:
 	var s := state()
 	return s != null and _ads_blend > 0.85 and s.def.has("reflex") and not s.reloading
@@ -217,8 +218,7 @@ func sight_id() -> String:
 	return "" if s == null else str(s.def.get("sight", ""))
 
 
-## Aiming a sidearm: the HUD shows an iron-sight view from behind the slide (rear notch,
-## front post) instead of the model, like looking down a real pistol.
+## Aiming a sidearm over its iron sights.
 func is_iron_view() -> bool:
 	var s := state()
 	return s != null and _ads_blend > 0.85 and not s.def.has("reflex") and not s.reloading \
@@ -650,7 +650,7 @@ func _animate(dt: float, s: WeaponState) -> void:
 		_animate_held(dt)
 		return
 	_ads_blend = move_toward(_ads_blend, 1.0 if ads and equip_left <= 0.0 else 0.0, dt * 7.0)
-	m.visible = not is_scoped() and not is_reflex_view() and not is_iron_view()
+	m.visible = not is_scoped()        # only sniper scopes replace the gun; every other sight is a real model you look through
 	# Only the gun in your hands is ever shown (guards against a stale model staying on screen).
 	for id in _models:
 		var other: Node3D = _models[id]
@@ -673,7 +673,7 @@ func _animate(dt: float, s: WeaponState) -> void:
 
 	var base_pos := HIP_POS
 	if ads:
-		base_pos = Vector3(0.0, -_sight_height(s), ADS_Z)
+		base_pos = Vector3(0.0, -_sight_pos(s).y, ADS_Z)
 	if s.def.get("slot") == "sidearm" and not ads:
 		base_pos = PISTOL_POS
 	if s.is_melee():
@@ -682,7 +682,7 @@ func _animate(dt: float, s: WeaponState) -> void:
 	var pos := base_pos + bob
 	pos.z += _kick * 0.045
 	pos.y += _kick * 0.008 - _land_dip * 0.03
-	var rot := (Vector3.ZERO if ads else HIP_ROT) + Vector3(_kick * 4.0, 0.0, 0.0)
+	var rot := (Vector3.ZERO if ads else MELEE_ROT if s.is_melee() else HIP_ROT) + Vector3(_kick * 4.0, 0.0, 0.0)
 	# Hip-fire life: the gun lags behind a turn, rolls into a strafe and tilts up when running flat out.
 	# All of it fades to nothing while aiming so the sight stays exactly on the crosshair.
 	var free := 1.0 - _ads_blend
@@ -725,12 +725,24 @@ func _animate(dt: float, s: WeaponState) -> void:
 		rot += Vector3(-_kick * 30.0, _kick * 40.0, 0.0)
 		pos.x -= _kick * 0.12
 
+	# Aiming: the middle of the gun's own sight comes to the line your bullets take, close to the eye. The gun is
+	# foreshortened (you look along it) so its stock stays out of the picture. Recoil climb moves it with the aim.
+	var squash := 1.0
+	if ads and not s.is_melee() and s.def.has("optic"):
+		var op: Dictionary = s.def.optic
+		squash = float(op.get("squash", 0.4))
+		var line := Vector3(player.aim_raise() + _climb.y, -_climb.x, 0.0)
+		var at := _sight_pos(s)
+		var ab := Basis.from_euler(line * (PI / 180.0))
+		pos = ab * (Vector3(-at.x, -at.y, -at.z * squash - float(op.get("dist", 0.25)) + _kick * 0.018) + bob * 0.3)
+		rot = line
+	m.scale.z = lerpf(m.scale.z, squash, clampf(dt * 20.0, 0.0, 1.0))
 	m.position = m.position.lerp(pos, clampf(dt * 20.0, 0.0, 1.0))
 	m.rotation_degrees = m.rotation_degrees.lerp(rot, clampf(dt * 20.0, 0.0, 1.0))
 	var reload_t := -1.0
 	if s.reloading:
 		reload_t = 1.0 - s.reload_left / maxf(float(s.def.get("reload_time", 1.0)), 0.01)
-	arms.pose(m, reload_t, s.is_melee() or s.def.get("slot") == "ult")
+	arms.pose(m, reload_t, s.is_melee() or s.def.get("slot") == "ult", false, _ads_blend if reload_t < 0.0 else 0.0)
 
 
 func on_owner_died() -> void:
@@ -750,17 +762,16 @@ func refill_all() -> void:
 	equip(0, true)
 
 
-## Sight-line height of a gun model above its origin: from its "Sight" marker when the
-## model has one (imported guns), otherwise the table for the built-in models.
-func _sight_height(s: WeaponState) -> float:
+## The point you aim through, in the gun's own space: its "Sight" marker, or the table for the built-in models.
+func _sight_pos(s: WeaponState) -> Vector3:
 	var model_name := str(s.def.get("model", ""))
 	if _sight_cache.has(model_name):
 		return _sight_cache[model_name]
-	var h := float(SIGHT_Y.get(model_name, 0.08))
+	var at := Vector3(0, float(SIGHT_Y.get(model_name, 0.08)), 0)
 	var m: Node3D = _models.get(s.def.get("id", ""))
 	if m:
 		var mk := m.find_child("Sight", true, false) as Node3D
 		if mk:
-			h = mk.position.y
-	_sight_cache[model_name] = h
-	return h
+			at = mk.position
+	_sight_cache[model_name] = at
+	return at

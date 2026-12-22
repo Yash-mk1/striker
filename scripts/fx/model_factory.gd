@@ -61,7 +61,34 @@ static func prewarm(tree: SceneTree) -> void:
 
 
 ## A weapon's model with its attachments (a gun whose reflex entry has a pos gets the reflex sight added).
+## "optic": the gun's own modelled sight (tools/props/make_sights.py), clipped on its rail; you aim through its middle.
 static func weapon_for(def: Dictionary) -> Node3D:
+	var m := _weapon_for(def)
+	m.set_meta("gun_id", str(def.get("id", "")))         # which fitted hands belong to it (ViewArms, HoldIK)
+	return m
+
+
+static func _weapon_for(def: Dictionary) -> Node3D:
+	var op: Dictionary = def.get("optic", {})
+	if not op.is_empty() and ResourceLoader.exists(WEAPON_DIR + str(op.model) + ".glb"):
+		var okey := "%s+%s" % [def.get("model", ""), op.model]
+		if _merged.has(okey):
+			return _from_snapshot(_merged[okey])
+		var gun := weapon_model(def.get("model", ""), false)
+		var sg := (load(WEAPON_DIR + str(op.model) + ".glb") as PackedScene).instantiate() as Node3D
+		_no_shadows(sg)
+		sg.name = "Optic"
+		sg.position = Vector3(op.pos[0], op.pos[1], op.pos[2])
+		gun.add_child(sg)
+		var smk := gun.find_child("Sight", true, false) as Node3D
+		if smk == null:
+			smk = Marker3D.new()
+			smk.name = "Sight"
+			gun.add_child(smk)
+		smk.position = sg.position
+		MeshMerge.merge(gun)
+		_remember(okey, gun)
+		return gun
 	var rx: Dictionary = def.get("reflex", {})
 	# "builtin": the model carries its own optic, so only the HUD sight view applies (no attachment is added).
 	var builtin := bool(rx.get("builtin", false))

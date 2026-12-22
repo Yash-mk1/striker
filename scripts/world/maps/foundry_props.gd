@@ -209,13 +209,42 @@ static func _loading_dock(b: Dictionary, root: Node3D) -> void:
 	_light(root, Vector3(32, 5.2, -18), Color(0.75, 0.85, 1.0), 1.8, 14.0)
 
 
+## The statue's pedestal: moulded courses of dark green marble with sunk panels and bronze name plates.
+static func _plinth() -> MeshInstance3D:
+	var stone := FoundryDressing.Batch.new()
+	for c in [[0.0, 0.16, 3.2], [0.16, 0.1, 3.06], [0.26, 0.05, 2.94], [0.31, 0.8, 2.72], [1.11, 0.05, 2.86], [1.16, 0.07, 2.98], [1.23, 0.17, 3.1]]:
+		FoundryDressing.uv_box(stone, Vector3(0, c[0] + c[1] * 0.5, 0), Vector3(c[2], c[1], c[2]), 1.6)
+	var metal := FoundryDressing.Batch.new()
+	for side in 4:
+		var n := Vector3(0, 0, 1).rotated(Vector3.UP, side * PI * 0.5).round()
+		var t := Vector3(n.z, 0, -n.x)
+		var sz := func(w: float, h: float, d: float) -> Vector3: return t.abs() * w + Vector3.UP * h + n.abs() * d
+		for k in [[-1.2, 0.71, 0.16, 0.8], [1.2, 0.71, 0.16, 0.8], [0.0, 0.37, 2.24, 0.12], [0.0, 1.05, 2.24, 0.12]]:      # frame round the panel
+			FoundryDressing.uv_box(stone, n * 1.385 + t * k[0] + Vector3.UP * k[1], sz.call(k[2], k[3], 0.07), 1.6)
+		FoundryDressing.uv_box(metal, n * 1.375 + Vector3.UP * 0.71, sz.call(1.1, 0.3, 0.03), 1.0)
+		FoundryDressing.uv_box(metal, n * 1.51 + Vector3.UP * 1.195, sz.call(3.0, 0.025, 0.02), 1.0)
+		for c in [-0.5, 0.5]:
+			FoundryDressing.uv_box(metal, n * 1.395 + t * c + Vector3.UP * 0.71, sz.call(0.035, 0.24, 0.02), 1.0)
+	var mi := MeshInstance3D.new()
+	mi.name = "TigerPlinth"
+	stone.st.generate_tangents()
+	mi.mesh = metal.st.commit(stone.st.commit())
+	var marble := FoundryDressing.material("marble_01").duplicate() as BaseMaterial3D
+	marble.albedo_color = Color(0.2, 0.29, 0.27)
+	marble.roughness = 0.45
+	var bronze := StandardMaterial3D.new()
+	bronze.albedo_color = Color(0.72, 0.47, 0.2)
+	bronze.metallic = 0.9
+	bronze.roughness = 0.32
+	mi.mesh.surface_set_material(0, marble)
+	mi.mesh.surface_set_material(1, bronze)
+	return mi
+
+
 # ------------------------------------------------------------------ Mid: library
 static func _library(b: Dictionary, root: Node3D) -> void:
 	# Marble plinth (collision is in FoundryMap.COVER) and the bronze tiger.
-	_box(b, "marble_01", Vector3(0, 0.1, 0), Vector3(3.2, 0.2, 3.2))
-	_box(b, "marble_01", Vector3(0, 0.75, 0), Vector3(2.9, 1.1, 2.9))
-	_box(b, "marble_01", Vector3(0, 1.34, 0), Vector3(3.1, 0.12, 3.1))
-	_glow(b, "warm", Vector3(0, 0.55, 1.46), Vector3(1.4, 0.06, 0.02))               # brass name plate
+	root.add_child(_plinth())
 	var tiger := MeshInstance3D.new()
 	tiger.name = "TigerStatue"
 	tiger.mesh = load(TIGER)
@@ -228,7 +257,7 @@ static func _library(b: Dictionary, root: Node3D) -> void:
 	cm.top_radius = 4.2
 	cm.bottom_radius = 4.2
 	cm.height = 0.02
-	cm.radial_segments = 32
+	cm.radial_segments = 64
 	cm.rings = 1
 	med.mesh = cm
 	med.position = Vector3(0, 0.012, 0)
@@ -308,7 +337,7 @@ static func _monsoon(b: Dictionary, root: Node3D) -> void:
 
 # ------------------------------------------------------------------ beyond the walls
 ## Distant town, hills and mountains, rendered in 3D per map: one image wrapped on a ring far outside the map (one draw call, unlit).
-static func skyline_ring() -> MeshInstance3D:
+static func skyline_ring(picture := "") -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var seg := 96
@@ -332,7 +361,7 @@ static func skyline_ring() -> MeshInstance3D:
 	mi.name = "Skyline"
 	mi.mesh = st.commit()
 	var m := StandardMaterial3D.new()
-	m.albedo_texture = load(str(FoundryMap.LAYOUT.light.get("skyline", SKYLINE)))
+	m.albedo_texture = load(picture if picture != "" else str(FoundryMap.LAYOUT.light.get("skyline", SKYLINE)))
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA      # soft roof edges against the sky
 	m.render_priority = -100             # before smoke, glass and decals

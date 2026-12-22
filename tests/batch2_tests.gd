@@ -526,7 +526,7 @@ func _lock_in_tests() -> void:
 
 func _gun_model_tests() -> void:
 	section("Detailed gun models")
-	var limits := {"sidekick": 6000, "hush": 8000, "hammer": 7500, "wasp": 9500, "kestrel": 10000, "raptor": 10500, "longbow": 11000, "leech": 7500}
+	var limits := {"sidekick": 6000, "hush": 8000, "hammer": 7500, "wasp": 10200, "kestrel": 10000, "raptor": 10500, "longbow": 11000, "leech": 7900}      # with the sight on the rail
 	for id in limits:
 		var def := GameData.weapon(id)
 		var g := ModelFactory.weapon_for(def)
@@ -564,11 +564,17 @@ func _gun_model_tests() -> void:
 func _sight_tests() -> void:
 	section("Every gun has its own sight")
 	var seen := {}
-	for id in ["sidekick", "hush", "hammer", "wasp", "kestrel", "raptor", "longbow", "leech", "innate_hunter"]:
+	for id in GameData.weapons:
+		if id == "knife":
+			continue
+		check(ViewArms.has_grip(id), "%s has hands fitted to it" % id)
+		var scoped: bool = GameData.weapon(id).ads.scoped
+		check(scoped != GameData.weapon(id).has("optic"), "%s has %s" % [id, "a full scope" if scoped else "its own sight model"])
 		var sid := str(GameData.weapon(id).get("sight", ""))
 		check(sid in GunSights.IDS, "%s has a known sight (%s)" % [id, sid])
 		check(not seen.has(sid), "%s sight is not shared" % id)
 		seen[sid] = true
+	check(ViewArms.has_grip("knife"), "the knife has a hand fitted to it")
 	await _reset_world()
 	rs.set_agent("deon")
 	await _wait(3)

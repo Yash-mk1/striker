@@ -6,6 +6,8 @@ const MAP_VIEWS := {
 	"foundry": [
 		["f_a_site", Vector3(-20, 1.7, -18), Vector3(-35, 1.6, -17)],
 		["f_library", Vector3(0, 1.7, 9.5), Vector3(0, 2.6, 0)],
+		["f_tiger", Vector3(2.6, 1.9, 6.2), Vector3(0, 2.6, 0)],
+		["f_tiger_face", Vector3(-1.2, 2.9, 4.0), Vector3(0, 3.35, 0.4)],
 		["f_mid_hall", Vector3(0, 1.7, 33), Vector3(0, 1.5, 10)],
 		["f_def_spawn", Vector3(0, 1.7, -32), Vector3(0, 2.0, -48)],
 		["f_amain_wall", Vector3(-29.0, 1.7, 26.0), Vector3(-35.0, 1.5, 18.0)],

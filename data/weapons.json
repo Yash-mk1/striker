@@ -104,7 +104,17 @@
       },
       "model": "gun_sidekick",
       "sound": "pistol",
-      "sight": "iron_post"
+      "sight": "iron_post",
+      "optic": {
+        "model": "sight_post",
+        "pos": [
+          0,
+          0.0855,
+          -0.006
+        ],
+        "dist": 0.36,
+        "squash": 0.6
+      }
     },
     {
       "id": "hush",
@@ -160,7 +170,17 @@
       },
       "model": "gun_hush",
       "sound": "pistol_suppressed",
-      "sight": "ghost_ring"
+      "sight": "ghost_ring",
+      "optic": {
+        "model": "sight_night",
+        "pos": [
+          0,
+          0.17,
+          0.006
+        ],
+        "dist": 0.31,
+        "squash": 0.6
+      }
     },
     {
       "id": "hammer",
@@ -216,7 +236,17 @@
       },
       "model": "gun_hammer",
       "sound": "heavy_pistol",
-      "sight": "buckhorn"
+      "sight": "buckhorn",
+      "optic": {
+        "model": "sight_buckhorn",
+        "pos": [
+          0,
+          0.128,
+          -0.095
+        ],
+        "dist": 0.36,
+        "squash": 0.6
+      }
     },
     {
       "id": "wasp",
@@ -276,7 +306,17 @@
         "builtin": true,
         "hide": []
       },
-      "sight": "micro_dot"
+      "sight": "micro_dot",
+      "optic": {
+        "model": "sight_micro",
+        "pos": [
+          0,
+          0.1565,
+          0.01
+        ],
+        "dist": 0.18,
+        "squash": 0.3
+      }
     },
     {
       "id": "kestrel",
@@ -342,7 +382,17 @@
         "builtin": true,
         "hide": []
       },
-      "sight": "holo"
+      "sight": "holo",
+      "optic": {
+        "model": "sight_holo",
+        "pos": [
+          0,
+          0.136,
+          -0.075
+        ],
+        "dist": 0.22,
+        "squash": 0.3
+      }
     },
     {
       "id": "raptor",
@@ -396,7 +446,17 @@
         "builtin": true,
         "hide": []
       },
-      "sight": "acog"
+      "sight": "acog",
+      "optic": {
+        "model": "sight_prism",
+        "pos": [
+          0,
+          0.128,
+          -0.11
+        ],
+        "dist": 0.2,
+        "squash": 0.3
+      }
     },
     {
       "id": "longbow",
@@ -509,8 +569,18 @@
         "builtin": true,
         "hide": []
       },
-      "sight": "micro_dot",
-      "blurb": "Cheap, very fast-firing SMG for eco rounds. Strong up close, falls off at range."
+      "sight": "delta",
+      "blurb": "Cheap, very fast-firing SMG for eco rounds. Strong up close, falls off at range.",
+      "optic": {
+        "model": "sight_delta",
+        "pos": [
+          0,
+          0.203,
+          -0.072
+        ],
+        "dist": 0.21,
+        "squash": 0.3
+      }
     },
     {
       "id": "boar",
@@ -578,8 +648,18 @@
         "builtin": true,
         "hide": []
       },
-      "sight": "holo",
-      "blurb": "Pump shotgun: 12 pellets per shot. One blast up close wins the fight; useless past a few metres."
+      "sight": "breach",
+      "blurb": "Pump shotgun: 12 pellets per shot. One blast up close wins the fight; useless past a few metres.",
+      "optic": {
+        "model": "sight_breach",
+        "pos": [
+          0,
+          0.18,
+          0.03
+        ],
+        "dist": 0.21,
+        "squash": 0.35
+      }
     },
     {
       "id": "heron",
@@ -632,7 +712,7 @@
       },
       "model": "gun_heron",
       "sound": "marksman",
-      "sight": "milidot",
+      "sight": "ranger",
       "blurb": "Light bolt-action marksman rifle. One headshot kills; two body shots do. Scope it to hit anything."
     },
     {
@@ -689,8 +769,18 @@
         "builtin": true,
         "hide": []
       },
-      "sight": "acog",
-      "blurb": "Three-round burst rifle, the cheaper rifle buy. Tap once for a burst; hold to keep bursting."
+      "sight": "visor",
+      "blurb": "Three-round burst rifle, the cheaper rifle buy. Tap once for a burst; hold to keep bursting.",
+      "optic": {
+        "model": "sight_visor",
+        "pos": [
+          0,
+          0.195,
+          -0.15
+        ],
+        "dist": 0.25,
+        "squash": 0.12
+      }
     },
     {
       "id": "rhino",
@@ -730,7 +820,16 @@
         "per_shot": 0.04,
         "max_shot_spread": 1.5
       },
-      "recoil": {"vertical": 0.45, "horizontal": 0.62, "climb_shots": 12, "creep": 0.16, "jitter": 0.3, "recovery": 0.75, "left_shots": 4, "right_shots": 8},
+      "recoil": {
+        "vertical": 0.45,
+        "horizontal": 0.62,
+        "climb_shots": 12,
+        "creep": 0.16,
+        "jitter": 0.3,
+        "recovery": 0.75,
+        "left_shots": 4,
+        "right_shots": 8
+      },
       "ads": {
         "fov_zoom": 1.15,
         "move_mult": 0.65,
@@ -742,8 +841,18 @@
         "builtin": true,
         "hide": []
       },
-      "sight": "holo",
-      "blurb": "100-round machine gun that shreds through walls. Heavy: you move a little slower holding it."
+      "sight": "flak",
+      "blurb": "100-round machine gun that shreds through walls. Heavy: you move a little slower holding it.",
+      "optic": {
+        "model": "sight_flak",
+        "pos": [
+          0,
+          0.252,
+          -0.095
+        ],
+        "dist": 0.23,
+        "squash": 0.2
+      }
     },
     {
       "id": "knife",
@@ -855,7 +964,17 @@
       },
       "model": "gun_leech",
       "sound": "heavy_pistol",
-      "sight": "crescent"
+      "sight": "crescent",
+      "optic": {
+        "model": "sight_hex",
+        "pos": [
+          0,
+          0.211,
+          -0.12
+        ],
+        "dist": 0.22,
+        "squash": 0.4
+      }
     },
     {
       "id": "innate_hunter",

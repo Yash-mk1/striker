@@ -583,6 +583,22 @@ godot --headless --path . res://tests/net_test.tscn -- --role=client
 - **Ultra quality** (Settings and Training menu): 16x texture filtering, 4096 shadow map with four cascades out to
   90 m, softer shadow edges, full-detail meshes for longer. High keeps its old settings.
 
+## Graphics (loop 11: sights, grips, knife)
+
+- **A sight for every gun**: `tools/props/make_sights.py` models 11 sights and takes the old solid optics off the guns. `"optic"` in `data/weapons.json` says which one, where, how close to the eye (`dist`) and how much the gun is foreshortened while aiming (`squash`). Aiming shows your own gun, skin and hands; `gun_sights.gd` only draws the reticle. Longbow, Heron and Innate Hunter keep full-screen scopes, each its own.
+- **Fitted hands**: `tools/art/make_grips.py` closes a pair of hands round each gun and the knife (`fp_grips.glb`, `data/grips.json`). `view_arms.gd` and `hold_ik.gd` both use them. Run it again when a gun's shape or grip changes.
+- **Agent hands**: `tools/art/rig_hands.py` moved the elbow, wrist and finger joints into the arms and gave hands and fingers their own weights. Its input is the `agent_*.glb` from before this change (git history).
+- **Knife and Innate Hunter**: `tools/props/make_melee.py`.
+- New gun? Model, then `make_sights.py`, `make_grips.py`, `render_gun_icons.gd`. Look with `tests/grip_screens.tscn` and `tests/hold_close.tscn`.
+
+## Graphics (loop 10: agents, Training city, tiger)
+
+- **Agents**: `shaders/agent_body.gdshader` draws every body in one surface: cleaned paint, a mask (`agent_*_mask.png`: shading, roughness, team band, glow), cloth weave, the map's baked light, coats that trail behind. Maps are made by `tools/art/make_agent_maps.py` (needs the original full `.glb` files, see git history before this change).
+- **Movement**: `hold_ik.gd` adds breathing, aim up/down, lean, recoil and flinch; bodies fall away from the shooter.
+- **Training**: `sky_range.jpg` (`make_sky.c range`) and `skyline_range.png` (`make_skyline.py range`, city in `make_city.py`) replace the box towers. One draw call.
+- **Tiger**: sculpted in `tools/props/tiger_sculpt.c`, baked by `tiger_make.py`, built by `tiger_build.gd`. The plinth is `FoundryProps._plinth()`.
+- Look at them with `tests/agents_screens.tscn`, `tests/agent_moves_screens.tscn` and the `f_tiger` views in `tests/look_loop_screens.gd`.
+
 ## Graphics (loop 9: architecture kit, surface textures)
 - **Architecture kit** (`scripts/world/maps/foundry_kit.gd`): windows with moulded stone surrounds, glazing bars,
   louvred shutters and flower boxes; planked double doors under voussoir arches; wrought-iron balconies; rows of

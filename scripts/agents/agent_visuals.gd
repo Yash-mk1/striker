@@ -188,7 +188,7 @@ static func _palette_texture(colors: Array) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## The shared material for one surface of an agent model: "Kit", "Skin", "Eyes", "Hair" or "TeamBand".
+## The shared material for one surface of an agent model: "Kit", "Skin", "Eyes" or "Hair".
 static func material(slot: String, agent_def: Dictionary, team_color: Color) -> StandardMaterial3D:
 	var sex := body_type(agent_def)
 	var look: Dictionary = agent_def.get("look", {})
@@ -200,8 +200,6 @@ static func material(slot: String, agent_def: Dictionary, team_color: Color) -> 
 			key = "%s|%s" % [slot, agent_def.get("id", "")]
 		"Eyes":
 			key = "Eyes"
-		"TeamBand":
-			key = "TeamBand|%s" % team_color.to_html()
 		_:
 			return null
 	if _mat_cache.has(key):
@@ -231,18 +229,6 @@ static func material(slot: String, agent_def: Dictionary, team_color: Color) -> 
 		"Eyes":
 			m.albedo_texture = load(MODEL_DIR + "eyes.png")
 			m.roughness = 0.3
-		"TeamBand":
-			# Custom-art models: the arm band is a glossy anodised plate in the team colour with a faint
-			# glow, so it reads at range but is shaded like the rest of the kit up close (not a flat sticker).
-			m.albedo_color = team_color.darkened(0.42)
-			m.metallic = 0.45
-			m.roughness = 0.32
-			m.emission_enabled = true
-			m.emission = team_color.darkened(0.2)
-			m.emission_energy_multiplier = 0.38
-			m.rim_enabled = true
-			m.rim = 0.5
-			m.rim_tint = 0.2
 		"Hair":
 			m.albedo_texture = load(MODEL_DIR + "hair.jpg")
 			m.albedo_color = GameData.color_of(look.get("hair_color"), Color(0.15, 0.1, 0.07))
@@ -252,22 +238,47 @@ static func material(slot: String, agent_def: Dictionary, team_color: Color) -> 
 	return m
 
 
-## The painted body material of a custom-art model, polished for the match: a soft rim light that separates
-## dark outfits from shadowed walls, a little sheen on cloth and armour, sharper textures at a distance.
-static func refined(src: BaseMaterial3D) -> BaseMaterial3D:
-	var key := "Refined|%d" % src.get_instance_id()
+## The painted body of an agent (shaders/agent_body.gdshader), one shared material per agent and team colour.
+const BODY_SHADER := preload("res://shaders/agent_body.gdshader")
+static var _volume := []      # [Texture3D, bounds, bounce] of the map in play, or empty
+
+
+static func body_material(id: String, team_color: Color) -> ShaderMaterial:
+	var key := "Body|%s|%s|%d" % [id, team_color.to_html(), mini(Settings.quality, 1)]
 	if _mat_cache.has(key):
 		return _mat_cache[key]
-	var m := src.duplicate() as BaseMaterial3D
-	m.rim_enabled = true
-	m.rim = 0.5
-	m.rim_tint = 0.65
-	m.roughness = clampf(src.roughness * 0.82, 0.45, 0.8)
-	m.metallic_specular = 0.55
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.albedo_color = Color(1.08, 1.06, 1.04)
+	var m := ShaderMaterial.new()
+	m.resource_name = "Body"
+	m.shader = BODY_SHADER
+	var base := MODEL_DIR + "agent_%s_%s" % [id, id]
+	m.set_shader_parameter("paint", load(base + "_col0.jpg"))
+	m.set_shader_parameter("folds", load(base + "_nrm1.png"))
+	m.set_shader_parameter("mask", load(MODEL_DIR + "agent_%s_mask.png" % id))
+	m.set_shader_parameter("team_color", team_color)
+	m.set_shader_parameter("detail", 1.0 if Settings.quality >= 1 else 0.0)
+	_apply_volume(m)
 	_mat_cache[key] = m
 	return m
+
+
+## Tells the agents which map's baked light they stand in. MapLook calls it when a map is dressed; no volume
+## (menus, Training, Low quality) means plain sky light.
+static func set_light_volume(vol: Texture3D = null, bounds := Rect2(), bounce := 0.0) -> void:
+	_volume = [vol, bounds, bounce] if vol else []
+	for k in _mat_cache:
+		if str(k).begins_with("Body|"):
+			_apply_volume(_mat_cache[k])
+
+
+static func _apply_volume(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("use_volume", 0.0 if _volume.is_empty() else 1.0)
+	if _volume.is_empty():
+		m.set_shader_parameter("light_volume", null)
+		return
+	var b: Rect2 = _volume[1]
+	m.set_shader_parameter("light_volume", _volume[0])
+	m.set_shader_parameter("volume_box", Vector4(b.position.x, b.position.y, b.size.x, b.size.y))
+	m.set_shader_parameter("bounce", _volume[2])
 
 
 ## Gives every surface under `root` (an agent body or first-person arms) its agent's materials.
@@ -283,5 +294,5 @@ static func recolor(root: Node, agent_def: Dictionary, team_color: Color) -> voi
 			var mat := material(src.resource_name, agent_def, team_color)
 			if mat:
 				m.set_surface_override_material(i, mat)
-			elif src is BaseMaterial3D and m.skin != null:
-				m.set_surface_override_material(i, refined(src as BaseMaterial3D))
+			elif src.resource_name.ends_with("Body"):
+				m.set_surface_override_material(i, body_material(str(agent_def.get("id", "")), team_color))

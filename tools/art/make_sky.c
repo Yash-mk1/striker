@@ -72,6 +72,9 @@ int main(int n, char **a) {
 	if (!strcmp(a[1], "foundry"))
 		L0 = (Look){58.7f, 42.0f, 1.3f, 3.0f, 0.50f, 0.8f, 9.f, 0.35f, hex(0x1c5fc4), hex(0x4f9ae8), hex(0xf3e2cc), hex(0xffd9a0), v(3.1f, 2.65f, 2.05f),
 			hex(0x9dbdf0), hex(0x8f9fc9), hex(0xe0c6bd), 0, 1.0f, 3};
+	else if (!strcmp(a[1], "range"))                 // Training: a clear afternoon over the city, tall white clouds
+		L0 = (Look){218.0f, 46.0f, 1.4f, 3.6f, 0.44f, 0.7f, 9.f, 0.5f, hex(0x1f63b8), hex(0x5aa2e2), hex(0xe4e6e2), hex(0xffe0b0), v(3.1f, 2.8f, 2.35f),
+			hex(0xa3c0e8), hex(0x93a4c4), hex(0xb9b7b6), 0, 1.0f, 29};
 	else
 		L0 = (Look){236.0f, 33.0f, 1.0f, 2.9f, 0.70f, 0.62f, 10.f, 0.6f, hex(0x3b5c86), hex(0x7f9dba), hex(0xf2c493), hex(0xffb765), v(3.6f, 2.35f, 1.35f),
 			hex(0x76899f), hex(0x515d74), hex(0x9c948f), 0.36f, 1.12f, 11};

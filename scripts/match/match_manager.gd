@@ -802,7 +802,7 @@ static func _add_pickup_hint(holder: Node3D, weapon_id: String) -> void:
 func _spawn_pickup(weapon_id: String, pos: Vector3) -> void:
 	if weapon_id == "":
 		return
-	var m := ModelFactory.weapon_model(GameData.weapon(weapon_id).get("model", ""))
+	var m := ModelFactory.weapon_for(GameData.weapon(weapon_id))
 	var holder := Node3D.new()
 	holder.add_child(m)
 	m.rotation = Vector3(0, rng.randf() * TAU, PI * 0.5)
@@ -1698,7 +1698,7 @@ func _apply_pickups(pk: Array) -> void:
 			orb.global_position = Vector3(float(e[0]), 0.0, float(e[1]))
 			_client_pickups.append(orb)
 			continue
-		var m := ModelFactory.weapon_model(GameData.weapon(str(e[2])).get("model", ""))
+		var m := ModelFactory.weapon_for(GameData.weapon(str(e[2])))
 		var holder := Node3D.new()
 		holder.add_child(m)
 		m.rotation = Vector3(0, 0.7, PI * 0.5)
@@ -1749,6 +1749,18 @@ func apply_match_end(info: Dictionary) -> void:
 func show_remote_shot(from: Vector3, to: Vector3, sound: String) -> void:
 	Sfx.play_at(sound, from, 0.0)
 	Effects.tracer(self, from, to)
+	# Whoever stands at the muzzle fired it: show the recoil on that body.
+	var who: BotCombatant = null
+	var near := 1.4
+	for t in 2:
+		for b in team_bodies(t):
+			if b is BotCombatant:
+				var d := (b as Node3D).global_position.distance_to(from - Vector3(0, 1.3, 0))
+				if d < near:
+					near = d
+					who = b
+	if who:
+		who.show_recoil()
 
 
 func apply_damage(hp: int, armor: int, info: Dictionary) -> void:

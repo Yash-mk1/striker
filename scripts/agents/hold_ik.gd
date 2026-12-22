@@ -2,7 +2,7 @@ class_name HoldIK
 extends SkeletonModifier3D
 ## Third-person gun holding for the agent bodies. Runs after the animation each frame:
 ##  1. places the gun in front of the chest (follows the torso, so crouching/running move it),
-##  2. bends each arm with two-bone IK so the hands sit on the gun's GripR / GripL markers.
+##  2. bends each arm with two-bone IK so the hands sit where they were fitted to that gun (or on its GripR / GripL markers).
 ## Rifles: right hand on the grip, left hand on the handguard. Pistols: both hands together,
 ## arms out in front. Knife: right hand only.
 
@@ -16,7 +16,7 @@ const CHEST := "spine_03"
 const HOLD := {
 	"rifle": Vector3(-0.12, 1.37, 0.24),   # stock in the right shoulder pocket
 	"pistol": Vector3(-0.03, 1.38, 0.4),   # arms out in front at chest height
-	"knife": Vector3(-0.17, 1.12, 0.28),
+	"knife": Vector3(-0.15, 1.2, 0.36),
 }
 const ARMS := {
 	"R": ["upperarm_r", "lowerarm_r", "hand_r", Vector3(-0.45, -0.85, -0.15)],
@@ -33,9 +33,59 @@ var _fingers := {}    # side -> {finger name -> [joint bones]}
 var _thumb := {}      # side -> [thumb2, thumb3]
 var _gr: Node3D
 var _gl: Node3D
+var _fit := {}         # where the hands go on this very gun (ViewArms.grip)
 ## Radians the upper body turns back toward the aim while the legs strafe (set by the body).
 var torso_twist := 0.0
 var _offset_kind := ""
+
+# --- Life on top of the animation: breathing, aim up and down, leaning into a run, recoil, flinching.
+# Small on purpose: the head may never drift out of its hitbox (tests/agent_tests.gd checks it).
+var aim_pitch := 0.0             # radians, up positive (set by the body)
+var lean := Vector2.ZERO         # radians: x to the right, y forward (set by the body)
+var _kick := 0.0
+var _flinch := Vector2.ZERO
+var _spine0 := -1
+var _neck := -1
+var _head := -1
+var _last_us := 0
+var _phase := randf() * TAU
+const MAX_LEAN := 0.05
+
+
+## One shot: the gun jumps back into the shoulder.
+func fire(strength := 1.0) -> void:
+	_kick = minf(_kick + 0.6 * strength, 1.0)
+
+
+## Hit from `dir` (model space, pointing at the attacker): the torso jerks away.
+func hurt(dir: Vector3) -> void:
+	_flinch = (_flinch + Vector2(dir.x, -dir.z).normalized() * 0.05).limit_length(0.06)
+
+
+func _live(sk: Skeleton3D) -> void:
+	var now := Time.get_ticks_usec()
+	var dt := clampf((now - _last_us) / 1e6, 0.0, 0.2) if _last_us > 0 else 0.0
+	_last_us = now
+	_kick *= exp(-dt * 11.0)
+	_flinch *= exp(-dt * 9.0)
+	if _spine0 < 0 or _neck < 0 or _head < 0:
+		return
+	var breath := sin(now / 1e6 * 1.75 + _phase)
+	var tw := Basis(Vector3.UP, torso_twist)
+	var ax := tw * Vector3.RIGHT          # turning about it leans forward
+	var az := tw * Vector3.BACK           # turning about it leans right
+	var l := (lean + _flinch).limit_length(MAX_LEAN)
+	var back := 0.022 * _kick
+	_turn(sk, _spine0, Basis(az, l.x) * Basis(ax, l.y - back))
+	_turn(sk, _chest, Basis(ax, -aim_pitch * 0.22 - 0.012 * breath))
+	# The neck undoes the lean, so the eyes stay level, and the head follows the aim.
+	_turn(sk, _neck, Basis(ax, -aim_pitch * 0.1 - l.y * 0.5 + 0.008 * breath) * Basis(az, -l.x * 0.6))
+	_turn(sk, _head, Basis(ax, -aim_pitch * 0.3 - l.y * 0.4 + back * 0.5))
+
+
+func _turn(sk: Skeleton3D, bone: int, by: Basis) -> void:
+	var g := sk.get_bone_global_pose(bone)
+	sk.set_bone_global_pose(bone, Transform3D(by * g.basis, g.origin))
 
 
 func _ensure_cache(sk: Skeleton3D) -> void:
@@ -44,6 +94,9 @@ func _ensure_cache(sk: Skeleton3D) -> void:
 	_cache_sk = sk
 	_chest = sk.find_bone(CHEST)
 	_spine1 = sk.find_bone("spine_02")
+	_spine0 = sk.find_bone("spine_01")
+	_neck = sk.find_bone("neck_01")
+	_head = sk.find_bone("Head")
 	for side in ["R", "L"]:
 		var a: Array = ARMS[side]
 		_arm[side] = [sk.find_bone(a[0]), sk.find_bone(a[1]), sk.find_bone(a[2])]
@@ -64,6 +117,7 @@ func set_gun(g: Node3D, k: String, root: Node3D = null) -> void:
 	gun = g
 	_gr = g.find_child("GripR", true, false) as Node3D if g else null
 	_gl = g.find_child("GripL", true, false) as Node3D if g else null
+	_fit = ViewArms.grip(str(g.get_meta("gun_id", ""))) if g else {}
 	if root:
 		model_root = root
 	kind = k
@@ -83,6 +137,7 @@ func _process_modification() -> void:
 		if sp >= 0:
 			var g := sk.get_bone_global_pose(sp)
 			sk.set_bone_global_pose(sp, Transform3D(Basis(Vector3.UP, torso_twist) * g.basis, g.origin))
+	_live(sk)
 	if _offset_kind != kind:
 		# HOLD is in character space (feet at 0); convert into skeleton space, which the
 		# imported model offsets and scales.
@@ -99,7 +154,14 @@ func _process_modification() -> void:
 	var twist := Basis(Vector3.UP, torso_twist)
 	var chest_rest := sk.get_bone_global_rest(chest).origin
 	var chest_now := sk.get_bone_global_pose(chest).origin
-	var gun_xf := Transform3D(twist * _offset.basis, chest_now + twist * (_offset.origin - chest_rest))
+	# It points where the agent aims: up and down round the shoulders, and each shot kicks it back and up.
+	var hold := twist * Basis(Vector3.RIGHT, -aim_pitch - 0.05 * _kick)
+	if kind == "knife":
+		hold = hold * Basis(Vector3.UP, 0.35) * Basis(Vector3.RIGHT, -0.85)       # blade up and across the body, on guard
+	var gun_xf := Transform3D(hold * _offset.basis, chest_now + (twist if kind == "knife" else hold) * (_offset.origin - chest_rest))
+	gun_xf.origin += gun_xf.basis.z.normalized() * 0.03 * _kick
+	if not _fit.is_empty() and kind != "knife":
+		gun_xf.origin += _short_arms(sk, gun_xf)
 	gun.transform = gun_xf
 	var gr := _gr
 	var gl := _gl
@@ -107,6 +169,9 @@ func _process_modification() -> void:
 	var f := -gun_xf.basis.z.normalized()
 	var u := gun_xf.basis.y.normalized()
 	var r := f.cross(u).normalized()
+	if not _fit.is_empty():
+		_fitted(sk, gun_xf)
+		return
 	if gr:
 		# Wrist sits a little behind and below the grip point.
 		_solve(sk, "R", gun_xf * (gr.position + Vector3(0, -0.025, 0.065)))
@@ -124,6 +189,43 @@ func _process_modification() -> void:
 		else:
 			# Pistol: support hand cups the shooting hand from the left.
 			_grip(sk, "L", (f - u * 0.5).normalized(), r, 0.8)
+
+
+## Hands where tools/art/make_grips.py put them on this gun: wrist, direction of the fingers, way the palm faces.
+func _fitted(sk: Skeleton3D, gun_xf: Transform3D) -> void:
+	var b := gun_xf.basis.orthonormalized()
+	_solve(sk, "R", gun_xf * (_fit.R.wrist as Vector3) + _resize(sk, "R", b))
+	_grip(sk, "R", b * (_fit.R.dir as Vector3), b * (_fit.R.palm as Vector3), 1.0)
+	if not _fit.has("L"):
+		return
+	var fix := _resize(sk, "L", b)
+	var want := gun_xf * (_fit.L.wrist as Vector3) + fix
+	if kind == "rifle":
+		want = _reachable(sk, "L", gun_xf * Vector3(_fit.L.wrist.x, _fit.L.wrist.y, _fit.R.wrist.z - 0.12) + fix, want)
+	_solve(sk, "L", want)
+	_grip(sk, "L", b * (_fit.L.dir as Vector3), b * (_fit.L.palm as Vector3), 0.85)
+
+
+## Agents with short arms hold the gun closer, instead of reaching for it in vain.
+func _short_arms(sk: Skeleton3D, gun_xf: Transform3D) -> Vector3:
+	var ab: Array = _arm["R"]
+	if ab[0] < 0 or ab[1] < 0 or ab[2] < 0:
+		return Vector3.ZERO
+	var reach := sk.get_bone_global_rest(ab[0]).origin.distance_to(sk.get_bone_global_rest(ab[1]).origin) \
+		+ sk.get_bone_global_rest(ab[1]).origin.distance_to(sk.get_bone_global_rest(ab[2]).origin) - 0.02
+	var d := gun_xf * (_fit.R.wrist as Vector3) - sk.get_bone_global_pose(ab[0]).origin
+	return -d.normalized() * maxf(d.length() - reach, 0.0)
+
+
+## The fitted hands are gloves of one size: shift the wrist so this body's own knuckles and palm land in the same place.
+const GLOVE_KNUCKLES := 0.077
+
+func _resize(sk: Skeleton3D, side: String, b: Basis) -> Vector3:
+	var hb: Array = _hand[side]
+	if hb[0] < 0 or hb[1] < 0:
+		return Vector3.ZERO
+	var length := sk.get_bone_global_rest(hb[0]).origin.distance_to(sk.get_bone_global_rest(hb[1]).origin)
+	return b * ((_fit[side].dir as Vector3) * (GLOVE_KNUCKLES - length) - (_fit[side].palm as Vector3) * 0.006)
 
 
 const FINGERS := ["index", "middle", "ring", "pinky"]

@@ -9,6 +9,7 @@ extends RefCounted
 
 const FACILITY := preload("res://shaders/facility_surface.gdshader")
 const TEX := "res://assets/textures/%s/%s_%s.jpg"
+const SKYLINE := "res://assets/sky/skyline_range.png"
 const CYAN := Color(0.22, 0.85, 1.0)
 
 ## id: [texture set, tint, panel metres, texture scale, metallic, glow energy, roughness scale, tex keep]
@@ -101,7 +102,7 @@ func commit() -> int:
 		mi.name = "Dress_" + key
 		mi.mesh = st.commit()
 		mi.material_override = _mats[key]
-		if key.begins_with("glow") or key in ["lamp", "tower"]:
+		if key.begins_with("glow") or key == "lamp":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
 		n += 1
@@ -112,9 +113,6 @@ func commit() -> int:
 static func build(map: Node3D, mats: Dictionary) -> Dictionary:
 	var all := mats.duplicate()
 	all["steel"] = material("steel") if Settings.quality >= 1 else mats["dark"]
-	var tower := ShaderMaterial.new()
-	tower.shader = preload("res://shaders/city_tower.gdshader")
-	all["tower"] = tower
 	all["glow"] = WorldStyle.emissive(CYAN, 3.2)
 	all["glow_warm"] = WorldStyle.emissive(Color(1.0, 0.72, 0.4), 2.6)
 	all["lamp"] = WorldStyle.emissive(Color(0.95, 0.97, 1.0), 3.6)
@@ -123,7 +121,10 @@ static func build(map: Node3D, mats: Dictionary) -> Dictionary:
 	d._gantry()
 	d._floor_paint()
 	if Settings.quality >= 1:
-		d._skyline()
+		var city := FoundryProps.skyline_ring(SKYLINE)      # rendered city, one draw call (tools/art/make_city.py)
+		city.position.z = -20.0
+		(city.material_override as StandardMaterial3D).albedo_color = Color(0.86, 0.88, 0.92)   # white towers against white clouds
+		d.root.add_child(city)
 	var meshes := d.commit()
 	if Settings.quality >= 2:
 		var probe := ReflectionProbe.new()
@@ -192,62 +193,3 @@ func _floor_paint() -> void:
 		box("glow_warm", e[0], e[1])
 	# Duel arena: floor ring line and a dark pad
 	box("glow", Vector3(28, 0.015, -20), Vector3(8.0, 0.03, 0.06))
-
-
-const TOWER_TINTS := [Color(0.62, 0.5, 0.42), Color(0.46, 0.5, 0.58), Color(0.7, 0.64, 0.56), Color(0.4, 0.36, 0.4), Color(0.56, 0.42, 0.36)]
-
-
-## A city beyond the walls, in two rows: a near one with stepped tops and rooftop clutter, and a taller, hazier
-## one behind it. The facades come from shaders/city_tower.gdshader; everything is one mesh.
-func _skyline() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7731
-	for row in 2:
-		var far := row == 1
-		var off := 34.0 if far else 0.0
-		var sides := [      # [centre, along, outwards]
-			[Vector3(0, 0, -82 - off), Vector3.RIGHT, Vector3.FORWARD],
-			[Vector3(0, 0, 42 + off), Vector3.RIGHT, Vector3.BACK],
-			[Vector3(62 + off, 0, -20), Vector3.BACK, Vector3.RIGHT],
-			[Vector3(-62 - off, 0, -20), Vector3.BACK, Vector3.LEFT],
-		]
-		for s in sides:
-			var k := -60.0 - off
-			while k < 60.0 + off:
-				var w := rng.randf_range(8.0, 15.0) * (1.3 if far else 1.0)
-				var h := rng.randf_range(26.0, 52.0) if far else rng.randf_range(11.0, 27.0)
-				_tower(rng, s[0] + s[1] * (k + w * 0.5) + s[2] * rng.randf_range(0.0, 9.0), s[1], w, h, far)
-				k += w + rng.randf_range(0.5, 4.0)
-
-
-func _tower(rng: RandomNumberGenerator, p: Vector3, along: Vector3, w: float, h: float, far: bool) -> void:
-	var col: Color = TOWER_TINTS[rng.randi() % TOWER_TINTS.size()]
-	col = col.lightened(rng.randf_range(0.0, 0.12))
-	col.a = 0.5 if far else 0.14
-	var dep := rng.randf_range(8.0, 13.0)
-	var dims := func(a: float, y: float, d: float) -> Vector3:
-		return Vector3(a, y, d) if absf(along.x) > 0.5 else Vector3(d, y, a)
-	# Body, then one or two narrower steps.
-	var y := h * rng.randf_range(0.55, 0.8) if rng.randf() < 0.7 else h
-	box("tower", p + Vector3.UP * y * 0.5, dims.call(w, y, dep), 0.0, col)
-	box("tower", p + Vector3.UP * (y + 0.2), dims.call(w + 0.5, 0.4, dep + 0.5), 0.0, col.darkened(0.25))
-	var tw := w
-	while y < h - 0.5:
-		var step := minf(h - y, maxf(3.0, h * 0.2))
-		tw *= 0.72
-		dep *= 0.76
-		box("tower", p + Vector3.UP * (y + step * 0.5), dims.call(tw, step, dep), 0.0, col)
-		y += step
-	if far:
-		return
-	# Rooftop: plant room, water tank, antenna with a warning light.
-	var side := along * tw * 0.25
-	box("tower", p + side + Vector3.UP * (y + 0.8), dims.call(tw * 0.3, 1.6, dep * 0.4), 0.0, col.darkened(0.35))
-	if rng.randf() < 0.45:
-		box("steel", p - side + Vector3.UP * (y + 2.3), Vector3(1.8, 1.8, 1.8))
-		for lx in [-0.7, 0.7]:
-			for lz in [-0.7, 0.7]:
-				box("steel", p - side + Vector3(lx, y + 0.7, lz), Vector3(0.14, 1.4, 0.14))
-	if rng.randf() < 0.35:
-		box("steel", p + Vector3.UP * (y + 2.5), Vector3(0.2, 5.0, 0.2))
-		box("glow_warm", p + Vector3.UP * (y + 5.1), Vector3(0.35, 0.3, 0.35))

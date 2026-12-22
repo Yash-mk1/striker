@@ -64,6 +64,11 @@ func _ready() -> void:
 				rmk.name = "Sight"
 				ref.add_child(rmk)
 			rmk.position = Vector3(0, sight.position.y + ModelFactory.REFLEX_WINDOW_Y, 0)
+		if def.has("optic"):
+			var og := (load("res://models/weapons/%s.glb" % def.optic.model) as PackedScene).instantiate() as Node3D
+			og.position = Vector3(def.optic.pos[0], def.optic.pos[1], def.optic.pos[2])
+			ref.add_child(og)
+			(ref.find_child("Sight", true, false) as Node3D).position = og.position
 		var merged := ModelFactory.weapon_for(def)
 		var a := _stats(ref)
 		var b := _stats(merged)

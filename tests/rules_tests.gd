@@ -100,9 +100,8 @@ func _data_tests() -> void:
 		for i in mesh_node.mesh.get_surface_count():
 			var mat := mesh_node.get_surface_override_material(i)
 			slots.append(String(mat.resource_name) if mat else "?")
-	# Custom-art agents (textured by the painted artwork) have two surfaces: the painted body (keeps its own
-	# texture, so no override) and the team-coloured band. The older palette bodies have four.
-	var custom_art: bool = slots.size() == 2 and str(slots[1]) == "TeamBand"
+	# Painted agents have one surface: the body shader (paint, folds, mask with the team band printed on).
+	var custom_art: bool = slots.size() == 1 and str(slots[0]) == "Body"
 	check(slots == ["Kit", "Skin", "Eyes", "Hair"] or custom_art, "one skinned mesh with few dressed surfaces (draw calls) %s" % [slots])
 	var tris := 0
 	if mesh_node:

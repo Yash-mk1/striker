@@ -342,11 +342,7 @@ func _draw() -> void:
 	var sight := w.sight_id()
 	if (w.is_reflex_view() or w.is_iron_view() or w.is_scoped()) and sight in GunSights.IDS:
 		var sws: WeaponState = w.state()
-		GunSights.draw(self, sight, aim_c, u, sz, Time.get_ticks_msec() / 1000.0, sws.ammo, int(sws.def.get("mag", 0)))
-	elif w.is_reflex_view():
-		_draw_reflex(aim_c, u, sz)
-	elif w.is_iron_view():
-		_draw_iron(aim_c, u, sz)
+		GunSights.draw(self, sight, aim_c, u, sz, Time.get_ticks_msec() / 1000.0, sws.ammo, int(sws.def.get("mag", 0)), _cone_px(w, sz))
 	# Scope overlay
 	elif w.is_scoped():
 		var sc := aim_c
@@ -361,7 +357,7 @@ func _draw() -> void:
 		draw_line(Vector2(sc.x - rad, sc.y), Vector2(sc.x + rad, sc.y), Color(0, 0, 0, 0.9), 1.5 * u)
 		draw_line(Vector2(sc.x, sc.y - rad), Vector2(sc.x, sc.y + rad), Color(0, 0, 0, 0.9), 1.5 * u)
 		draw_circle(sc, 2.0 * u, Color(1, 0.2, 0.2))
-	elif not w.is_iron_view():
+	else:
 		_draw_crosshair(aim_c, u, sz)
 
 	# Hit marker: an X that pops out from the crosshair and fades (head = gold, kill = larger red, held longer).
@@ -529,87 +525,9 @@ func _draw_ability_bar(k, origin: Vector2, u: float) -> void:
 		_text(tab.position + Vector2(0, 12 * u), str(keys[i][1]), int(12 * u), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, tab.size.x)
 
 
-## The view through the reflex sight: the dark hood frame around a clear window, the sight's
-## body below it, and a green circle-dot reticle in the middle. No normal crosshair.
-const RETICLE_GREEN := Color(0.25, 1.0, 0.45)
-var _frame_box: StyleBoxFlat
-var _base_box: StyleBoxFlat
-
-func _draw_reflex(c: Vector2, u: float, sz: Vector2) -> void:
-	var ww := sz.y * 0.66
-	var wh := sz.y * 0.5
-	var border := sz.y * 0.075
-	var win := Rect2(c - Vector2(ww, wh) * 0.5, Vector2(ww, wh))
-	if _frame_box == null:
-		_frame_box = StyleBoxFlat.new()
-		_frame_box.draw_center = false
-		_frame_box.bg_color = Color(0, 0, 0, 0)
-		_frame_box.border_color = Color(0.05, 0.05, 0.06, 0.96)
-		_frame_box.shadow_color = Color(0.02, 0.02, 0.03, 0.55)
-		_frame_box.anti_aliasing_size = 2.0
-		_base_box = StyleBoxFlat.new()
-		_base_box.bg_color = Color(0.06, 0.06, 0.07, 0.97)
-		_base_box.shadow_color = Color(0.02, 0.02, 0.03, 0.5)
-	_frame_box.set_border_width_all(int(border))
-	_frame_box.set_corner_radius_all(int(sz.y * 0.08))
-	_frame_box.shadow_size = int(sz.y * 0.04)
-	# Soft out-of-focus edge: the frame is right in front of your eye.
-	draw_style_box(_frame_box, win.grow(border))
-	# Sight body / dial below the window.
-	var bw := ww * 0.62
-	_base_box.set_corner_radius_all(int(sz.y * 0.05))
-	_base_box.shadow_size = int(sz.y * 0.03)
-	draw_style_box(_base_box, Rect2(Vector2(c.x - bw * 0.5, win.end.y + border * 0.4), Vector2(bw, sz.y - win.end.y)))
-	# Faint glass tint inside the window.
-	draw_rect(win, Color(0.6, 0.8, 0.85, 0.05))
-	# Reticle: glowing circle with a centre dot and four short ticks.
-	var r := 13.0 * u
-	draw_arc(c, r, 0, TAU, 48, Color(RETICLE_GREEN, 0.25), 5.0 * u, true)
-	draw_arc(c, r, 0, TAU, 48, RETICLE_GREEN, 2.0 * u, true)
-	for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-		draw_line(c + d * r * 0.45, c + d * r * 0.85, RETICLE_GREEN, 1.6 * u, true)
-	draw_circle(c, 2.0 * u, Color(RETICLE_GREEN, 0.35))
-	draw_circle(c, 1.2 * u, RETICLE_GREEN)
-
-
-## Pistol iron sights seen from behind the slide: the slide fills the lower screen, the rear
-## sight is two blocks with a notch between them and the front post stands centred in it.
-func _draw_iron(c: Vector2, u: float, sz: Vector2) -> void:
-	# Everything is placed from the screen centre `c`, the same point the hip crosshair marks and
-	# the shot goes to: the white dot on the front post sits exactly there on every screen shape.
-	var steel := Color(0.07, 0.075, 0.085, 0.98)
-	var edge := Color(0.26, 0.28, 0.31, 0.9)
-	var skin := Color(0.84, 0.64, 0.54, 1.0)
-	var sy := sz.y
-	var pw := sy * 0.011                       # front post width
-	var post_top := c.y - pw * 0.5             # dot centre == c
-	var gap := sy * 0.022                      # half-width of the rear notch
-	var bw := sy * 0.05
-	var bh := sy * 0.05
-	var rear_top := post_top                   # rear sight top level with the post top
-	var slide_top := rear_top + bh * 0.6
-	# Slide: narrow at the sights, widening down to the bottom of the screen.
-	var sl := PackedVector2Array([
-		Vector2(c.x - sy * 0.13, sy), Vector2(c.x - sy * 0.065, slide_top),
-		Vector2(c.x + sy * 0.065, slide_top), Vector2(c.x + sy * 0.13, sy)])
-	draw_colored_polygon(sl, steel)
-	draw_line(sl[1], sl[2], edge, 2.0 * u)
-	# Hands wrap the grip low on the screen.
-	for sx in [-1.0, 1.0]:
-		var hc := Vector2(c.x + sx * sy * 0.17, sy * 0.99)
-		draw_set_transform(hc, sx * 0.35, Vector2(0.8, 1.0))
-		draw_circle(Vector2.ZERO, sy * 0.08, skin)
-		draw_circle(Vector2(0, -sy * 0.03), sy * 0.055, skin.lightened(0.06))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# Rear sight: two blocks with the notch between them.
-	draw_rect(Rect2(c.x - gap - bw, rear_top, bw, bh), steel)
-	draw_rect(Rect2(c.x + gap, rear_top, bw, bh), steel)
-	draw_line(Vector2(c.x - gap - bw, rear_top), Vector2(c.x - gap, rear_top), edge, 1.5 * u)
-	draw_line(Vector2(c.x + gap, rear_top), Vector2(c.x + gap + bw, rear_top), edge, 1.5 * u)
-	# Front post in the notch, white dot on top = the aim point.
-	draw_rect(Rect2(c.x - pw * 0.5, post_top, pw, bh * 1.1), steel)
-	draw_circle(c, pw * 0.42, Color(1, 1, 1, 0.95))
-	draw_rect(Rect2(0, 0, sz.x, sz.y), Color(0, 0, 0, 0.08))
+## How wide the shots spread right now, in pixels at the aim point.
+func _cone_px(w: WeaponController, sz: Vector2) -> float:
+	return tan(deg_to_rad(w.crosshair_spread())) / tan(deg_to_rad(player.camera.fov) * 0.5) * sz.y * 0.5
 
 
 func _draw_crosshair(c: Vector2, u: float, sz: Vector2) -> void:
