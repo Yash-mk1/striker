@@ -196,6 +196,7 @@ func _build_left() -> void:
 	back.custom_minimum_size = Vector2(90, 44)
 	back.add_theme_font_size_override("font_size", 18)
 	back.pressed.connect(_close)
+	back.add_to_group("go_back")
 	top.add_child(back)
 	var title := _label("  AGENT SELECT", 24)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -510,6 +511,7 @@ func show_story() -> void:
 	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	close.add_theme_font_size_override("font_size", 22)
 	close.pressed.connect(shade.queue_free)
+	close.add_to_group("go_back")
 	v.add_child(close)
 	story_panel = shade
 	add_child(shade)

@@ -24,7 +24,6 @@ class TButton:
 	var default_anchor := Vector2.ZERO
 	var default_radius := 0.0
 	var toggle := false
-	var active := false
 	var touch := -1
 	var center := Vector2.ZERO
 	var r := 0.0
@@ -216,19 +215,26 @@ func _on_touch(e: InputEventScreenTouch) -> void:
 		elif _look_touch == -1:
 			_look_touch = e.index
 	else:
-		for b in buttons:
-			if b.touch == e.index:
-				b.touch = -1
-				_release(b)
-		if e.index == _joy_touch:
-			_joy_touch = -1
-			PlayerInput.move = Vector2.ZERO
-		if e.index == _look_touch:
-			_look_touch = -1
-		_last_drag.erase(e.index)
-		_swipes.erase(e.index)
+		let_go(e.index)
 	queue_redraw()
 	_joy_layer.queue_redraw()
+
+
+## A finger left the screen. The full-screen maps call this too: they swallow touches while open, and a thumb
+## lifted under one used to leave you running by yourself, with a dead joystick or FIRE button afterwards.
+func let_go(index: int) -> void:
+	for b in buttons:
+		if b.touch == index:
+			b.touch = -1
+			_release(b)
+	if index == _joy_touch:
+		_joy_touch = -1
+		PlayerInput.move = Vector2.ZERO
+	if index == _look_touch:
+		_look_touch = -1
+	_tap_start.erase(index)
+	_last_drag.erase(index)
+	_swipes.erase(index)
 
 
 func _edit_touch(e: InputEventScreenTouch) -> void:
@@ -344,13 +350,9 @@ func _press(b: TButton) -> void:
 			# Jumping leaves the scope, and a crouched player stands up as they jump.
 			PlayerInput.ads_active = false
 			PlayerInput.crouch_held = false
-			for o in buttons:
-				if o.id == "crouch":
-					o.active = false
 			PlayerInput.jump_requested = true
 		"crouch":
-			b.active = not b.active
-			PlayerInput.crouch_held = b.active
+			PlayerInput.crouch_held = not PlayerInput.crouch_held    # the button lights from this, so a respawn clears both
 		"reload": PlayerInput.reload_requested = true
 		"spec_next": PlayerInput.cycle_requested = true
 		"slot_0": PlayerInput.switch_slot = 0
@@ -458,7 +460,7 @@ func _state() -> Array:
 		if not b.shown:
 			out.append(false)
 			continue
-		out.append_array([b.touch, b.active, b.label, b.center, b.r])
+		out.append_array([b.touch, _is_toggled(b), b.label, b.center, b.r])
 		if kit != null and b.id.begins_with("ab_"):
 			var slot := b.id.substr(3)
 			out.append_array([kit.agent.get("id", ""), kit.can_use(slot), kit.charges.get(slot, 0), ceili(float(kit.recharge_left.get(slot, 0.0)))])
@@ -633,7 +635,7 @@ func _draw() -> void:
 func _is_toggled(b: TButton) -> bool:
 	match b.id:
 		"ads": return PlayerInput.ads_active
-		"crouch": return b.active
+		"crouch": return PlayerInput.crouch_held
 	return false
 
 

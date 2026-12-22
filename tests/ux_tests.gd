@@ -890,11 +890,10 @@ func _aim_tests() -> void:
 	check(by[KillBanner.ID].default_anchor.is_equal_approx(Vector2(0.507, 0.58)), "kill banner default is centre-left of middle")
 	# Jump while aiming leaves the scope; jump while crouched stands you up.
 	PlayerInput.ads_active = true
-	by["crouch"].active = true
 	PlayerInput.crouch_held = true
 	tc._press(by["jump"])
 	check(not PlayerInput.ads_active, "jumping scopes you out")
-	check(not by["crouch"].active and not PlayerInput.crouch_held, "jumping while crouched makes you stand")
+	check(not tc._is_toggled(by["crouch"]) and not PlayerInput.crouch_held, "jumping while crouched makes you stand")
 	check(PlayerInput.jump_requested, "and the jump still happens")
 	PlayerInput.jump_requested = false
 	tc.queue_free()

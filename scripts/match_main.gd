@@ -45,12 +45,14 @@ func _ready() -> void:
 	tactical.bounds = FoundryMap.BOUNDS
 	tactical.manager = manager
 	tactical.world = manager.world
+	tactical.finger_up.connect(touch.let_go)
 	ui.add_child(tactical)
 	map_view = MapViewer.new()
 	map_view.manager = manager
 	map_view.hud = match_hud
 	map_view.blocked = func(): return tactical.visible or buy_menu.visible or pause.visible \
 		or manager.phase == MatchManager.Phase.MATCH_END
+	map_view.finger_up.connect(touch.let_go)
 	ui.add_child(map_view)
 	ability_input = AbilityInput.new()
 	ability_input.player = manager.human
@@ -228,6 +230,31 @@ func _open_buy() -> void:
 		buy_menu.open()
 
 
+## Phone call, notification shade, app switch: the fingers are gone without a "lifted" event, so let go of everything.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		PlayerInput.reset()
+		if touch:
+			touch.reset_touches()
+
+
+## Android Back (see Back): a full-screen map closes first...
+func back_first() -> bool:
+	if map_view.visible:
+		map_view.close()
+		return true
+	if tactical.visible:
+		tactical.cancel()
+		return true
+	return false
+
+
+## ...then any open menu, and with nothing open it pauses.
+func on_back() -> void:
+	if manager.phase != MatchManager.Phase.MATCH_END:
+		_open_pause()
+
+
 func _open_pause() -> void:
 	touch.reset_touches()
 	PlayerInput.release_mouse()
@@ -280,6 +307,8 @@ func _build_pause() -> Control:
 		b.custom_minimum_size = Vector2(460, 66)
 		b.add_theme_font_size_override("font_size", 24)
 		b.pressed.connect(spec[1])
+		if spec[0] == "RESUME":
+			b.add_to_group("go_back")
 		col.add_child(b)
 	var set_b := Button.new()
 	set_b.text = "SETTINGS"

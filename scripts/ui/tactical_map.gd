@@ -6,6 +6,7 @@ extends Control
 ## (smokes near a doorway move into it), with the name of that place.
 
 signal closed
+signal finger_up(index: int)
 
 var bounds := Rect2(-50, -50, 100, 100)   # world XZ shown
 var areas: Array = []                       # [x0, x1, z0, z1] walkable rects (Training only)
@@ -58,6 +59,8 @@ func _input(event: InputEvent) -> void:
 			and event.device != InputEvent.DEVICE_ID_EMULATION:
 		pos = event.position   # desktop mouse
 	elif event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouse:
+		if event is InputEventScreenTouch:
+			finger_up.emit(event.index)     # a thumb lifted off the joystick or a button
 		get_viewport().set_input_as_handled()   # the map owns the screen while open
 		return
 	if pos == Vector2.INF:
@@ -71,8 +74,7 @@ func tap(pos: Vector2) -> void:
 	if _confirm.get_global_rect().has_point(pos):
 		_do_confirm()
 	elif _cancel.get_global_rect().has_point(pos):
-		visible = false
-		closed.emit()
+		cancel()
 	elif _map_rect().has_point(pos):
 		if _points.size() >= _max:
 			_points.remove_at(0)
@@ -80,6 +82,11 @@ func tap(pos: Vector2) -> void:
 		Sfx.play("equip", -8.0, 1.4)
 		_confirm.modulate = Color.WHITE
 		queue_redraw()
+
+
+func cancel() -> void:
+	visible = false
+	closed.emit()
 
 
 func _do_confirm() -> void:

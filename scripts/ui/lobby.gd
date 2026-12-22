@@ -161,10 +161,12 @@ func _build_choose() -> void:
 		_view = "join"
 		Net.start_discovery()
 		_build(), Color(0.25, 0.55, 0.7), 72))
-	_content.add_child(_button("BACK", func():
+	var back := _button("BACK", func():
 		Net.leave()
 		Net.stop_discovery()
-		LoadingScreen.go(get_tree(), "res://scenes/main.tscn")))
+		LoadingScreen.go(get_tree(), "res://scenes/main.tscn"))
+	back.add_to_group("go_back")
+	_content.add_child(back)
 	_status = _label("", 18)
 	_content.add_child(_status)
 
@@ -217,11 +219,13 @@ func _build_join() -> void:
 	row2.add_child(cb)
 	_content.add_child(row2)
 	_content.add_child(_button("PLAYING FROM DIFFERENT PLACES?", _show_tailscale_help, Color(0.2, 0.32, 0.45), 56))
-	_content.add_child(_button("BACK", func():
+	var back := _button("BACK", func():
 		Net.leave()
 		Net.stop_discovery()
 		_view = "choose"
-		_build()))
+		_build())
+	back.add_to_group("go_back")
+	_content.add_child(back)
 	_status = _label("", 18)
 	_content.add_child(_status)
 
@@ -415,4 +419,5 @@ func _show_tailscale_help() -> void:
 	close.custom_minimum_size = Vector2(0, 64)
 	close.add_theme_font_size_override("font_size", 24)
 	close.pressed.connect(layer.queue_free)
+	close.add_to_group("go_back")
 	box.add_child(close)

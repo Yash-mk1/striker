@@ -48,6 +48,7 @@ func _ready() -> void:
 	tactical.bounds = Rect2(-45, -65, 90, 90)
 	tactical.areas = [[-45, 45, -65, 25]]
 	tactical.world = world
+	tactical.finger_up.connect(touch.let_go)
 	ui.add_child(tactical)
 	tactical.closed.connect(func(): touch.visible = Settings.use_touch_ui())
 	var mini := RangeMinimap.new()
@@ -149,6 +150,17 @@ func _notification(what: int) -> void:
 		PlayerInput.reset()
 		if touch:
 			touch.reset_touches()
+
+
+func back_first() -> bool:
+	if tactical.visible:
+		tactical.cancel()
+		return true
+	return false
+
+
+func on_back() -> void:
+	_open_menu()
 
 
 func _open_menu() -> void:

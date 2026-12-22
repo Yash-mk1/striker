@@ -54,6 +54,7 @@ func _ready() -> void:
 		leave.add_theme_stylebox_override(state, red)
 	header.add_child(leave)
 	var resume := _button("RESUME", func(): close())
+	resume.add_to_group("go_back")
 	resume.custom_minimum_size = Vector2(170, 56)
 	header.add_child(resume)
 

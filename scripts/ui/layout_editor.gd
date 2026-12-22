@@ -56,6 +56,8 @@ func _ready() -> void:
 		b.custom_minimum_size = Vector2(130, 52)
 		b.add_theme_font_size_override("font_size", 20)
 		b.pressed.connect(spec[1])
+		if spec[0] == "DONE":
+			b.add_to_group("go_back")
 		bar.add_child(b)
 
 

@@ -3,6 +3,8 @@ extends Control
 ## Tap the minimap to open a big, readable map with callout names; the X button (top right) closes it.
 ## Same orientation as the minimap (attackers' spawn at the bottom). Read-only: nothing is placed on it.
 
+signal finger_up(index: int)
+
 var manager: MatchManager
 var hud: MatchHud
 var blocked := Callable()   # true while another full-screen menu (buy, pause, spot picker) owns taps
@@ -68,7 +70,9 @@ func _input(event: InputEvent) -> void:
 			open()
 			get_viewport().set_input_as_handled()
 		return
-	# Open: the map owns the screen.
+	# Open: the map owns the screen (but a lifted thumb must still let go of its button).
+	if event is InputEventScreenTouch and not event.pressed:
+		finger_up.emit(event.index)
 	if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouse:
 		get_viewport().set_input_as_handled()
 	if pos != Vector2.INF and _close_rect.grow(14.0).has_point(pos):

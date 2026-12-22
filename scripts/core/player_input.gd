@@ -67,8 +67,14 @@ func reset() -> void:
 	fire_held = false
 	ads_active = false
 	crouch_held = false
+	walk_held = false
 	jump_requested = false
 	reload_requested = false
+	switch_slot = -1
+	cycle_requested = false
+	ability_slot = ""
+	rift_recall = ""
+	scoreboard_held = false
 	interact_held = false
 	held_slot = ""
 	held_kind = ""

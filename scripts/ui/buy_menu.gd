@@ -83,6 +83,7 @@ func _ready() -> void:
 	for st_name in ["normal", "hover", "pressed", "focus"]:
 		close.add_theme_stylebox_override(st_name, csb)
 	close.pressed.connect(func(): visible = false)
+	close.add_to_group("go_back")
 	header.add_child(close)
 	_close_btn = close
 
@@ -486,6 +487,7 @@ func show_ability_info() -> Control:
 	layer.layer = 55
 	add_child(layer)
 	close.pressed.connect(layer.queue_free)
+	close.add_to_group("go_back")
 	v.add_child(close)
 	layer.add_child(panel)
 	return panel

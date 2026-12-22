@@ -483,6 +483,12 @@ Phones use Godot's **Mobile** renderer (no SSAO/SSR/SDFGI), so the look comes fr
 - **The touch overlay repaints only when something on it changes** (`TouchControls._state`). If you draw something new on
   a button, add what it depends on to `_state`. The joystick and the minimap floor plan have their own layers.
 
+## Phone input rules
+- **Back button / edge swipe** (`scripts/core/back.gd`): presses the topmost visible button in the group `go_back`. Add
+  every new CLOSE / BACK button to that group. With nothing open a match pauses; the main menu asks twice before exiting.
+- **Full-screen overlays that swallow touches** must emit `finger_up` for lifted fingers (see `MapViewer`), or the stick
+  and FIRE stay stuck. Losing focus (call, notification shade) lets go of everything, in matches and in Training.
+
 ## Crosshair and enemy colour
 - **Settings > Crosshair**: style (*Dynamic cross* opens with your real spread, *Fixed cross*, *Dot*, *Circle*),
   colour (7), length, thickness, centre gap, black outline and centre dot, with a live preview. Drawn by

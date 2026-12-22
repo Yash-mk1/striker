@@ -98,6 +98,7 @@ func _header() -> Control:
 	done.pressed.connect(func():
 		closed.emit()
 		queue_free())
+	done.add_to_group("go_back")
 	row.add_child(done)
 	return row
 

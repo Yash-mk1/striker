@@ -25,6 +25,7 @@ func _ready() -> void:
 	await _icon_and_story_tests()
 	await _round_two_tests()
 	await _round_three_tests()
+	await _phone_input_tests()
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -861,3 +862,109 @@ func _round_three_tests() -> void:
 		probe.queue_redraw()
 		await _wait(2)
 		probe.queue_free()
+
+
+func _finger(index: int, at: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = index
+	e.position = at
+	e.pressed = down
+	get_tree().root.push_input(e, true)
+
+
+func _phone_input_tests() -> void:
+	section("Fingers, phone calls and the Back button")
+	Settings.force_touch_ui = true
+	GameData.match_setup = {"mode": "swiftplay", "map": "foundry", "agent": "aria", "side": "attack", "difficulty": "normal", "human": true}
+	get_tree().change_scene_to_file("res://scenes/match.tscn")
+	await _wait(60)
+	var ms = get_tree().current_scene
+	check(ms.buy_menu.visible, "the shop is open at the start")
+	Back.go_back()
+	check(not ms.buy_menu.visible, "Back closes the shop")
+	ms.manager.time_left = 0.01
+	await _wait(20)
+	var tc: TouchControls = ms.touch
+	var stick := Vector2(200, 500)
+	_finger(0, stick, true)
+	var d := InputEventScreenDrag.new()
+	d.index = 0
+	d.position = stick + Vector2(0, -80)
+	d.relative = Vector2(0, -80)
+	get_tree().root.push_input(d, true)
+	var by := {}
+	for b in tc.buttons:
+		by[b.id] = b
+	_finger(2, by.fire.center, true)
+	await _wait(2)
+	check(PlayerInput.move.y > 0.1 and PlayerInput.fire_held, "running and firing")
+	var mini: Vector2 = ms.match_hud.minimap_rect().get_center()
+	_finger(1, mini, true)
+	_finger(1, mini, false)
+	await _wait(3)
+	check(ms.map_view.visible, "the big map is open")
+	_finger(0, stick, false)
+	_finger(2, by.fire.center, false)
+	await _wait(2)
+	check(PlayerInput.move == Vector2.ZERO and not PlayerInput.fire_held, "lifting your thumbs under the map stops you")
+	Back.go_back()
+	await _wait(2)
+	check(not ms.map_view.visible and not ms.pause.visible, "Back closes the map first")
+	check(tc._joy_touch == -1 and by.fire.touch == -1, "the stick and FIRE are free for the next press")
+	# Crouch button and a respawn
+	tc._press(by.crouch)
+	check(PlayerInput.crouch_held and tc._is_toggled(by.crouch), "crouch on, button lit")
+	PlayerInput.reset()
+	check(not tc._is_toggled(by.crouch), "a respawn turns the light off too")
+	tc._press(by.crouch)
+	check(PlayerInput.crouch_held, "and the next tap crouches again")
+	# Phone call
+	PlayerInput.move = Vector2(0, 1)
+	PlayerInput.fire_held = true
+	PlayerInput.ability_slot = "C"
+	ms.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(PlayerInput.move == Vector2.ZERO and not PlayerInput.fire_held and PlayerInput.ability_slot == "", "a phone call lets go of everything")
+	# Back in a match
+	check(not get_tree().quit_on_go_back, "Back never closes the app by itself")
+	Back.go_back()
+	check(ms.pause.visible, "Back pauses the match")
+	var st := SettingsScreen.open(ms.pause)
+	await _wait(3)
+	Back.go_back()
+	await _wait(3)
+	check(not is_instance_valid(st) and ms.pause.visible, "Back closes Settings, the pause menu stays")
+	Back.go_back()
+	check(not ms.pause.visible, "Back again resumes")
+	# Main menu
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	await _wait(30)
+	Settings.tutorial_done = true
+	for n in get_tree().get_nodes_in_group("go_back"):
+		if n.is_visible_in_tree():
+			n.pressed.emit()          # the first-launch tutorial offer
+	await _wait(2)
+	# Credits (the gun models are CC BY: their authors must be named in the app)
+	get_tree().current_scene._show_credits()
+	await _wait(2)
+	var cp: Node = get_tree().current_scene.find_child("CreditsPanel", true, false)
+	var shown := ""
+	if cp:
+		for rt in cp.find_children("*", "RichTextLabel", true, false):
+			shown += rt.text
+	check(cp != null and shown.contains("Bl4ckGh0st") and shown.contains("Matija") and shown.contains("CC BY 4.0"), "CREDITS opens and names the model authors")
+	Back.go_back()
+	await _wait(2)
+	check(get_tree().current_scene.find_child("CreditsPanel", true, false) == null, "and Back closes it")
+	var asked := [0]
+	var old: Callable = Back.quit
+	Back.quit = func(): asked[0] += 1
+	var ag := AgentSelect.open(get_tree().current_scene, {"current": "aria", "browse": true})
+	await _wait(3)
+	Back.go_back()
+	await _wait(3)
+	check(not is_instance_valid(ag) and asked[0] == 0, "Back closes agent select")
+	Back.go_back()
+	check(asked[0] == 0, "Back on the main menu asks first")
+	Back.go_back()
+	check(asked[0] == 1, "a second Back exits")
+	Back.quit = old

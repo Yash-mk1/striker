@@ -55,6 +55,7 @@ func _ready() -> void:
 	var back := _button("BACK", Vector2(130, 50), 18)
 	back.name = "BackButton"
 	back.pressed.connect(queue_free)
+	back.add_to_group("go_back")
 	head.add_child(back)
 	var t := Label.new()
 	t.text = "ARMORY  •  GUN SKINS"

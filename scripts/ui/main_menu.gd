@@ -282,6 +282,7 @@ func _show_credits() -> void:
 	var f := FileAccess.open("res://data/credits.json", FileAccess.READ)
 	var data: Dictionary = JSON.parse_string(f.get_as_text()) if f else {}
 	var panel := PanelContainer.new()
+	panel.name = "CreditsPanel"
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.06, 0.07, 0.09, 0.96)
@@ -302,7 +303,7 @@ func _show_credits() -> void:
 	text.add_theme_font_size_override("normal_font_size", 18)
 	var lines := [str(data.get("note", "")), ""]
 	for m in data.get("models", []):
-		lines.append("%s  —  \"%s\" by %s  (%s)  %s" % [m.used_for, m.title, m.author, m.license, m.source])
+		lines.append("%s  —  \"%s\" by %s  (%s)  %s" % [m.weapon, m.title, m.author, m.license, m.url])
 	lines.append("")
 	lines.append("Agents, maps, effects and sounds: made for this game.")
 	text.text = "\n".join(lines)
@@ -311,8 +312,14 @@ func _show_credits() -> void:
 	close.text = "CLOSE"
 	close.custom_minimum_size = Vector2(200, 60)
 	close.pressed.connect(panel.queue_free)
+	close.add_to_group("go_back")
 	box.add_child(close)
 	add_child(panel)
+
+
+## Android Back with nothing open (see Back).
+func on_back() -> void:
+	Back.ask_exit()
 
 
 func open_tutorial() -> void:
@@ -370,5 +377,6 @@ func _offer_tutorial() -> void:
 		Settings.tutorial_done = true
 		Settings.save_settings()
 		layer.queue_free())
+	later.add_to_group("go_back")
 	later.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(later)

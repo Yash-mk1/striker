@@ -48,6 +48,7 @@ func _ready() -> void:
 	top.add_child(title)
 	var done := _btn("SAVE & CLOSE", Color(0.25, 0.7, 0.45))
 	done.pressed.connect(_close)
+	done.add_to_group("go_back")
 	top.add_child(done)
 	outer.add_child(top)
 	var tabs := TabContainer.new()
