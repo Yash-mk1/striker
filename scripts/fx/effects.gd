@@ -15,10 +15,7 @@ static func tracer(world: Node, from: Vector3, to: Vector3) -> void:
 static func impact(world: Node, pos: Vector3, normal: Vector3) -> void:
 	if normal.length() < 0.5:
 		return
-	var pool := EffectsPool.of(world)
-	pool.hole(pos, normal)
-	pool.sparks(pos, normal)
-	pool.dust(pos, normal)
+	EffectsPool.of(world).impact(pos, normal, FoundryCover.surface_at(pos))
 
 
 static func blood_puff(world: Node, pos: Vector3, normal: Vector3) -> void:

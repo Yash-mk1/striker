@@ -7,8 +7,7 @@ const WEAPON_DIR := "res://models/weapons/"
 
 
 ## Merged gun models are built once. A cached entry is a lean snapshot (the merged mesh plus the marker
-## transforms); every gun built from it shares the mesh and materials. A model that did not merge into a
-## single mesh is simply built again each time.
+## transforms); every gun built from it shares the mesh and materials.
 static var _merged: Dictionary = {}
 
 
@@ -42,9 +41,12 @@ static func _tame_materials(root: Node) -> void:
 			continue
 		for i in mesh.get_surface_count():
 			var m := mesh.surface_get_material(i) as StandardMaterial3D
-			if m == null or seen.has(m):
+			# Once per material, ever: the material is shared by every copy of the gun, and taming it on each
+			# build made guns 10% darker every time one was drawn, until they were black.
+			if m == null or seen.has(m) or m.has_meta("tamed"):
 				continue
 			seen[m] = true
+			m.set_meta("tamed", true)
 			m.metallic = GUN_METAL
 			m.albedo_color = Color(m.albedo_color.r * GUN_ALBEDO, m.albedo_color.g * GUN_ALBEDO, m.albedo_color.b * GUN_ALBEDO, m.albedo_color.a)
 			m.roughness = 1.0
@@ -92,17 +94,14 @@ static func weapon_for(def: Dictionary) -> Node3D:
 const _MARKERS := ["Muzzle", "GripR", "GripL", "Mag", "Sight"]
 
 
-## Records a merged model as {name, meshes: [[mesh, transform]], markers: {name: transform}} when it is
-## simple enough (only visible meshes are the merged ones, markers are plain nodes).
+## Records a merged model as {name, meshes: [[mesh, transform]], markers: {name: transform}}.
 static func _remember(key: String, m: Node3D) -> void:
 	var meshes: Array = []
 	for mi in m.find_children("*", "MeshInstance3D", true, false):
 		var mi3 := mi as MeshInstance3D
 		if mi3.mesh == null or not mi3.visible:
 			continue
-		if mi3.get_parent() != m:
-			return                    # a mesh the merge left deep in the tree: do not cache
-		meshes.append([mi3.mesh, mi3.transform, mi3.cast_shadow])
+		meshes.append([mi3.mesh, _relative(mi3, m), mi3.cast_shadow])     # wherever it hangs in the model
 	var markers := {}
 	for mk in _MARKERS:
 		var node := m.find_child(mk, true, false) as Node3D

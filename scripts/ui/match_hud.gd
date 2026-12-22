@@ -16,6 +16,15 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = ThemeDB.fallback_font
+	_map_base = Control.new()
+	_map_base.name = "MinimapBase"
+	_map_base.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_map_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map_base.show_behind_parent = true
+	_map_base.draw.connect(func():
+		if _map_paint.is_valid():
+			_map_paint.call())
+	add_child(_map_base)
 	manager.announce.connect(func(t, c):
 		_banner = t
 		_banner_color = c
@@ -129,6 +138,7 @@ func _draw() -> void:
 	var my_team := manager.human_stats.team if manager.human_stats else 0
 
 	if not _end_info.is_empty():
+		_map_base.visible = false
 		_draw_end(sz, u)
 		return
 
@@ -545,6 +555,32 @@ func minimap_rect() -> Rect2:
 	return Rect2(Vector2(14 * u, 34 * u), Vector2(170 * u, 170 * u))
 
 
+var _map_base: Control
+var _map_key: Array = []
+var _map_paint := Callable()
+
+
+func _paint_map_base(origin: Vector2, size: float, u: float, to_map: Callable) -> void:
+	_map_base.draw_rect(Rect2(origin, Vector2(size, size)), Color(0, 0, 0, 0.45))
+	# Small "expand" corner mark: the minimap is tappable.
+	var ex := origin + Vector2(size, size) - Vector2(16, 16) * u
+	_map_base.draw_rect(Rect2(ex, Vector2(12, 12) * u), Color(1, 1, 1, 0.55), false, 1.5 * u)
+	_map_base.draw_line(ex + Vector2(3, 9) * u, ex + Vector2(9, 3) * u, Color(1, 1, 1, 0.55), 1.5 * u)
+	for k in FoundryMap.AREAS:
+		var r: Array = FoundryMap.AREAS[k]
+		var a: Vector2 = to_map.call(Vector3(r[0], 0, r[2]))
+		var b: Vector2 = to_map.call(Vector3(r[1], 0, r[3]))
+		var rect := Rect2(Vector2(minf(a.x, b.x), minf(a.y, b.y)), (b - a).abs())
+		var col := Color(0.75, 0.78, 0.82, 0.35)
+		if k == "site_a" or k == "site_b":
+			col = Color(1, 0.75, 0.35, 0.35)
+		_map_base.draw_rect(rect, col)
+	for site in ["A", "B"]:
+		var pt: Vector3 = manager.map.wp(FoundryMap.SITE_WAYPOINT[site])
+		var p: Vector2 = to_map.call(pt)
+		_map_base.draw_string(_font, p - Vector2(6 * u, -6 * u), site, HORIZONTAL_ALIGNMENT_LEFT, -1, int(16 * u), Color(1, 0.85, 0.4))
+
+
 func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 	var size := 170.0 * u
 	var origin := Vector2(14 * u, 34 * u)   # top-left, clear of the thumb buttons
@@ -557,27 +593,16 @@ func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 			x = size - x
 			y = size - y
 		return origin + Vector2(x, y)
-	draw_rect(Rect2(origin, Vector2(size, size)), Color(0, 0, 0, 0.45))
-	# Small "expand" corner mark: the minimap is tappable.
-	var ex := origin + Vector2(size, size) - Vector2(16, 16) * u
-	draw_rect(Rect2(ex, Vector2(12, 12) * u), Color(1, 1, 1, 0.55), false, 1.5 * u)
-	draw_line(ex + Vector2(3, 9) * u, ex + Vector2(9, 3) * u, Color(1, 1, 1, 0.55), 1.5 * u)
-	for k in FoundryMap.AREAS:
-		var r: Array = FoundryMap.AREAS[k]
-		var a: Vector2 = to_map.call(Vector3(r[0], 0, r[2]))
-		var b: Vector2 = to_map.call(Vector3(r[1], 0, r[3]))
-		var rect := Rect2(Vector2(minf(a.x, b.x), minf(a.y, b.y)), (b - a).abs())
-		var col := Color(0.75, 0.78, 0.82, 0.35)
-		if k == "site_a" or k == "site_b":
-			col = Color(1, 0.75, 0.35, 0.35)
-		draw_rect(rect, col)
+	# The floor plan never changes, so it is painted once on a layer behind this one.
+	_map_base.visible = true
+	var key := [size, flip, FoundryMap.MAP_ID]
+	if key != _map_key:
+		_map_key = key
+		_map_paint = func(): _paint_map_base(origin, size, u, to_map)
+		_map_base.queue_redraw()
 	if manager.world:
 		for sm in manager.world.smokes_of(-1 if manager.is_ffa() else my_team):
 			MapPaint.smoke(self, to_map.call(sm.pos), float(sm.radius) * scale, u * 0.6, "")
-	for site in ["A", "B"]:
-		var pt: Vector3 = manager.map.wp(FoundryMap.SITE_WAYPOINT[site])
-		var p: Vector2 = to_map.call(pt)
-		_text(p - Vector2(6 * u, -6 * u), site, int(16 * u), Color(1, 0.85, 0.4))
 	# Spike
 	if manager.spike.visible or manager.spike.state in [Spike.State.PLANTED, Spike.State.DROPPED]:
 		MapPaint.spike_at(self, to_map.call(manager.spike.global_position), u * 0.6, manager.spike.state == Spike.State.PLANTED, false)

@@ -11,6 +11,9 @@ static var _cache := {}
 
 # --- Textures -----------------------------------------------------------------------------
 
+const KINDS := ["soft", "flame", "smoke", "spark", "ring", "fire_floor", "scorch", "frost_floor", "shard", "toxic"]
+
+
 static func tex(kind: String) -> Texture2D:
 	if _cache.has(kind):
 		return _cache[kind]

@@ -466,6 +466,23 @@ Phones use Godot's **Mobile** renderer (no SSAO/SSR/SDFGI), so the look comes fr
 - **Training bot** (`training_bot()` in `tools/blender/make_models.py`): a plated android of about 5,200 triangles
   that follows the hitboxes. Accent colours still show its armour.
 
+## Graphics (loop 8: gun effects, Training props)
+- **Gun effects** (`scripts/fx/effects_pool.gd`, atlas `assets/textures/fx/gun_fx.png` baked by
+  `tools/art/make_gun_fx.py`): muzzle stars with a flame tongue, streaking sparks, chipped bullet holes, lathe-turned
+  brass casings. `FoundryCover.surface_at` tells an impact whether it hit metal, wood or stone. Everything is pooled.
+- **Training range**: crates and teleport ledges use the match maps' props. The dark lanes are painted by the ground
+  shader (`zone_a` / `zone_b`); do not lay thin slabs on the floor, they flicker as the camera moves.
+- **Foundry B side**: the lavender plaster is tinted to a dusty grey-mauve (`TINT` in `foundry_dressing.gd`).
+- `tests/fire_screens.tscn` shoots the muzzle flash and one impact per surface.
+
+## Smoothness (what caused hitches, and the rules that keep them away)
+- **First uses happen behind the loading screen** (`LoadingScreen._warm_first_uses`): every gun is merged and every
+  ability texture drawn before the match. Add new ones to `GameData.weapons` / `Vfx.KINDS` and they are covered.
+- **Guns are built once** (`ModelFactory._merged`): copies share one mesh. `_tame_materials` marks each material so it
+  is adjusted once only; adjusting it on every build used to darken guns by 10% each time.
+- **The touch overlay repaints only when something on it changes** (`TouchControls._state`). If you draw something new on
+  a button, add what it depends on to `_state`. The joystick and the minimap floor plan have their own layers.
+
 ## Crosshair and enemy colour
 - **Settings > Crosshair**: style (*Dynamic cross* opens with your real spread, *Fixed cross*, *Dot*, *Circle*),
   colour (7), length, thickness, centre gap, black outline and centre dot, with a live preview. Drawn by

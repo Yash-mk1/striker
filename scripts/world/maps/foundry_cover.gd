@@ -11,6 +11,32 @@ const FRUIT := [Color(0.86, 0.36, 0.08), Color(0.75, 0.12, 0.1), Color(0.55, 0.6
 const PANEL_PAINT := [Color(0.16, 0.36, 0.42), Color(0.62, 0.27, 0.13), Color(0.3, 0.38, 0.24)]
 
 
+## Solid props and what they're made of, for bullet impacts: [AABB, "metal" | "wood"]. Anything else is stone.
+static var _solids: Array = []
+
+
+static func clear_solids() -> void:
+	_solids.clear()
+
+
+static func add_solid(centre: Vector3, size: Vector3, surface: String) -> void:
+	_solids.append([AABB(centre - size * 0.5, size).grow(0.06), surface])
+
+
+static func surface_at(pos: Vector3) -> String:
+	for s in _solids:
+		if (s[0] as AABB).has_point(pos):
+			return s[1]
+	return "stone"
+
+
+## Called by FoundryMap for every cover box.
+static func register(c: Array) -> void:
+	var surface: String = {"crates": "wood", "desk": "wood", "stall": "wood", "shrine": "wood", "container": "metal"}.get(kind(c), "")
+	if surface != "":
+		add_solid(Vector3(c[0], float(c[3]) * 0.5, c[1]), Vector3(c[2], c[3], c[4]), surface)
+
+
 ## Which prop a cover box becomes.
 static func kind(c: Array) -> String:
 	var tex := FoundryDressing.cover_texture(c)
@@ -51,6 +77,18 @@ static func build(b: Dictionary, c: Array, index: int) -> void:
 ## The teleport ledges: weathered shipping containers in the site's colour.
 static func build_perch(b: Dictionary, xz: Array, size: Vector3, index: int) -> void:
 	_container(b, Vector3(xz[0], 0, xz[1]), size, index)
+
+
+## The Training range's crates ([centre, size]) and teleport ledges ([x, z]), merged under `parent`.
+static func build_range(parent: Node3D, crates: Array, ledges: Array, ledge_size: Vector3) -> void:
+	var b := {}
+	for i in crates.size():
+		var s: Vector3 = crates[i][1]
+		var base: Vector3 = crates[i][0] - Vector3.UP * s.y * 0.5
+		_crates(b, base, s, i)
+	for i in ledges.size():
+		build_perch(b, ledges[i], ledge_size, i)
+	FoundryDetail._commit(b, parent)
 
 
 static func _tex(b: Dictionary, id: String, tint := Color.WHITE) -> FoundryDressing.Batch:

@@ -103,6 +103,13 @@ func _ready() -> void:
 	fl.shown = false
 	buttons.append(fl)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS   # keeps the shrunk ability icons smooth
+	_joy_layer = Control.new()
+	_joy_layer.name = "Joystick"
+	_joy_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_joy_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_joy_layer.show_behind_parent = true
+	_joy_layer.draw.connect(func(): _draw_joystick(_joy_layer))
+	add_child(_joy_layer)
 	resized.connect(_layout)
 	Settings.changed.connect(_layout)
 	_layout()
@@ -122,6 +129,7 @@ func _layout() -> void:
 			b.radius = b.default_radius
 		b.center = b.anchor * sz
 		b.r = b.radius * unit
+	_painted = []        # new size or settings: repaint at the next check
 
 
 ## Current layout as saved in Settings (only buttons that differ from the default).
@@ -220,6 +228,7 @@ func _on_touch(e: InputEventScreenTouch) -> void:
 		_last_drag.erase(e.index)
 		_swipes.erase(e.index)
 	queue_redraw()
+	_joy_layer.queue_redraw()
 
 
 func _edit_touch(e: InputEventScreenTouch) -> void:
@@ -257,7 +266,7 @@ func _on_drag(e: InputEventScreenDrag) -> void:
 			v = v.normalized() * max_r
 		var n := v / max_r
 		PlayerInput.move = Vector2(n.x, -n.y)
-		queue_redraw()
+		_joy_layer.queue_redraw()
 		return
 	for b in buttons:
 		if b.id == "comms" and b.touch == e.index and PlayerInput.comms_open:
@@ -407,10 +416,55 @@ func reset_touches() -> void:
 	PlayerInput.interact_held = false
 	PlayerInput.scoreboard_held = false
 	queue_redraw()
+	if _joy_layer:
+		_joy_layer.queue_redraw()
 
 
 var _redraw_acc := 0.0
-const REDRAW_EVERY := 0.03     # s: the overlay repaints ~30 times a second (touches repaint at once)
+const REDRAW_EVERY := 0.03     # s: how often the overlay checks whether anything on it changed (touches repaint at once)
+const REFRESH_EVERY := 0.5     # s: repaint anyway this often, in case something was missed
+var _refresh_acc := 0.0
+var _painted: Array = []       # what the last repaint showed (see _state)
+var _joy_layer: Control
+var draws := 0                 # full repaints so far (tests)
+
+
+## Repaints the buttons only when something they show has changed.
+func _maybe_redraw(dt: float) -> void:
+	_redraw_acc += dt
+	_refresh_acc += dt
+	if _redraw_acc < REDRAW_EVERY:
+		return
+	_redraw_acc = 0.0
+	var now := _state()
+	if now == _painted and _refresh_acc < REFRESH_EVERY:
+		return
+	_painted = now
+	_refresh_acc = 0.0
+	queue_redraw()
+	_joy_layer.queue_redraw()
+
+
+## Everything the buttons draw that can change without a touch.
+func _state() -> Array:
+	var out := [dead, Settings.controls_opacity, PlayerInput.ads_active, PlayerInput.rift_note, PlayerInput.trap_note]
+	var kit: AbilityKit = kit_provider.call() if kit_provider.is_valid() else null
+	var wc = weapon_provider.call() if weapon_provider.is_valid() else null
+	if wc != null:
+		out.append(wc.current)
+		for sl in wc.slots:
+			out.append("" if sl == null else str(sl.def.get("id", "")))
+	for b in buttons:
+		if not b.shown:
+			out.append(false)
+			continue
+		out.append_array([b.touch, b.active, b.label, b.center, b.r])
+		if kit != null and b.id.begins_with("ab_"):
+			var slot := b.id.substr(3)
+			out.append_array([kit.agent.get("id", ""), kit.can_use(slot), kit.charges.get(slot, 0), ceili(float(kit.recharge_left.get(slot, 0.0)))])
+	if kit != null:
+		out.append_array([kit.ult_points, kit.ult_needed(), kit.unlimited])
+	return out
 var _slot_box: StyleBoxFlat
 
 
@@ -425,10 +479,7 @@ func _process(_dt: float) -> void:
 		_was_dead = dead
 		_set_dead(dead)
 	if dead:
-		_redraw_acc += _dt
-		if _redraw_acc >= REDRAW_EVERY:
-			_redraw_acc = 0.0
-			queue_redraw()
+		_maybe_redraw(_dt)
 		return
 	for b in buttons:
 		if b.id.begins_with("ab_"):
@@ -443,10 +494,7 @@ func _process(_dt: float) -> void:
 		if b.pending and Time.get_ticks_msec() - b.press_ms >= 450:
 			b.pending = false   # held long enough: recall the rift from wherever it is
 			PlayerInput.rift_recall = b.id.substr(3)
-	_redraw_acc += _dt
-	if _redraw_acc >= REDRAW_EVERY:
-		_redraw_acc = 0.0
-		queue_redraw()
+	_maybe_redraw(_dt)
 
 
 var _was_dead := false
@@ -467,6 +515,7 @@ func _set_dead(on: bool) -> void:
 		for b in buttons:
 			set_shown(b.id, bool(_alive_shown.get(b.id, b.shown)) and b.id != "spec_next")
 	queue_redraw()
+	_joy_layer.queue_redraw()
 
 
 ## Weapon slot: rounded box with the gun's silhouette and name; lit when equipped.
@@ -507,23 +556,30 @@ func _draw_slot(b: TButton, a: float, unit: float) -> void:
 		int(maxf(h * 0.2, 8.0)), col)
 
 
-func _draw() -> void:
+## The stick lives on its own layer: it follows the thumb every frame, and used to repaint every button with it.
+func _draw_joystick(on: Control) -> void:
 	var a := Settings.controls_opacity
 	var sz := get_viewport_rect().size
 	var unit := sz.y / 720.0
 	# Joystick
 	if _joy_touch != -1:
 		var max_r := 90.0 * unit
-		draw_circle(_joy_origin, max_r, Color(1, 1, 1, 0.08 * a / 0.55))
-		draw_arc(_joy_origin, max_r, 0, TAU, 48, Color(1, 1, 1, 0.35 * a / 0.55), 2.0 * unit, true)
-		draw_arc(_joy_origin, max_r * 0.6, 0, TAU, 40, Color(1, 1, 1, 0.12 * a / 0.55), 1.5 * unit, true)
+		on.draw_circle(_joy_origin, max_r, Color(1, 1, 1, 0.08 * a / 0.55))
+		on.draw_arc(_joy_origin, max_r, 0, TAU, 48, Color(1, 1, 1, 0.35 * a / 0.55), 2.0 * unit, true)
+		on.draw_arc(_joy_origin, max_r * 0.6, 0, TAU, 40, Color(1, 1, 1, 0.12 * a / 0.55), 1.5 * unit, true)
 		var knob := _joy_origin + (_joy_pos - _joy_origin).limit_length(max_r)
-		draw_circle(knob, 34.0 * unit, Color(1, 1, 1, 0.55 * a / 0.55))
+		on.draw_circle(knob, 34.0 * unit, Color(1, 1, 1, 0.55 * a / 0.55))
 	elif not dead:      # spectating: no joystick
 		var hint := Vector2(sz.x * 0.16, sz.y * 0.72)
-		draw_arc(hint, 70.0 * unit, 0, TAU, 48, Color(1, 1, 1, 0.12 * a / 0.55), 2.0 * unit, true)
-		draw_circle(hint, 26.0 * unit, Color(1, 1, 1, 0.12 * a / 0.55))
+		on.draw_arc(hint, 70.0 * unit, 0, TAU, 48, Color(1, 1, 1, 0.12 * a / 0.55), 2.0 * unit, true)
+		on.draw_circle(hint, 26.0 * unit, Color(1, 1, 1, 0.12 * a / 0.55))
 
+
+func _draw() -> void:
+	draws += 1
+	var a := Settings.controls_opacity
+	var sz := get_viewport_rect().size
+	var unit := sz.y / 720.0
 	for b in buttons:
 		if not b.shown:
 			continue

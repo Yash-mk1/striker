@@ -9,11 +9,14 @@ const SPARKS := 14
 const PUFFS := 10
 const HOLES := 48
 
-var _tracer_mesh: BoxMesh
-var _quad_hole: QuadMesh
-var _quad_spark: QuadMesh
+const ATLAS := "res://assets/textures/fx/gun_fx.png"    # tools/art/make_gun_fx.py
+var _tracer_mesh: ArrayMesh
+var _hole_meshes: Array[ArrayMesh] = []
+var _flash_meshes: Array[ArrayMesh] = []    # four stars, each with the flame tongue along the barrel
+var _spark_mesh: ArrayMesh
+var _pops: Array[MeshInstance3D] = []       # white-hot pop where a bullet lands
+var _pop_i := 0
 var _quad_puff: QuadMesh
-var _quad_flash := {}                       # size -> QuadMesh (a few distinct sizes)
 var _tracers: Array = []                    # free + busy nodes
 var _tracer_busy: Array = []                # [{node, a, b, t, dur}]
 var _tracer_free: Array = []
@@ -33,13 +36,15 @@ var _dust_i := 0
 var _shell_mm: MultiMesh                    # every brass casing in the scene: one draw call
 var _shells: Array = []                     # active casings [{pos, vel, rot, spin, t, size, slot}]
 var _shell_free: Array = []
-const SHELLS := 14
+const SHELLS := 20
+const POPS := 8
 const SMOKES := 6
 const DUSTS := 8
 
 static var _mats_ready := false
 static var m_tracer: StandardMaterial3D
 static var m_flash: StandardMaterial3D
+static var m_pop: StandardMaterial3D
 static var m_hole: StandardMaterial3D
 static var m_spark: StandardMaterial3D
 static var m_puff: StandardMaterial3D
@@ -62,7 +67,7 @@ static func of(world: Node) -> EffectsPool:
 	return p
 
 
-## Small procedural textures (made once): a spiky muzzle star, a round scorched bullet hole, a soft round blob.
+## A soft round blob, drawn once.
 static func _tex(kind: String) -> ImageTexture:
 	if _textures.has(kind):
 		return _textures[kind]
@@ -73,23 +78,8 @@ static func _tex(kind: String) -> ImageTexture:
 			var dx := (float(x) + 0.5) / n * 2.0 - 1.0
 			var dy := (float(y) + 0.5) / n * 2.0 - 1.0
 			var r := sqrt(dx * dx + dy * dy)
-			var ang := atan2(dy, dx)
 			var c := Color(1, 1, 1, 0)
-			match kind:
-				"flash":
-					var core := exp(-r * r * 12.0)
-					var star := pow(absf(cos(ang * 2.5 + 0.4)), 12.0) * pow(clampf(1.0 - r, 0.0, 1.0), 1.4) * 0.95
-					var side := pow(absf(cos(ang * 1.0)), 30.0) * pow(clampf(1.0 - r, 0.0, 1.0), 1.2) * 0.5
-					var a := clampf(core + star + side, 0.0, 1.0)
-					c = Color(1.0, 0.72 + 0.28 * core, 0.35 + 0.65 * core, a)
-				"hole":
-					var jitter := 1.0 + 0.16 * sin(ang * 5.0 + 1.0) + 0.1 * sin(ang * 9.0 + 2.0)
-					var rr := r / jitter
-					var a := 0.95 if rr < 0.2 else (0.55 * (1.0 - smoothstep(0.2, 0.9, rr)))
-					c = Color(0.04, 0.035, 0.03, a)
-				_:
-					var a := pow(clampf(1.0 - r, 0.0, 1.0), 2.0)
-					c = Color(1, 1, 1, a)
+			c = Color(1, 1, 1, pow(clampf(1.0 - r, 0.0, 1.0), 2.0))
 			img.set_pixel(x, y, c)
 	var t := ImageTexture.create_from_image(img)
 	_textures[kind] = t
@@ -104,29 +94,33 @@ static func _mats() -> void:
 	m_tracer.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m_tracer.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m_tracer.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m_tracer.albedo_color = Color(1.0, 0.85, 0.55, 0.55)
+	m_tracer.albedo_texture = load(ATLAS)
+	m_tracer.albedo_color = Color(2.2, 1.9, 1.5, 0.8)       # above 1: picked up by the glow pass
 	m_tracer.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m_flash = StandardMaterial3D.new()
 	m_flash.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m_flash.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m_flash.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m_flash.albedo_color = Color(1.0, 0.85, 0.6, 1.0)
-	m_flash.albedo_texture = _tex("flash")
-	m_flash.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m_flash.albedo_color = Color(1.8, 1.6, 1.4, 1.0)
+	m_flash.albedo_texture = load(ATLAS)
+	m_flash.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m_pop = m_flash.duplicate()
+	m_pop.no_depth_test = false
+	m_pop.render_priority = 0
 	m_flash.no_depth_test = true
 	m_flash.render_priority = 10
 	m_hole = StandardMaterial3D.new()
 	m_hole.albedo_color = Color(1, 1, 1, 1)
-	m_hole.albedo_texture = _tex("hole")
+	m_hole.albedo_texture = load(ATLAS)
 	m_hole.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m_hole.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m_hole.roughness = 0.95
 	m_spark = StandardMaterial3D.new()
 	m_spark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m_spark.albedo_color = Color(1.0, 0.8, 0.45)
-	m_spark.albedo_texture = _tex("soft")
+	m_spark.albedo_color = Color(2.6, 2.3, 2.0)
+	m_spark.albedo_texture = load(ATLAS)
+	m_spark.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m_spark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m_spark.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m_spark.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m_spark.vertex_color_use_as_albedo = true
 	m_puff = StandardMaterial3D.new()
 	m_puff.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -149,23 +143,16 @@ static func _mats() -> void:
 
 func _ready() -> void:
 	_mats()
-	_tracer_mesh = BoxMesh.new()
-	_tracer_mesh.size = Vector3(0.012, 0.012, 1.0)
-	_quad_hole = QuadMesh.new()
-	_quad_hole.size = Vector2(0.11, 0.11)
-	_quad_spark = QuadMesh.new()
-	_quad_spark.size = Vector2(0.035, 0.035)
+	_tracer_mesh = _strips(Rect2(0.5, 0.25, 0.5, 0.25), 0.05, -0.5, 0.5, Vector3.FORWARD)
+	_spark_mesh = _strips(Rect2(0.5, 0.25, 0.5, 0.25), 0.016, -0.06, 0.06, Vector3.UP)
+	for k in 4:
+		_hole_meshes.append(_card(Rect2(k * 0.25, 0.5, 0.25, 0.25), 0.15))
+		_flash_meshes.append(_flash_mesh(k))
 	_quad_puff = QuadMesh.new()
 	_quad_puff.size = Vector2(0.07, 0.07)
 	_shell_mm = MultiMesh.new()
 	_shell_mm.transform_format = MultiMesh.TRANSFORM_3D
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.0045
-	cm.bottom_radius = 0.0048
-	cm.height = 0.022
-	cm.radial_segments = 6
-	cm.rings = 0
-	_shell_mm.mesh = cm
+	_shell_mm.mesh = _casing_mesh()
 	_shell_mm.instance_count = SHELLS
 	for i in SHELLS:
 		_shell_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
@@ -176,6 +163,51 @@ func _ready() -> void:
 	smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	smi.custom_aabb = AABB(Vector3(-300, -10, -300), Vector3(600, 60, 600))
 	add_child(smi)
+
+
+## Two crossed strips along `axis` showing one atlas region (its left edge at `from`, right edge at `to`).
+static func _strips(uv: Rect2, width: float, from: float, to: float, axis: Vector3, st: SurfaceTool = null) -> ArrayMesh:
+	var own := st == null
+	if own:
+		st = SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var side := Vector3.RIGHT
+	for s in [side, axis.cross(side)]:
+		var w: Vector3 = s * width * 0.5
+		_quad(st, [axis * from - w, axis * to - w, axis * to + w, axis * from + w], uv, (s as Vector3).cross(axis))
+	return st.commit() if own else null
+
+
+static func _card(uv: Rect2, size: float, st: SurfaceTool = null) -> ArrayMesh:
+	var own := st == null
+	if own:
+		st = SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var h := size * 0.5
+	_quad(st, [Vector3(-h, -h, 0), Vector3(h, -h, 0), Vector3(h, h, 0), Vector3(-h, h, 0)], uv, Vector3.BACK)
+	return st.commit() if own else null
+
+
+static func _quad(st: SurfaceTool, p: Array, uv: Rect2, n: Vector3) -> void:
+	var e := 0.002
+	var u0 := uv.position.x + e
+	var u1 := uv.end.x - e
+	var v0 := uv.position.y + e
+	var v1 := uv.end.y - e
+	var t := [Vector2(u0, v1), Vector2(u1, v1), Vector2(u1, v0), Vector2(u0, v0)]
+	for i in [0, 2, 1, 0, 3, 2]:
+		st.set_normal(n)
+		st.set_uv(t[i])
+		st.add_vertex(p[i])
+
+
+## The star faces back at the shooter, the flame tongue runs out along the barrel (-Z). 1 unit = the star's width.
+static func _flash_mesh(k: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_card(Rect2(k * 0.25, 0.0, 0.25, 0.25), 1.0, st)
+	_strips(Rect2(0.0, 0.25, 0.5, 0.25), 0.55, 0.0, 1.25, Vector3.FORWARD, st)
+	return st.commit()
 
 
 func _process(dt: float) -> void:
@@ -239,7 +271,6 @@ func hole(pos: Vector3, normal: Vector3) -> MeshInstance3D:
 	var h: MeshInstance3D
 	if _holes.size() < HOLES:
 		h = MeshInstance3D.new()
-		h.mesh = _quad_hole
 		h.material_override = m_hole
 		h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(h)
@@ -249,33 +280,89 @@ func hole(pos: Vector3, normal: Vector3) -> MeshInstance3D:
 		_hole_i = (_hole_i + 1) % HOLES
 	h.visible = true
 	var up := Vector3.UP if absf(normal.dot(Vector3.UP)) < 0.98 else Vector3.FORWARD
+	h.mesh = _hole_meshes[randi() % 4]
 	h.look_at_from_position(pos + normal * 0.004, pos - normal, up)
+	h.rotate_object_local(Vector3.BACK, randf() * TAU)
+	h.scale = Vector3.ONE * randf_range(0.8, 1.15)
 	return h
 
 
-func sparks(pos: Vector3, normal: Vector3) -> void:
+## What a bullet does depends on what it hit: metal throws long sparks, wood splinters, stone puffs dust.
+func impact(pos: Vector3, normal: Vector3, surface: String) -> void:
+	hole(pos, normal)
+	match surface:
+		"metal":
+			sparks(pos, normal, 1.5, Color(1.0, 0.9, 0.7))
+			pop(pos, normal, 0.24)
+		"wood":
+			sparks(pos, normal, 0.7, Color(0.07, 0.045, 0.025))
+			dust(pos, normal, Color(0.5, 0.36, 0.22, 0.5))
+		_:
+			sparks(pos, normal, 0.8, Color(1.0, 0.72, 0.4))
+			pop(pos, normal, 0.13)
+			dust(pos, normal)
+
+
+func pop(pos: Vector3, normal: Vector3, size: float) -> void:
+	var q: MeshInstance3D
+	if _pops.size() < POPS:
+		q = MeshInstance3D.new()
+		q.material_override = m_pop
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(q)
+		_pops.append(q)
+	else:
+		q = _pops[_pop_i]
+		_pop_i = (_pop_i + 1) % POPS
+	q.mesh = _flash_meshes[randi() % 4]
+	var up := Vector3.UP if absf(normal.dot(Vector3.UP)) < 0.98 else Vector3.FORWARD
+	q.look_at_from_position(pos + normal * 0.02, pos + normal, up)       # flame tongue points off the wall
+	q.scale = Vector3.ONE * size * randf_range(0.8, 1.2)
+	q.visible = true
+	_show_flash(q, 0.05)
+
+
+## Switches `q` off after `t` seconds (a gun firing again before that just restarts the clock).
+func _show_flash(q: Node3D, t: float) -> void:
+	for f in _flashes:
+		if is_same(f.node, q):
+			f.t = t
+			return
+	_flashes.append({"node": q, "t": t})
+
+
+func sparks(pos: Vector3, normal: Vector3, power := 1.0, tint := Color(1.0, 0.8, 0.5)) -> void:
 	var p: CPUParticles3D
 	if _sparks.size() < SPARKS:
 		p = CPUParticles3D.new()
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # particles never need the shadow pass
 		p.emitting = false
 		p.one_shot = true
-		p.amount = 8
-		p.lifetime = 0.25
+		p.amount = 10
+		p.lifetime = 0.3
 		p.explosiveness = 1.0
 		p.spread = 35.0
 		p.initial_velocity_min = 2.0
 		p.initial_velocity_max = 5.0
 		p.gravity = Vector3(0, -9.8, 0)
 		p.scale_amount_min = 0.5
-		p.scale_amount_max = 1.0
-		p.mesh = _quad_spark
+		p.scale_amount_max = 1.2
+		p.particle_flag_align_y = true       # streaks point the way they fly
+		p.spread = 48.0
+		var fade := Gradient.new()
+		fade.set_color(0, Color(1, 1, 1, 1))
+		fade.set_color(1, Color(1, 0.45, 0.2, 0))
+		p.color_ramp = fade
+		p.mesh = _spark_mesh
 		p.material_override = m_spark
 		add_child(p)
 		_sparks.append(p)
 	else:
 		p = _sparks[_spark_i]
 		_spark_i = (_spark_i + 1) % SPARKS
+	p.initial_velocity_min = 2.0 * power
+	p.initial_velocity_max = 6.5 * power
+	p.color = tint
 	p.direction = normal
 	p.global_position = pos + normal * 0.02
 	p.restart()
@@ -322,17 +409,12 @@ func muzzle_flash(parent: Node3D, local_pos: Vector3, suppressed: bool, size_mul
 		q.visible = false
 		parent.add_child(q)
 		parent.set_meta("fx_flash", q)
-	var size := (0.06 if suppressed else 0.13) * size_mult
-	var key := snappedf(size, 0.0001)
-	if not _quad_flash.has(key):
-		var qm := QuadMesh.new()
-		qm.size = Vector2(size, size)
-		_quad_flash[key] = qm
-	q.mesh = _quad_flash[key]
+	q.mesh = _flash_meshes[randi() % 4]
+	q.scale = Vector3.ONE * (0.06 if suppressed else 0.13) * size_mult * randf_range(0.8, 1.2)
 	q.position = local_pos
 	q.rotation.z = randf() * TAU
 	q.visible = true
-	_flashes.append({"node": q, "t": 0.035})
+	_show_flash(q, 0.04)
 	if not suppressed:
 		if _light == null:
 			_light = OmniLight3D.new()
@@ -352,7 +434,7 @@ func muzzle_flash(parent: Node3D, local_pos: Vector3, suppressed: bool, size_mul
 func smoke(pos: Vector3, dir: Vector3) -> void:
 	var p: CPUParticles3D
 	if _smokes.size() < SMOKES:
-		p = _soft_burst(4, 0.75, 20.0, 0.15, 0.5, m_smoke, 0.1, 3.2, Color(0.82, 0.82, 0.85, 0.34))
+		p = _soft_burst(3, 0.6, 24.0, 0.2, 0.7, m_smoke, 0.08, 2.6, Color(0.6, 0.6, 0.63, 0.13))   # thin: it hangs right where you aim
 		p.gravity = Vector3(0, 0.25, 0)
 		_smokes.append(p)
 	else:
@@ -365,7 +447,7 @@ func smoke(pos: Vector3, dir: Vector3) -> void:
 
 
 ## Plaster dust kicked up where a bullet lands.
-func dust(pos: Vector3, normal: Vector3) -> void:
+func dust(pos: Vector3, normal: Vector3, tint := Color(0.82, 0.74, 0.62, 0.42)) -> void:
 	var p: CPUParticles3D
 	if _dusts.size() < DUSTS:
 		p = _soft_burst(5, 0.55, 65.0, 0.3, 1.1, m_dust, 0.1, 2.6, Color(0.82, 0.74, 0.62, 0.42))
@@ -374,10 +456,33 @@ func dust(pos: Vector3, normal: Vector3) -> void:
 	else:
 		p = _dusts[_dust_i]
 		_dust_i = (_dust_i + 1) % DUSTS
+	p.color_ramp.set_color(0, tint)
+	p.color_ramp.set_color(1, Color(tint, 0.0))
 	p.direction = normal
 	p.global_position = pos + normal * 0.03
 	p.restart()
 	p.emitting = true
+
+
+## A bottleneck cartridge case turned on a lathe: rim, groove, body, shoulder, open neck.
+static func _casing_mesh() -> ArrayMesh:
+	var prof := [[0.0, 0.0], [0.0058, 0.0], [0.0058, 0.0016], [0.0046, 0.0026], [0.0058, 0.004], [0.0055, 0.024],
+		[0.0038, 0.028], [0.0038, 0.034], [0.0028, 0.034], [0.0028, 0.026]]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seg := 8
+	for i in prof.size() - 1:
+		var d := Vector2(prof[i + 1][0] - prof[i][0], prof[i + 1][1] - prof[i][1]).normalized()
+		for k in seg:
+			var v := []
+			for c in [[i, k], [i, k + 1], [i + 1, k + 1], [i + 1, k]]:
+				var an: float = TAU * float(c[1]) / seg
+				var out := Vector3(cos(an), 0, sin(an))
+				v.append([out * d.y + Vector3.DOWN * d.x, out * float(prof[c[0]][0]) + Vector3.UP * (float(prof[c[0]][1]) - 0.017)])
+			for t in [0, 1, 2, 0, 2, 3]:
+				st.set_normal(v[t][0])
+				st.add_vertex(v[t][1])
+	return st.commit()
 
 
 func _soft_burst(amount: int, life: float, spread: float, v_min: float, v_max: float, mat: Material, size: float,
@@ -464,6 +569,7 @@ static func warm_up(cam: Camera3D) -> void:
 	pool.tracer(at.call(corner), at.call(corner + Vector3(0.2, 0, -1.0)))
 	var warm_hole := pool.hole(at.call(corner), cam.global_transform.basis.z)
 	pool.sparks(at.call(corner), cam.global_transform.basis.z)
+	pool.pop(at.call(corner), cam.global_transform.basis.z, 0.02)
 	pool.puff(at.call(corner), cam.global_transform.basis.z)
 	pool.smoke(at.call(corner), cam.global_transform.basis.z)
 	pool.dust(at.call(corner), cam.global_transform.basis.z)

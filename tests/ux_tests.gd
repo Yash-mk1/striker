@@ -818,12 +818,25 @@ func _training_tests() -> void:
 	var p: Player = rs.player
 	# Facility look: textured panels, gantry, skyline (Medium/High), flat grid on Low.
 	var dress: Node = rs.map.find_child("RangeDressing", false, false)
-	check(dress != null and int(rs.map.dressing_stats.get("dress_meshes", 0)) >= 6,
+	check(dress != null and int(rs.map.dressing_stats.get("dress_meshes", 0)) >= 5,
 		"the range is dressed (%d merged meshes)" % int(rs.map.dressing_stats.get("dress_meshes", 0)))
 	if Settings.quality >= 1:
 		var fm: Material = RangeDressing.material("floor")
 		check(fm is ShaderMaterial and (fm as ShaderMaterial).shader == RangeDressing.FACILITY, "range surfaces use the textured facility shader")
 		check(dress.find_child("Dress_tower", false, false) != null, "a skyline stands beyond the walls")
+	if Settings.quality >= 1:
+		check(rs.map._crates.size() >= 10 and rs.map.find_child("detail__cover3*", true, false) != null, "range crates and ledges use the match maps' props (%d crates)" % rs.map._crates.size())
+	# Bullet impacts know what they hit, and the pools never grow past their caps.
+	var crate: Array = rs.map._crates[0]
+	check(FoundryCover.surface_at(crate[0] + Vector3(0, 0, crate[1].z * 0.5)) == "wood", "a crate is wood")
+	check(FoundryCover.surface_at(Vector3(RangeMap.LEDGES[0][0], 1.4, RangeMap.LEDGES[0][1] + 1.5)) == "metal", "a teleport ledge is metal")
+	check(FoundryCover.surface_at(Vector3(0, 3, 24.5)) == "stone", "an outer wall is stone")
+	for k in 60:
+		for sf in ["stone", "wood", "metal"]:
+			EffectsPool.of(rs).impact(Vector3(0, 1, 0), Vector3.UP, sf)
+	var fxp := EffectsPool.of(rs)
+	check(fxp._holes.size() <= EffectsPool.HOLES and fxp._sparks.size() <= EffectsPool.SPARKS and fxp._pops.size() <= EffectsPool.POPS
+		and fxp._flashes.size() <= EffectsPool.POPS + 8, "180 impacts reuse the same nodes (%d holes, %d pops)" % [fxp._holes.size(), fxp._pops.size()])
 	check(RangeDressing.material("") == null, "unknown surface ids keep the flat material")
 	# Height barrier: chain Highglide as fast as you like, you never get above it.
 	var start := p.global_position

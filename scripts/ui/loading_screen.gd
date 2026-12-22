@@ -314,6 +314,22 @@ func _set_stage(text: String, progress: float) -> void:
 	_progress = maxf(_progress, progress)
 
 
+## Guns are merged and ability textures drawn the first time they are needed, which used to freeze a frame in the
+## middle of a fight. Do all of it here, one piece per frame. Both are kept, so only the first match pays.
+static var warmed := false
+
+
+func _warm_first_uses(tree: SceneTree) -> void:
+	if warmed:
+		return
+	_set_stage("PREPARING EFFECTS", 0.72)
+	await ModelFactory.prewarm(tree)
+	for kind in Vfx.KINDS:
+		Vfx.tex(kind)
+		await tree.process_frame
+	warmed = true
+
+
 func _run() -> void:
 	var tree := get_tree()
 	await tree.process_frame        # let the screen draw once before any work
@@ -378,6 +394,8 @@ func _run() -> void:
 		for p in list:
 			if p != _target and not p in _skipped and ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_LOADED:
 				warm.append(ResourceLoader.load_threaded_get(p))
+	if _target.ends_with("match.tscn") or _target.ends_with("range.tscn"):
+		await _warm_first_uses(tree)
 	_set_stage("OPENING THE MENU" if _startup else "BUILDING THE MAP", 0.75)
 	await tree.process_frame        # draw the new label before the scene builds (that call blocks)
 	await tree.process_frame

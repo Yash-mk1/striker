@@ -206,5 +206,69 @@ func _ready() -> void:
 
 	Settings.map_batching = false
 	Settings.occlusion_culling = false
+	print("-- the touch overlay only repaints when something on it changed")
+	var tc := TouchControls.new()
+	add_child(tc)
+	for k in 20:
+		await get_tree().process_frame
+	tc._maybe_redraw(0.04)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	tc._refresh_acc = -100.0          # keep the half-second safety repaint out of the count
+	tc._maybe_redraw(0.04)
+	await get_tree().process_frame
+	var idle := tc.draws
+	for k in 10:
+		tc._maybe_redraw(0.04)
+		await get_tree().process_frame
+	check(tc.draws == idle, "idle: no repaint in 10 checks")
+	tc._joy_touch = 5
+	tc._joy_origin = Vector2(200, 500)
+	for k in 10:
+		var d := InputEventScreenDrag.new()
+		d.index = 5
+		d.position = Vector2(200 + k * 5, 500)
+		tc._on_drag(d)
+		await get_tree().process_frame
+	check(tc.draws == idle and PlayerInput.move.length() > 0.1, "moving the stick does not repaint the buttons")
+	PlayerInput.ads_active = not PlayerInput.ads_active
+	tc._maybe_redraw(0.04)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(tc.draws == idle + 1, "a changed button repaints once")
+	PlayerInput.reset()
+	tc.queue_free()
+	print("-- first uses are paid behind the loading screen")
+	var ls := LoadingScreen.new()
+	LoadingScreen.warmed = false
+	ls._status = Label.new()
+	ls._root = Control.new()
+	await ls._warm_first_uses(get_tree())
+	var t0 := Time.get_ticks_usec()
+	for kind in Vfx.KINDS:
+		Vfx.tex(kind)
+	for id in GameData.weapons:
+		ModelFactory.weapon_for(GameData.weapon(id)).free()
+	check(LoadingScreen.warmed and Time.get_ticks_usec() - t0 < 40000, "every gun and ability texture is ready (%.1f ms for all)" % ((Time.get_ticks_usec() - t0) / 1000.0))
+	var same := true
+	var paint := true
+	for id in GameData.weapons:
+		var def: Dictionary = GameData.weapon(id)
+		var g1 := ModelFactory.weapon_for(def)
+		var g2 := ModelFactory.weapon_for(def)
+		var m1 := g1.find_children("*", "MeshInstance3D", true, false)
+		var m2 := g2.find_children("*", "MeshInstance3D", true, false)
+		same = same and not m1.is_empty() and m1.size() == m2.size() and (m1[0] as MeshInstance3D).mesh == (m2[0] as MeshInstance3D).mesh
+		var gmat := (m2[0] as MeshInstance3D).mesh.surface_get_material(0) as StandardMaterial3D
+		if gmat and gmat.has_meta("tamed") and gmat.albedo_texture:
+			paint = paint and is_equal_approx(gmat.albedo_color.r, ModelFactory.GUN_ALBEDO)
+		g1.free()
+		g2.free()
+	check(same, "copies of a gun share one mesh")
+	check(paint, "building a gun again does not darken its paint")
+	ls._status.free()
+	ls._root.free()
+	ls.free()
+
 	print("==== %d passed, %d failed ====" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)

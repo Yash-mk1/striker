@@ -132,7 +132,9 @@ func build() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		proto_visuals.append(mi)
+	FoundryCover.clear_solids()
 	for c in COVER:
+		FoundryCover.register(c)
 		var mat: Material = _mats["crate"] if c[3] < 2.5 else _mats["wall_dark"]
 		var csize := Vector3(c[2], c[3], c[4])
 		var cbody := WorldStyle.static_box(self, Vector3(c[0], c[3] * 0.5, c[1]), csize, mat)
@@ -142,6 +144,7 @@ func build() -> void:
 			Perch.tag(cbody, csize)
 	# Ledges Vatic and Deon can teleport onto (on each site and in each back path to a site).
 	for pr in PERCHES:
+		FoundryCover.add_solid(Vector3(pr[0], PERCH_SIZE.y * 0.5, pr[1]), PERCH_SIZE, "metal")
 		var ledge := Perch.make(self, Vector2(pr[0], pr[1]), PERCH_SIZE)
 		if not plain and Settings.quality >= 1:      # FoundryCover builds a container shell round it
 			(ledge.get_node("PerchBody") as MeshInstance3D).scale = Vector3(0.955, 1.0, 0.955)

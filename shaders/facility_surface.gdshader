@@ -21,6 +21,11 @@ uniform float skirt = 0.25;            // darkening of the lowest 0.9 m of walls
 uniform vec4 glow_color : source_color = vec4(0.2, 0.85, 1.0, 1.0);
 uniform float glow_energy = 0.0;       // > 0: every 2nd panel seam glows
 uniform float variation = 0.07;
+// Painted floor zones (x0, z0, x1, z1), drawn into the ground itself. They used to be 8 mm slabs lying on it,
+// whose shadow and depth flickered with every camera move.
+uniform vec4 zone_a = vec4(0.0);
+uniform vec4 zone_b = vec4(0.0);
+uniform vec4 zone_color : source_color = vec4(0.2, 0.225, 0.27, 1.0);
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -68,7 +73,13 @@ void fragment() {
 	float pv = (hash(floor(cell)) - 0.5) * variation;
 
 	float lum = dot(tex, vec3(0.299, 0.587, 0.114));
-	vec3 tinted = mix(base_color.rgb * (0.55 + lum * 0.9), tex * base_color.rgb * 1.6, tex_keep * 0.5);
+	vec3 base = base_color.rgb;
+	if (an.y > 0.5) {
+		vec2 ia = step(zone_a.xy, wpos.xz) * step(wpos.xz, zone_a.zw);
+		vec2 ib = step(zone_b.xy, wpos.xz) * step(wpos.xz, zone_b.zw);
+		base = mix(base, zone_color.rgb, max(ia.x * ia.y, ib.x * ib.y));
+	}
+	vec3 tinted = mix(base * (0.55 + lum * 0.9), tex * base * 1.6, tex_keep * 0.5);
 	vec3 col = tinted * (1.0 + pv);
 	col *= 1.0 - seam * seam_dark;
 	if (an.y < 0.5) {

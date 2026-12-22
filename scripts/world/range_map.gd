@@ -8,6 +8,9 @@ const SURFACE_SHADER := preload("res://shaders/proto_surface.gdshader")
 ## Height barrier: your feet can't rise above this (chained Highglides used to leave the map).
 ## Eyes stay under the 6 m outer walls, and there is still room to jump on the 3.1 m platform.
 const HEIGHT_LIMIT := 4.0
+const LEDGES := [[-12.0, -2.0], [12.0, -10.0], [-30.0, -28.0], [30.0, -40.0]]
+const LEDGE_SIZE := Vector3(3.0, 2.8, 3.0)
+const SURFACE_OF := {"wood": "wood", "crate": "wood", "metal": "metal", "dark": "metal"}
 
 var player_spawn := Transform3D(Basis(), Vector3(0, 0.05, 4))
 var lane_bots: Array[TrainingBot] = []
@@ -17,9 +20,11 @@ var sun: DirectionalLight3D
 
 var _mats: Dictionary = {}
 var dressing_stats: Dictionary = {}
+var _crates: Array = []            # [centre, size] of every wooden crate box, for FoundryCover.build_range
 
 
 func build() -> void:
+	FoundryCover.clear_solids()
 	_environment()
 	_materials()
 
@@ -33,8 +38,11 @@ func build() -> void:
 
 	_spawn_area()
 	# Ledges to practise Foresight and Zap Rift on: you can only get up there by teleporting.
-	for pr in [[-12.0, -2.0], [12.0, -10.0], [-30.0, -28.0], [30.0, -40.0]]:
-		Perch.make(self, Vector2(pr[0], pr[1]), Vector3(3.0, 2.8, 3.0))
+	for pr in LEDGES:
+		var ledge := Perch.make(self, Vector2(pr[0], pr[1]), LEDGE_SIZE)
+		FoundryCover.add_solid(Vector3(pr[0], LEDGE_SIZE.y * 0.5, pr[1]), LEDGE_SIZE, "metal")
+		if Settings.quality >= 1:
+			(ledge.get_node("PerchBody") as MeshInstance3D).scale = Vector3(0.96, 1.0, 0.96)
 	_spray_wall()
 	_lanes()
 	_penetration_section()
@@ -42,6 +50,8 @@ func build() -> void:
 	_platform()
 	_decor()
 	dressing_stats = RangeDressing.build(self, _mats)
+	if Settings.quality >= 1:
+		FoundryCover.build_range(self, _crates, LEDGES, LEDGE_SIZE)
 
 
 # --- Environment ------------------------------------------------------------------
@@ -143,7 +153,14 @@ func _box(pos: Vector3, size: Vector3, mat_key: String, penetrable := false, rot
 	bm.size = size
 	mi.mesh = bm
 	mi.material_override = _mats[mat_key]
-	body.add_child(mi)
+	if SURFACE_OF.has(mat_key):
+		FoundryCover.add_solid(pos, size, SURFACE_OF[mat_key])
+	if mat_key == "crate":
+		_crates.append([pos, size])
+	if mat_key == "crate" and Settings.quality >= 1:
+		mi.free()                      # FoundryCover builds the crates (merged, one mesh per material)
+	else:
+		body.add_child(mi)
 	if penetrable:
 		body.set_meta("penetrable", true)
 	add_child(body)
@@ -203,7 +220,7 @@ func _lanes() -> void:
 	for i in distances.size():
 		var d: int = distances[i]
 		var z := 4.0 - d
-		_box(Vector3(-4, 0.01, z), Vector3(18, 0.02, 0.15), "accent2")
+		_box(Vector3(-4, 0.015, z), Vector3(17.5, 0.03, 0.15), "accent2")
 		_label("%d m" % d, Vector3(-12.5, 0.03, z + 0.6), 90, Color(1, 1, 1, 0.9))
 		for x in [-10.0, -6.0, -2.0, 2.0]:
 			var b := _bot(Vector3(x, 0.0, z - 0.8), TrainingBot.Mode.STATIONARY, "Bot %dm" % d)
@@ -296,4 +313,4 @@ func _decor() -> void:
 	_box(Vector3(-44.45, 0.5, -20), Vector3(0.1, 0.25, 90), "accent")
 	# Stacked crates scattered
 	for c in [Vector3(12, 0.6, 8), Vector3(13.3, 0.6, 8), Vector3(12.6, 1.8, 8), Vector3(-38, 0.6, -40), Vector3(36, 0.6, 14)]:
-		_box(c, Vector3(1.2, 1.2, 1.2), "crate", false, randf_range(-8, 8))
+		_box(c, Vector3(1.2, 1.2, 1.2), "crate")

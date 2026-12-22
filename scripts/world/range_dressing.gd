@@ -23,7 +23,6 @@ const SURFACES := {
 	"concrete": ["concrete_wall_003", Color(0.56, 0.57, 0.6), 2.0, 0.3, 0.0, 0.0, 1.0, 0.6],
 	"crate": ["painted_metal_shutter", Color(0.38, 0.46, 0.36), 9.0, 0.6, 0.3, 0.0, 0.9, 0.7],
 	"steel": ["metal_plate", Color(0.16, 0.18, 0.22), 9.0, 0.8, 0.8, 0.0, 0.6, 0.3],
-	"lane": ["concrete_floor_painted", Color(0.3, 0.33, 0.38), 9.0, 0.3, 0.0, 0.0, 0.8, 0.5],
 }
 
 static var _cache: Dictionary = {}
@@ -49,6 +48,9 @@ static func material(id: String) -> Material:
 	m.set_shader_parameter("rough_scale", s[6])
 	m.set_shader_parameter("tex_keep", s[7])
 	m.set_shader_parameter("glow_color", CYAN)
+	if id == "floor":        # shooting lanes and the duel arena
+		m.set_shader_parameter("zone_a", Vector4(-12.8, -44.0, 4.8, 2.0))
+		m.set_shader_parameter("zone_b", Vector4(15.7, -35.3, 40.3, -4.7))
 	_cache[id] = m
 	return m
 
@@ -110,7 +112,6 @@ func commit() -> int:
 static func build(map: Node3D, mats: Dictionary) -> Dictionary:
 	var all := mats.duplicate()
 	all["steel"] = material("steel") if Settings.quality >= 1 else mats["dark"]
-	all["lane"] = material("lane") if Settings.quality >= 1 else mats["dark"]
 	var tower := ShaderMaterial.new()
 	tower.shader = preload("res://shaders/city_tower.gdshader")
 	all["tower"] = tower
@@ -184,15 +185,13 @@ func _gantry() -> void:
 
 ## Painted lanes between the dividers, cyan lane edges, the spawn pad border.
 func _floor_paint() -> void:
-	box("lane", Vector3(-4, 0.004, -21), Vector3(17.6, 0.008, 46))
 	for x in [-12.75, 4.75]:
-		box("glow", Vector3(x, 0.012, -21), Vector3(0.05, 0.01, 46))
+		box("glow", Vector3(x, 0.015, -21), Vector3(0.05, 0.03, 46))
 	for e in [[Vector3(0, 0.13, 1.0), Vector3(8.2, 0.02, 0.1)], [Vector3(0, 0.13, 7.0), Vector3(8.2, 0.02, 0.1)],
 			[Vector3(-4.05, 0.13, 4), Vector3(0.1, 0.02, 6.1)], [Vector3(4.05, 0.13, 4), Vector3(0.1, 0.02, 6.1)]]:
 		box("glow_warm", e[0], e[1])
 	# Duel arena: floor ring line and a dark pad
-	box("lane", Vector3(28, 0.004, -20), Vector3(24.6, 0.008, 30.6))
-	box("glow", Vector3(28, 0.012, -20), Vector3(8.0, 0.01, 0.06))
+	box("glow", Vector3(28, 0.015, -20), Vector3(8.0, 0.03, 0.06))
 
 
 const TOWER_TINTS := [Color(0.62, 0.5, 0.42), Color(0.46, 0.5, 0.58), Color(0.7, 0.64, 0.56), Color(0.4, 0.36, 0.4), Color(0.56, 0.42, 0.36)]

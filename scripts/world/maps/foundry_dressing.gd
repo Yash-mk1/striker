@@ -38,7 +38,8 @@ const TINT := {
 	"concrete_wall_003": Color(0.68, 0.66, 0.64), "painted_plaster_wall": Color(0.86, 0.84, 0.8),
 	"concrete_floor_worn_001": Color(0.78, 0.76, 0.74), "red_brick_03": Color(0.9, 0.86, 0.84),
 	"marble_01": Color(0.92, 0.9, 0.86), "corrugated_iron": Color(0.82, 0.84, 0.86),
-	"stucco_terracotta": Color(0.97, 0.95, 0.94), "stucco_lavender": Color(0.97, 0.97, 1.0),
+	# lavender: pulled from loud violet to a dusty grey-mauve, still clearly the B side
+	"stucco_terracotta": Color(0.97, 0.95, 0.94), "stucco_lavender": Color(1.0, 1.04, 0.79),
 	"stone_blocks": Color(0.88, 0.86, 0.83), "sandstone_tiles": Color(0.84, 0.82, 0.79),
 	"stucco_cream": Color(0.9, 0.86, 0.8), "terracotta_tiles": Color(0.92, 0.9, 0.88), "wood_floor": Color(0.9, 0.88, 0.85),
 }
