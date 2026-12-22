@@ -60,6 +60,11 @@ func _ready() -> void:
 const MENU_FPS := 30
 
 
+## Before the player picks a limit: 90 on phones whose screen can show it, 60 otherwise.
+func default_fps_cap() -> int:
+	return 90 if OS.has_feature("mobile") and DisplayServer.screen_get_refresh_rate() > 85.0 else 60
+
+
 func menu_fps() -> int:
 	if not OS.has_feature("mobile"):
 		return fps_cap
@@ -117,6 +122,7 @@ static func read_log_tail(lines := 200) -> String:
 
 
 func load_settings() -> void:
+	fps_cap = default_fps_cap()
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
 		return

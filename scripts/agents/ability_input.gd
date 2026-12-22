@@ -7,7 +7,7 @@ extends Node
 ## Two abilities are held in the hand first:
 ##  - Flashorb: the button takes the flare out, a left or right swipe throws it curving that way.
 ##  - Zap Rift: the button takes the rift out, a second tap places it.
-##  - Stun Grenade: the button takes the grenade out, a second tap throws it.
+##  - Stun Grenade and Molotov: the button takes it out, a second tap throws it.
 ## FIRE, switching weapon or (Flashorb) a second tap on its button puts the item away.
 
 var player: Player
@@ -123,7 +123,8 @@ func _hold(slot: String, kind: String) -> void:
 	Sfx.play("equip", -8.0, 1.25)
 
 
-func release_held() -> void:
+## thrown: it left the hand, so the arm follows through instead of putting it away.
+func release_held(thrown := false) -> void:
 	if holding == "":
 		return
 	holding = ""
@@ -131,7 +132,10 @@ func release_held() -> void:
 	PlayerInput.held_slot = ""
 	PlayerInput.held_kind = ""
 	if player and player.weapons:
-		player.weapons.set_held("")
+		if thrown:
+			player.weapons.throw_held()
+		else:
+			player.weapons.set_held("")
 
 
 func _deny(text: String) -> void:
@@ -209,10 +213,10 @@ func _pressed(slot: String, drone_active: bool) -> void:
 		else:
 			_hold(slot, "trap")
 		return
-	if type == "stun_grenade":
-		# Stun Grenade: take it out (it sits in your hand), tap again to throw it.
+	if type == "stun_grenade" or str(ab.get("held", "")) == "molotov":
+		# Stun Grenade, Molotov: take it out (it sits in your hand), tap again to throw it.
 		if holding == slot:
-			release_held()
+			release_held(true)
 			_activate(slot, {})
 		else:
 			_hold(slot, str(ab.get("held", "grenade")))

@@ -43,6 +43,9 @@ var _offset_kind := ""
 var aim_pitch := 0.0             # radians, up positive (set by the body)
 var lean := Vector2.ZERO         # radians: x to the right, y forward (set by the body)
 var _kick := 0.0
+var _slash := -1.0              # 0..1 while cutting
+var _slash_side := -1.0
+const SLASH_TIME := 0.42
 var _flinch := Vector2.ZERO
 var _spine0 := -1
 var _neck := -1
@@ -57,6 +60,12 @@ func fire(strength := 1.0) -> void:
 	_kick = minf(_kick + 0.6 * strength, 1.0)
 
 
+## The knife cuts across the body and comes back (cuts take turns, like in first person).
+func slash() -> void:
+	_slash = 0.0
+	_slash_side = -_slash_side
+
+
 ## Hit from `dir` (model space, pointing at the attacker): the torso jerks away.
 func hurt(dir: Vector3) -> void:
 	_flinch = (_flinch + Vector2(dir.x, -dir.z).normalized() * 0.05).limit_length(0.06)
@@ -67,6 +76,10 @@ func _live(sk: Skeleton3D) -> void:
 	var dt := clampf((now - _last_us) / 1e6, 0.0, 0.2) if _last_us > 0 else 0.0
 	_last_us = now
 	_kick *= exp(-dt * 11.0)
+	if _slash >= 0.0:
+		_slash += dt / SLASH_TIME
+		if _slash >= 1.0:
+			_slash = -1.0
 	_flinch *= exp(-dt * 9.0)
 	if _spine0 < 0 or _neck < 0 or _head < 0:
 		return
@@ -160,6 +173,14 @@ func _process_modification() -> void:
 		hold = hold * Basis(Vector3.UP, 0.35) * Basis(Vector3.RIGHT, -0.85)       # blade up and across the body, on guard
 	var gun_xf := Transform3D(hold * _offset.basis, chest_now + (twist if kind == "knife" else hold) * (_offset.origin - chest_rest))
 	gun_xf.origin += gun_xf.basis.z.normalized() * 0.03 * _kick
+	if kind == "knife" and _slash >= 0.0:
+		# Wind up on one side, cut through in front of the chest, return. The character's right is -X.
+		var from := _slash_side
+		var sweep := lerpf(0.0, from, smoothstep(0.0, 0.18, _slash)) if _slash < 0.18 else \
+			(lerpf(from, -from, smoothstep(0.18, 0.5, _slash)) if _slash < 0.5 else lerpf(-from, 0.0, smoothstep(0.6, 1.0, _slash)))
+		var reach := sin(clampf((_slash - 0.1) / 0.5, 0.0, 1.0) * PI)
+		gun_xf.origin += twist * Vector3(sweep * 0.2 + 0.08 * reach, 0.16 * reach, 0.13 * reach)
+		gun_xf.basis = twist * Basis(Vector3.UP, sweep * 0.9) * twist.inverse() * Basis(twist * Vector3.RIGHT, 0.75 * reach) * gun_xf.basis
 	if not _fit.is_empty() and kind != "knife":
 		gun_xf.origin += _short_arms(sk, gun_xf)
 	gun.transform = gun_xf

@@ -153,6 +153,7 @@
         "Q": {
           "name": "Molotov",
           "type": "molly",
+          "held": "molotov",
           "targeting": "throw",
           "price": 250,
           "max": 1,
@@ -164,7 +165,7 @@
             "speed": 20.0,
             "gravity": 9.0
           },
-          "description": "Launch a Molotov that burns the area it lands on."
+          "description": "Take the burning bottle out, tap again to throw it. It shatters where it lands and sets the ground on fire."
         },
         "E": {
           "name": "Smokes",

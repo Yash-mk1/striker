@@ -253,6 +253,17 @@ func _smoke_map_tests() -> void:
 	var far: Dictionary = AbilityWorld.smoke_spot(p.global_position + Vector3(0, 0, -500), p.global_position, ab.params, false)
 	check(absf((far.pos as Vector3).distance_to(Vector3(p.global_position.x, 0, p.global_position.z)) - float(ab.params.range)) < 0.01,
 		"out of range spots are pulled back to the ability's range")
+	tm._points.clear()
+	tm.tap(tm._to_screen(p.global_position + Vector3(0, 0, -10)))
+	check(tm._points.size() == 1, "a tap inside your reach places the smoke")
+	var keep_ability := tm._ability
+	tm._ability = ab.duplicate(true)
+	tm._ability.params.range = 12.0
+	tm.tap(tm._to_screen(p.global_position + Vector3(0, 0, -20)))
+	check(tm._points.size() == 1 and tm._points[0].distance_to(p.global_position) < 11.0, "a tap outside your reach is refused, nothing moves")
+	tm._ability = {"type": "orbital", "params": {"radius": 7.0}}
+	check(tm.reach() == INF, "abilities without a range keep the whole map")
+	tm._ability = keep_ability
 	tm.visible = false
 	p.global_position = keep
 	m.world.clear_all()
@@ -738,9 +749,44 @@ func _round_three_tests() -> void:
 	check(p.weapons.held_kind == "grenade" and stuns.call().is_empty() and p.kit.charges.C == 1, "the first tap puts the grenade in his hand (and it stays there)")
 	PlayerInput.ability_slot = "C"
 	await _wait(3)
-	check(stuns.call().size() == 1 and p.kit.charges.C == 0 and p.weapons.held_kind == "", "the second tap throws it")
-	await _wait(90)
+	check(stuns.call().size() == 1 and p.kit.charges.C == 0 and PlayerInput.held_kind == "", "the second tap throws it")
+	await _wait(24)
+	check(p.weapons.held_kind == "" and p.weapons.held_item == null, "the arm follows through and the gun comes back")
+	await _wait(70)
 	w.clear_all()
+
+	section("Molotov: a bottle in the hand, thrown on a second tap")
+	p.kit.charges.Q = 1
+	var bottles := func() -> Array:
+		return w.effects.values().filter(func(e): return e is AbilityWorld.Projectile and is_instance_valid(e) \
+			and str(e.spec.get("look", "")) == "molotov")
+	for again in 2:      # twice: the bottle must be back in the hand the second time
+		p.kit.charges.Q = 1
+		PlayerInput.ability_slot = "Q"
+		await _wait(40)
+		var shown: bool = p.weapons.held_item != null and p.weapons.held_item.get_children().all(func(c): return not (c is Node3D) or c.visible)
+		check(p.weapons.held_kind == "molotov" and shown and bottles.call().is_empty() and p.kit.charges.Q == 1, "the first tap takes the burning bottle out, and it stays in the hand")
+		PlayerInput.ability_slot = "Q"
+		await _wait(3)
+		check(bottles.call().size() == 1 and p.kit.charges.Q == 0, "the second tap throws it")
+		await _wait(100)
+		w.clear_all()
+
+	section("Knife swing")
+	for kind in 2:
+		var start: Array = WeaponController.swing_pose(kind, 0.0)
+		var stop: Array = WeaponController.swing_pose(kind, 1.0)
+		check((start[0] as Vector3).is_zero_approx() and (stop[0] as Vector3).is_zero_approx(), "cut %d starts and ends on guard" % (kind + 1))
+	p.weapons.equip(WeaponController.SLOT_NAMES.find("melee"), true)
+	await _wait(10)
+	var first: int = p.weapons._swing_kind
+	PlayerInput.fire_held = true
+	await _wait(3)
+	PlayerInput.fire_held = false
+	check(p.weapons._swing >= 0.0 and p.weapons._swing_kind != first, "FIRE swings the knife, the other way each time")
+	await _wait(50)
+	check(p.weapons._swing < 0.0, "and it returns to guard")
+	p.weapons.equip(0, true)
 
 	section("Flashorb flies like Phoenix's Curveball")
 	var fw := -p.global_transform.basis.z

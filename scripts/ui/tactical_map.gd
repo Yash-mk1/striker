@@ -3,7 +3,8 @@ extends Control
 ## Full-screen map for map-targeted abilities (e.g. Smokes, Artillery Strike).
 ## It is the same labelled map as the zoomed minimap, facing the same way. Tap spots, then
 ## CONFIRM. A smoke shows as a solid disc at its real size, exactly where it will appear
-## (smokes near a doorway move into it), with the name of that place.
+## (smokes near a doorway move into it), with the name of that place. Abilities with a range show only
+## the part of the map you can reach from where you stand; a tap outside it does nothing.
 
 signal closed
 signal finger_up(index: int)
@@ -21,6 +22,7 @@ var _cancel: Button
 var _title: Label
 var _hint: Label
 var _ability: Dictionary = {}
+var _refused := 0.0          # 1..0 after a tap out of reach
 
 
 func _ready() -> void:
@@ -41,8 +43,9 @@ func _ready() -> void:
 	resized.connect(_layout)
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	if visible:
+		_refused = move_toward(_refused, 0.0, dt * 1.6)
 		queue_redraw()   # players move and smokes run out while the map is open
 
 
@@ -76,12 +79,47 @@ func tap(pos: Vector2) -> void:
 	elif _cancel.get_global_rect().has_point(pos):
 		cancel()
 	elif _map_rect().has_point(pos):
+		if not reachable(_to_world(pos)):
+			_refused = 1.0
+			Sfx.play("dry_fire", -8.0)
+			queue_redraw()
+			return
 		if _points.size() >= _max:
 			_points.remove_at(0)
 		_points.append(_to_world(pos))
 		Sfx.play("equip", -8.0, 1.4)
 		_confirm.modulate = Color.WHITE
 		queue_redraw()
+
+
+## Metres this ability reaches from the player (INF = the whole map).
+func reach() -> float:
+	return float(_ability.get("params", {}).get("range", INF)) if _is_smoke() and player != null else INF
+
+
+func reachable(at: Vector3) -> bool:
+	return player == null or Vector2(at.x - player.global_position.x, at.z - player.global_position.z).length() <= reach()
+
+
+## Blacks out everything out of reach and draws the edge (it flashes red after a tap outside).
+func _draw_reach(r: Rect2, scale: float, u: float) -> void:
+	if reach() == INF:
+		return
+	var c := _to_screen(player.global_position).clamp(r.position, r.end)
+	var ring := PackedVector2Array()
+	for i in 72:
+		ring.append(c + Vector2.from_angle(TAU * i / 72.0) * reach() * scale)
+	# Left and right of the player separately: a circle inside a rectangle would leave a hole, which can't be drawn.
+	for half in [Rect2(r.position, Vector2(c.x - r.position.x, r.size.y)), Rect2(Vector2(c.x, r.position.y), Vector2(r.end.x - c.x, r.size.y))]:
+		if half.size.x < 1.0:
+			continue
+		var box := PackedVector2Array([half.position, Vector2(half.end.x, half.position.y), half.end, Vector2(half.position.x, half.end.y)])
+		for poly in Geometry2D.clip_polygons(box, ring):
+			draw_colored_polygon(poly, Color(0.02, 0.03, 0.05, 1.0))
+	var edge := Color(0.75, 0.6, 1.0, 0.9).lerp(Color(1.0, 0.3, 0.25), _refused)
+	for line in Geometry2D.intersect_polyline_with_polygon(ring + PackedVector2Array([ring[0]]),
+			PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])):
+		draw_polyline(line, edge, (2.5 + 2.0 * _refused) * u, true)
 
 
 func cancel() -> void:
@@ -139,6 +177,9 @@ func open(max_points: int, cb: Callable, title: String, hint := "", areas_only :
 		_hint.text = hint.left(1).to_upper() + hint.substr(1)
 	else:
 		_hint.text = "Tap up to %d spot%s on the map, then CONFIRM" % [_max, "" if _max == 1 else "s"]
+		if reach() != INF:
+			_hint.text += ". You can only smoke inside the ring (%d m)" % int(reach())
+	_refused = 0.0
 	_confirm.modulate = Color(1, 1, 1, 0.45)   # lights up once a spot is placed
 	visible = true
 	_layout()
@@ -214,6 +255,7 @@ func _draw() -> void:
 			if b is Node3D and b.visible and b != player:
 				draw_circle(_to_screen((b as Node3D).global_position), 4.0 * u, AgentVisuals.enemy_ui_color())
 	MapPaint.zones(self, world, r, flip, bounds)
+	_draw_reach(r, scale, u)
 	if manager == null and player:
 		var pp := _to_screen(player.global_position)
 		draw_circle(pp, 7, Color(1, 1, 0.5))
@@ -223,7 +265,6 @@ func _draw() -> void:
 	var list: Array[String] = []
 	for i in _points.size():
 		var spot := landing(_points[i])
-		var tapped := _to_screen(_points[i])
 		var sp := _to_screen(spot.pos)
 		if _is_smoke():
 			MapPaint.smoke(self, sp, radius * scale, u, "", true)
@@ -232,10 +273,6 @@ func _draw() -> void:
 			if spot.place != "":
 				label += "  •  " + str(spot.place)
 			MapPaint.name_tag(self, sp + Vector2(0, radius * scale + 4.0 * u), label, u, true)
-			if tapped.distance_to(sp) > 6.0 * u:
-				# The smoke moves from where you tapped: show the tapped spot and the link.
-				draw_line(tapped, sp, Color.WHITE, 2.0 * u, true)
-				draw_arc(tapped, 6.0 * u, 0, TAU, 16, Color.WHITE, 2.0 * u, true)
 			list.append("Smoke %d: %s%s" % [i + 1, spot.place if spot.place != "" else "placed",
 				"  (moved into the doorway)" if spot.snapped else ""])
 			continue

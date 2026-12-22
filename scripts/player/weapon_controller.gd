@@ -148,6 +148,18 @@ func give(weapon_id: String) -> void:
 
 
 var _last_gun := 0
+# Knife: two cuts that take turns. Each key: time (0..1), offset from the guard pose, extra rotation (degrees).
+const SWING_TIME := 0.42
+const SWINGS := [
+	[[0.0, Vector3.ZERO, Vector3.ZERO], [0.17, Vector3(0.13, 0.12, 0.05), Vector3(16, -38, -30)], [0.33, Vector3(-0.10, 0.11, -0.13), Vector3(-26, 22, 34)],
+		[0.48, Vector3(-0.33, -0.04, -0.04), Vector3(-48, 66, 62)], [0.62, Vector3(-0.36, -0.10, 0.0), Vector3(-50, 74, 66)], [1.0, Vector3.ZERO, Vector3.ZERO]],
+	[[0.0, Vector3.ZERO, Vector3.ZERO], [0.17, Vector3(-0.30, 0.0, 0.02), Vector3(-24, 62, 40)], [0.33, Vector3(-0.08, 0.09, -0.14), Vector3(-30, 8, -14)],
+		[0.48, Vector3(0.14, 0.05, -0.05), Vector3(-22, -52, -52)], [0.62, Vector3(0.17, 0.02, 0.0), Vector3(-18, -60, -56)], [1.0, Vector3.ZERO, Vector3.ZERO]],
+]
+var _swing := -1.0                # 0..1 while the knife is cutting, -1 = on guard
+var _swing_kind := 1
+var _trail: BladeTrail
+var _throw_t := 0.0               # the arm is still following through after a throw
 var held_item: Node3D = null      # flare or rift in the hand instead of the gun
 var cast_lock := 0.0              # an ability was just used: the gun can't fire yet
 var _fire_after_cast := false     # FIRE was held through a cast: wait for it to be let go
@@ -422,17 +434,37 @@ func _eject_casing(s: WeaponState) -> void:
 
 
 func _melee(s: WeaponState, origin: Vector3, forward: Vector3) -> void:
-	_kick = 1.0
-	Sfx.play("shot_knife", -4.0)
+	_swing = 0.0
+	_swing_kind = 1 - _swing_kind
+	Sfx.play("shot_knife", -4.0, 1.0 if _swing_kind == 0 else 1.12)
 	var space := player.get_world_3d().direct_space_state
 	var reach := float(s.def.get("melee_range", 2.2))
 	var res := Ballistics.trace(space, origin, forward, reach, "none", {}, player.hitbox_rids(), player.team)
 	if Net.is_client():
 		Net.send_fire(s.def["id"], origin, forward)
-	elif res.hitbox:
+		return
+	Net.broadcast_fx(origin, res.position, "shot_knife")
+	if res.hitbox:
 		_apply_hit(s, res)
 	elif res.hit:
 		Effects.impact(player.get_parent(), res.position, res.normal)
+
+
+## The knife's cut at `t`: [offset, rotation], a smooth curve through the keys.
+static func swing_pose(kind: int, t: float) -> Array:
+	var keys: Array = SWINGS[kind]
+	var i := 0
+	while i < keys.size() - 2 and t > float(keys[i + 1][0]):
+		i += 1
+	var a: Array = keys[i]
+	var b: Array = keys[i + 1]
+	var pa: Array = keys[maxi(i - 1, 0)]
+	var nb: Array = keys[mini(i + 2, keys.size() - 1)]
+	var k := clampf((t - float(a[0])) / (float(b[0]) - float(a[0])), 0.0, 1.0)
+	if i == 0 or i == keys.size() - 2:
+		k = smoothstep(0.0, 1.0, k)       # leaves and returns to the guard gently
+		return [(a[1] as Vector3).lerp(b[1], k), (a[2] as Vector3).lerp(b[2], k)]
+	return [(a[1] as Vector3).cubic_interpolate(b[1], pa[1], nb[1], k), (a[2] as Vector3).cubic_interpolate(b[2], pa[2], nb[2], k)]
 
 
 ## Applies one shot's damage to one player: `g` is an entry of Ballistics.group_hits (all pellets that struck them).
@@ -491,6 +523,9 @@ func set_held(kind: String) -> void:
 		held_item.visible = false
 	held_item = null
 	held_kind = kind
+	_throw_t = 0.0
+	if _trail:
+		_trail.stop()
 	if kind == "":
 		return
 	if not _held_nodes.has(kind):
@@ -499,8 +534,21 @@ func set_held(kind: String) -> void:
 		_held_nodes[kind] = n
 	held_item = _held_nodes[kind]
 	held_item.visible = true
+	for c in held_item.get_children():
+		if c is Node3D:
+			(c as Node3D).visible = true      # hidden by the last throw
 	_held_raise = 1.0
 	ads = false
+
+
+## The held bottle or grenade has just left the hand: the empty arm follows through, then the gun comes back.
+func throw_held() -> void:
+	if held_item == null:
+		return
+	for c in held_item.get_children():
+		if c.name != "GripR" and c is Node3D:
+			(c as Node3D).visible = false
+	_throw_t = 0.26
 
 
 func _build_held(kind: String) -> Node3D:
@@ -540,6 +588,10 @@ func _build_held(kind: String) -> Node3D:
 		var g := AbilityModels.stun_grenade(1.15)
 		g.position = Vector3(0, 0.005, 0)
 		root.add_child(g)
+	elif kind == "molotov":
+		var bottle := AbilityModels.molotov()
+		bottle.position = Vector3(-0.010, -0.062, -0.012)        # the fist closes round the label
+		root.add_child(bottle)
 	elif kind == "throw":
 		# Grenade / smoke canister / seeker: a metal body with a glowing band and a pin.
 		var body := StandardMaterial3D.new()
@@ -623,6 +675,20 @@ func _animate_held(dt: float) -> void:
 	elif held_kind == "drone":
 		held_item.position = Vector3(0.16, -0.2, -0.5) + bob + Vector3(0, -0.22 * _held_raise, 0)
 		held_item.scale = Vector3.ONE * 0.36
+	elif held_kind == "molotov":
+		held_item.position = Vector3(0.2, -0.155, -0.5) + bob + Vector3(0, -0.22 * _held_raise, 0)
+		held_item.rotation_degrees = Vector3(6.0, 0.0, 9.0)
+		held_item.scale = Vector3.ONE * 0.95
+	if _throw_t > 0.0:
+		_throw_t -= dt
+		if _throw_t <= 0.0:
+			set_held("")
+			_equip_anim = 0.6
+			return
+		var f := 1.0 - _throw_t / 0.26
+		var out := sin(minf(f * 1.6, 1.0) * PI * 0.5)
+		held_item.position += Vector3(-0.09 * out, 0.10 * out - 0.34 * f * f, -0.26 * out)
+		held_item.rotation_degrees += Vector3(-75.0 * out, 10.0 * out, 20.0 * out)
 	if held_item.has_meta("rotors"):
 		_held_spin += dt * 55.0
 		for r in held_item.get_meta("rotors"):
@@ -721,9 +787,22 @@ func _animate(dt: float, s: WeaponState) -> void:
 		pos.y -= _equip_anim * _equip_anim * 0.27
 		rot.x -= _equip_anim * _equip_anim * 38.0
 		rot.z += sin(_equip_anim * PI * 2.0) * 5.0 * _equip_anim
-	if s.is_melee() and _kick > 0.0:
-		rot += Vector3(-_kick * 30.0, _kick * 40.0, 0.0)
-		pos.x -= _kick * 0.12
+	var follow := 20.0
+	if s.is_melee() and _swing >= 0.0:
+		_swing += dt / SWING_TIME
+		if _swing >= 1.0:
+			_swing = -1.0
+		else:
+			var cut := swing_pose(_swing_kind, _swing)
+			pos += cut[0]
+			rot += cut[1]
+			follow = 60.0
+			# The view leans a touch into the cut.
+			var side_way := 1.0 if _swing_kind == 0 else -1.0
+			var lean := sin(clampf((_swing - 0.12) / 0.5, 0.0, 1.0) * PI)
+			player.recoil_pivot.rotation_degrees += Vector3(-0.5 * lean, 0.9 * lean * side_way, 0.7 * lean * side_way)
+	elif not s.is_melee():
+		_swing = -1.0
 
 	# Aiming: the middle of the gun's own sight comes to the line your bullets take, close to the eye. The gun is
 	# foreshortened (you look along it) so its stock stays out of the picture. Recoil climb moves it with the aim.
@@ -737,8 +816,15 @@ func _animate(dt: float, s: WeaponState) -> void:
 		pos = ab * (Vector3(-at.x, -at.y, -at.z * squash - float(op.get("dist", 0.25)) + _kick * 0.018) + bob * 0.3)
 		rot = line
 	m.scale.z = lerpf(m.scale.z, squash, clampf(dt * 20.0, 0.0, 1.0))
-	m.position = m.position.lerp(pos, clampf(dt * 20.0, 0.0, 1.0))
-	m.rotation_degrees = m.rotation_degrees.lerp(rot, clampf(dt * 20.0, 0.0, 1.0))
+	m.position = m.position.lerp(pos, clampf(dt * follow, 0.0, 1.0))
+	m.rotation_degrees = m.rotation_degrees.lerp(rot, clampf(dt * follow, 0.0, 1.0))
+	if s.is_melee():
+		if _trail == null:
+			_trail = BladeTrail.new()
+			vm_root.add_child(_trail)
+		_trail.feed(dt, _swing > 0.18 and _swing < 0.56, m.transform * Vector3(0, 0.0, -0.10), m.transform * Vector3(0, 0.0075, -0.236))
+	elif _trail:
+		_trail.stop()
 	var reload_t := -1.0
 	if s.reloading:
 		reload_t = 1.0 - s.reload_left / maxf(float(s.def.get("reload_time", 1.0)), 0.01)

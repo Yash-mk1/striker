@@ -109,8 +109,8 @@ func feed(fps: float, span: float) -> void:
 
 ## One line for the on-screen readout.
 func status_line() -> String:
-	return "%d FPS  %.1f ms  worst %.0f  hitches %d  •  %d draws  %dk tris  •  Q%d L%d %d%%  OC%d MB%d" % [
-		Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), worst_ms, hitches,
+	return "%d FPS (limit %s)  %.1f ms  worst %.0f  hitches %d  •  %d draws  %dk tris  •  Q%d L%d %d%%  OC%d MB%d" % [
+		Engine.get_frames_per_second(), str(Engine.max_fps) if Engine.max_fps > 0 else "off", 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), worst_ms, hitches,
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0),
 		Settings.quality, level, int(round(current_scale() * 100.0)), int(Settings.occlusion_culling), int(Settings.map_batching)]

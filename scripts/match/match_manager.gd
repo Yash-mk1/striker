@@ -1441,7 +1441,10 @@ func remote_fire(peer: int, weapon_id: String, origin: Vector3, dir: Vector3) ->
 		return Ballistics.trace_shot(space, origin, dir.normalized(), reach, def, GameData.penetration,
 			body.hitbox_rids(), s.team))
 	var res: Dictionary = shots[0]
-	if not melee:
+	if melee:
+		Net.broadcast_fx(origin, res.position, "shot_knife", peer)
+		show_remote_shot(origin, res.position, "shot_knife")
+	else:
 		Net.broadcast_fx(origin, res.position, "shot_" + str(def.get("sound", "rifle")), peer)
 		Sfx.play_at("shot_" + str(def.get("sound", "rifle")), origin, 0.0)
 		Effects.tracer(self, origin + dir * 0.6, res.position)
@@ -1748,7 +1751,9 @@ func apply_match_end(info: Dictionary) -> void:
 
 func show_remote_shot(from: Vector3, to: Vector3, sound: String) -> void:
 	Sfx.play_at(sound, from, 0.0)
-	Effects.tracer(self, from, to)
+	var knife := sound == "shot_knife"
+	if not knife:
+		Effects.tracer(self, from, to)
 	# Whoever stands at the muzzle fired it: show the recoil on that body.
 	var who: BotCombatant = null
 	var near := 1.4
@@ -1760,7 +1765,10 @@ func show_remote_shot(from: Vector3, to: Vector3, sound: String) -> void:
 					near = d
 					who = b
 	if who:
-		who.show_recoil()
+		if knife:
+			who.show_slash()
+		else:
+			who.show_recoil()
 
 
 func apply_damage(hp: int, armor: int, info: Dictionary) -> void:

@@ -216,7 +216,7 @@ func _activate(caster: Node3D, slot: String, aim: Dictionary) -> bool:
 			kit.consume(slot)
 			_throw(origin, dir, p, team, cid, {"kind": "area", "style": "fire", "radius": p.radius,
 				"duration": p.duration, "dps": p.dps, "team": team, "caster": cid, "label": ab.name,
-				"heal_caster": p.get("heal_caster", 0.0)}, "fire" if ab.get("held", "") == "fire" else "")
+				"heal_caster": p.get("heal_caster", 0.0)}, str(ab.held) if ab.get("held", "") in ["fire", "molotov"] else "")
 		"map_smoke":
 			var targets: Array = aim.get("targets", [])
 			if targets.is_empty():
@@ -1479,6 +1479,14 @@ class Projectile extends Effect:
 			Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 10, "life": 0.3, "size": Vector2(0.07, 0.07), "shape": "point",
 				"vel": Vector2(0.2, 0.8), "spread": 180.0, "scale": Vector2(0.5, 1.0),
 				"colors": Vfx.ramp([[0.0, Color(0.8, 0.95, 1.0, 1.0)], [1.0, Color(0.3, 0.6, 1.0, 0.0)]])})
+			return
+		if look == "molotov":
+			# Major's bottle tumbles through the air, its rag burning.
+			_spin = AbilityModels.molotov(1.7)
+			add_child(_spin)
+			Vfx.emitter(self, {"tex": Vfx.tex("flame"), "amount": 16, "life": 0.35, "size": Vector2(0.2, 0.28), "shape": "sphere", "radius": 0.05,
+				"dir": Vector3.UP, "vel": Vector2(0.1, 0.5), "spin": 60.0, "scale": Vector2(0.6, 1.2),
+				"colors": Vfx.ramp([[0.0, Color(1.0, 0.8, 0.4, 0.8)], [0.5, Color(1.0, 0.4, 0.08, 0.6)], [1.0, Color(0.4, 0.05, 0.0, 0.0)]])})
 			return
 		if look == "cloud":
 			# Aria's smoke flies as a puff of cloud, like Jett's.

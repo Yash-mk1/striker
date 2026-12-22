@@ -844,6 +844,11 @@ func _fight(dt: float, w: WeaponState) -> void:
 
 
 ## The body reacts to its own shot (recoil). Also called for shots that arrive over the network.
+func show_slash() -> void:
+	if _hold_ik and is_instance_valid(_hold_ik):
+		_hold_ik.slash()
+
+
 func show_recoil() -> void:
 	if _hold_ik and is_instance_valid(_hold_ik):
 		_hold_ik.fire()

@@ -172,7 +172,7 @@ func _draw_held_hint(sz: Vector2, u: float) -> void:
 	if kind == "" or kind in ["trap", "throw", "drone", "recon", "fire", "cloud"]:
 		return
 	var c := Vector2(sz.x * 0.5, sz.y * 0.645)
-	var w := (580.0 if kind == "flash" else 450.0) * u
+	var w := (580.0 if kind == "flash" else 520.0) * u
 	draw_rect(Rect2(c.x - w * 0.5, c.y - 30 * u, w, 66 * u if kind == "flash" else 42 * u), Color(0, 0, 0, 0.45))
 	if kind == "flash":
 		var col := Color(1.0, 0.85, 0.4)
@@ -186,9 +186,11 @@ func _draw_held_hint(sz: Vector2, u: float) -> void:
 		var hint := "TAP THE RIFT BUTTON AGAIN TO PLACE IT"
 		if kind == "grenade":
 			hint = "TAP THE GRENADE BUTTON AGAIN TO THROW IT"
+		elif kind == "molotov":
+			hint = "TAP THE MOLOTOV BUTTON AGAIN TO THROW IT"
 		elif kind == "fist":
 			hint = "TAP THE BUTTON AGAIN TO TELEPORT"
-		_text(c + Vector2(-200 * u, 0), hint, int(19 * u), Color(1.0, 0.85, 0.45), HORIZONTAL_ALIGNMENT_CENTER, 400 * u)
+		_text(c + Vector2(-260 * u, 0), hint, int(19 * u), Color(1.0, 0.85, 0.45), HORIZONTAL_ALIGNMENT_CENTER, 520 * u)
 
 
 ## Deon: distance to your anchor, green while you can teleport, red when out of range.

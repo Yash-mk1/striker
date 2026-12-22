@@ -583,6 +583,14 @@ godot --headless --path . res://tests/net_test.tscn -- --role=client
 - **Ultra quality** (Settings and Training menu): 16x texture filtering, 4096 shadow map with four cascades out to
   90 m, softer shadow edges, full-detail meshes for longer. High keeps its old settings.
 
+## Knife swing, Molotov, smoke reach
+
+- Knife: two cuts that take turns, keyed in `WeaponController.SWINGS`; arc in `scripts/fx/blade_trail.gd`; other players' bodies cut with `HoldIK.slash()`.
+- Molotov: `AbilityModels.molotov()`, held then thrown on a second tap (`"held": "molotov"` in `data/agents.json`).
+- The smoke map shows only what is in range of the player and refuses taps outside it.
+- New installs start with a 90 FPS limit on phones that can show it. The FPS readout shows the limit.
+- Pictures: `tests/hands_screens.tscn`.
+
 ## Graphics (loop 11: sights, grips, knife)
 
 - **A sight for every gun**: `tools/props/make_sights.py` models 11 sights and takes the old solid optics off the guns. `"optic"` in `data/weapons.json` says which one, where, how close to the eye (`dist`) and how much the gun is foreshortened while aiming (`squash`). Aiming shows your own gun, skin and hands; `gun_sights.gd` only draws the reticle. Longbow, Heron and Innate Hunter keep full-screen scopes, each its own.

@@ -221,6 +221,40 @@ static func cloud_wisp() -> Node3D:
 	return root
 
 
+## Major's Molotov: a green glass bottle, half full, with a rag stuffed in the neck and burning.
+static func molotov(scale := 1.0) -> Node3D:
+	var root := Node3D.new()
+	var glass := metal(Color(0.06, 0.16, 0.07, 0.72), 0.1, 0.06)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.rim_enabled = true
+	glass.rim = 0.7
+	var fuel := metal(Color(0.62, 0.34, 0.07), 0.0, 0.25)
+	fuel.emission_enabled = true
+	fuel.emission = Color(0.35, 0.15, 0.02)
+	var cloth := metal(Color(0.72, 0.66, 0.54), 0.0, 0.95)
+	var label := metal(Color(0.55, 0.47, 0.33), 0.0, 0.9)
+	part(root, cyl(0.0275, 0.0275, 0.052, 16), fuel, Vector3(0, -0.032, 0))
+	part(root, cyl(0.031, 0.031, 0.092, 18), glass, Vector3(0, -0.015, 0))
+	part(root, cyl(0.012, 0.031, 0.032, 18), glass, Vector3(0, 0.047, 0))
+	part(root, cyl(0.0115, 0.012, 0.034, 14), glass, Vector3(0, 0.08, 0))
+	part(root, cyl(0.0145, 0.0145, 0.007, 14), glass, Vector3(0, 0.095, 0))
+	part(root, cyl(0.0316, 0.0316, 0.034, 18), label, Vector3(0, -0.012, 0))
+	part(root, cyl(0.0092, 0.0088, 0.05, 8), cloth, Vector3(0, 0.088, 0))
+	part(root, cyl(0.005, 0.0105, 0.03, 7), cloth, Vector3(0.007, 0.122, 0.003), Vector3(8, 0, -24))
+	part(root, cyl(0.003, 0.008, 0.04, 6), cloth, Vector3(-0.016, 0.094, 0.006), Vector3(0, 0, 148))
+	var tip := Vector3(0.012, 0.135, 0.003)
+	Vfx.emitter(root, {"tex": Vfx.tex("flame"), "amount": 14, "life": 0.38, "size": Vector2(0.05, 0.085), "shape": "sphere", "radius": 0.007,
+		"dir": Vector3.UP, "spread": 10.0, "vel": Vector2(0.08, 0.2), "gravity": Vector3(0, 0.3, 0), "scale": Vector2(0.6, 1.2),
+		"scale_curve": Vfx.curve([[0, 0.5], [0.25, 1.0], [1, 0.1]]), "local": true, "spin": 40.0, "pos": tip,
+		"colors": Vfx.ramp([[0.0, Color(1.0, 0.85, 0.5, 0.0)], [0.15, Color(1.0, 0.78, 0.35, 0.8)], [0.5, Color(1.0, 0.42, 0.08, 0.7)], [1.0, Color(0.3, 0.04, 0.0, 0.0)]])})
+	Vfx.emitter(root, {"tex": Vfx.tex("spark"), "amount": 5, "life": 0.6, "size": Vector2(0.008, 0.008), "shape": "sphere", "radius": 0.01,
+		"dir": Vector3.UP, "spread": 35.0, "vel": Vector2(0.08, 0.26), "scale": Vector2(0.6, 1.4), "local": true, "pos": tip,
+		"colors": Vfx.ramp([[0.0, Color(1.0, 0.85, 0.45, 1.0)], [1.0, Color(1.0, 0.25, 0.05, 0.0)]])})
+	Vfx.glow(root, Color(1.0, 0.55, 0.2), 0.6, 1.6, 0.12, 0.4)
+	root.scale = Vector3.ONE * scale
+	return root
+
+
 ## Major's Stun Grenade: a stubby flashbang canister — dark body, vented top, an electric-blue
 ## band, the spoon (lever) down one side and the pull ring on top. Origin at the canister's centre.
 static func stun_grenade(scale := 1.0) -> Node3D:
