@@ -129,6 +129,16 @@ static func _face(b: Dictionary, area: String, a: Vector3, c: Vector3, n: Vector
 				FoundryDressing.uv_box(cl, spot + up * 0.4 + left * 0.06, FoundryDressing._sz(n, 0.56, 0.24, 0.34), 1.0)
 
 
+## A leafy bush: three crossed leaf cards (atlas ivy cell) round a point, h metres tall. Used instead of
+## the old solid green blobs in pots and planters everywhere on the maps.
+static func bush(batch: FoundryDressing.Batch, base: Vector3, h: float, seed: float = 0.0) -> void:
+	var w := h * 0.95
+	for r in 3:
+		var a := seed * TAU + r * PI / 3.0
+		var ax := Vector3(cos(a), 0, sin(a)) * (w * 0.5)
+		_cell(batch, base + Vector3(0, h * 0.5, 0), ax, Vector3(0, h * 0.5, 0), 0, Vector3(-sin(a), 0, cos(a)))
+
+
 ## Atlas cell quad (4 columns, 1 row). ax / ay are half-extents.
 static func _cell(batch: FoundryDressing.Batch, centre: Vector3, ax: Vector3, ay: Vector3, cell: int, n: Vector3) -> void:
 	var e := 0.004

@@ -26,6 +26,8 @@ uniform float volume_height = 7.0;
 uniform float sky_floor = 0.46;      // ambient left where no sky is seen at all
 uniform float sky_curve = 0.5;
 uniform float contact_floor = 0.55;  // ambient left in the tightest corner
+uniform vec3 interior_color : source_color = vec3(1.0, 0.74, 0.48);
+uniform float interior_fill = 0.0;   // warm lamp bounce in rooms that see no sky (the sky ambient alone is cold blue)
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -68,6 +70,8 @@ void fragment() {
 		// Above the baked layers (roofs, upper storeys) everything is open air.
 		float above = smoothstep(volume_height - 0.5, volume_height, p.y);
 		ao *= mix(sky * contact, 1.0, above);
+		float shut = (1.0 - lv.r) * (1.0 - lv.r) * (1.0 - above);
+		EMISSION = ALBEDO * interior_color * interior_fill * shut * mix(0.6, 1.0, lv.g);
 	}
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.0;

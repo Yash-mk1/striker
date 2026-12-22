@@ -143,7 +143,7 @@ const FOUNDRY := {
 		"mid_s": "stucco_cream", "mid_n": "stucco_cream", "atk_spawn": "stucco_cream",
 		"lobby_w": "stucco_terracotta", "lobby_e": "stucco_lavender", "a_main": "stucco_terracotta",
 		"a_choke": "stucco_terracotta", "b_main": "stucco_lavender", "b_choke": "stucco_lavender", "a_link": "stucco_cream",
-		"b_link": "stucco_cream", "a_link2": "stucco_cream", "b_link2": "stucco_cream", "a_link3": "stucco_cream", "b_link3": "stucco_cream", "def_spawn": "stucco_lavender", "def_w": "stucco_terracotta", "def_e": "stucco_lavender",
+		"b_link": "stucco_cream", "a_link2": "stucco_cream", "b_link2": "stucco_cream", "a_link3": "stucco_cream", "b_link3": "stucco_cream", "def_spawn": "painted_plaster_wall", "def_w": "stucco_terracotta", "def_e": "stucco_lavender",
 	},
 	"wainscot": {
 		"courtyard": [3.4, "_bookshelf"], "mid_s": [1.2, "dark_wood"], "mid_n": [1.2, "dark_wood"],
@@ -306,7 +306,7 @@ const MONSOON := {
 	"dress_order": ["site_a", "site_b", "atk_spawn", "def_spawn", "market", "a_hall", "a_short", "b_link", "b_link2", "b_link3",
 		"b_elbow", "b_choke", "a_long", "b_main", "mid_s", "mid_n", "a_lobby", "b_lobby", "atk_yard", "def_w", "def_e"],
 	"floor": {
-		"site_a": "sandstone_tiles", "site_b": "concrete_floor_painted", "market": "sandstone_tiles", "mid_s": "asphalt_02",
+		"site_a": "sandstone_tiles", "site_b": "stone_blocks", "market": "sandstone_tiles", "mid_s": "asphalt_02",
 		"mid_n": "sandstone_tiles", "atk_spawn": "concrete_floor_worn_001", "atk_yard": "asphalt_02", "a_lobby": "asphalt_02",
 		"b_lobby": "asphalt_02", "a_long": "asphalt_02", "b_main": "asphalt_02", "a_short": "terracotta_tiles",
 		"a_hall": "wood_floor", "b_link": "wood_planks", "b_link2": "terracotta_tiles", "b_link3": "terracotta_tiles",

@@ -185,7 +185,7 @@ static func _commit(b: Dictionary, parent: Node3D) -> void:
 		var custom := _mat(id)
 		mi.material_override = custom if custom != null else FoundryDressing.material(id)
 		var decal := id in ["ao", "wdec", "fdec", "mosaic_a", "mosaic_b"]
-		if decal or k.begins_with("upper") or k.begins_with("bunting") or k.begins_with("awning") or k.begins_with("sign"):
+		if decal or k.begins_with("leaf") or k.begins_with("upper") or k.begins_with("bunting") or k.begins_with("awning") or k.begins_with("sign"):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mi)
 
@@ -455,8 +455,8 @@ static func _covers(b: Dictionary, q: int) -> void:
 				var pb := _b(b, "pots|terracotta_tiles")
 				FoundryDressing.uv_box(pb, top + Vector3(0.0, 0.18, 0.0), Vector3(0.34, 0.36, 0.34), 0.5)
 				var fb := _b(b, "foliage|_foliage")
-				FoundryDressing._ico(fb, top + Vector3(0, 0.55, 0), 0.3, Color(0.12, 0.5, 0.16))
-				FoundryDressing._ico(fb, top + Vector3(0.08, 0.82, 0.04), 0.2, Color(0.2, 0.62, 0.2))
+				FoundryDressing._ico(fb, top + Vector3(0, 0.5, 0), 0.18, Color(0.08, 0.36, 0.11))
+				FoundryKitbash.bush(_b(b, "leaf|kbdec"), top + Vector3(0, 0.32, 0), 0.75, top.x * 0.37)
 
 
 # ------------------------------------------------------------------ bunting

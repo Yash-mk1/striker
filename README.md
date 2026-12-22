@@ -442,6 +442,14 @@ Phones use Godot's **Mobile** renderer (no SSAO/SSR/SDFGI), so the look comes fr
   gun and the lobby showcase only; Low graphics keeps stock paint. Preview in the look loop with
   `LOOK_SKIN=<finish>` (`look_loop_screens`) or `LOOK_ARMORY=<gun>:<finish>,<finish>` (`look_lobby_screens`).
 
+## Graphics (loop 5: map polish)
+- Rooms with a roof get a warm lamp-bounce fill from the baked light volume (`interior_fill` in
+  `shaders/map_surface.gdshaderinc`, default 0.32 in `MapLook`), so spawns and arcades read warm instead of cold blue.
+- Potted plants and planters are leafy bushes (three crossed leaf cards round a small core, `FoundryKitbash.bush`)
+  instead of solid green blobs.
+- Foundry defender spawn walls: neutral painted plaster (was loud lavender). Monsoon B site floor: stone paving
+  (was a dark, muddy concrete).
+
 ## Crosshair and enemy colour
 - **Settings > Crosshair**: style (*Dynamic cross* opens with your real spread, *Fixed cross*, *Dot*, *Circle*),
   colour (7), length, thickness, centre gap, black outline and centre dot, with a live preview. Drawn by

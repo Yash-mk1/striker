@@ -17,6 +17,10 @@ static func volume_for(map_id: String) -> Texture3D:
 
 
 ## Returns how many mesh instances now use the baked-light material.
+## Warm lamp bounce added in rooms that see no sky (shaders/map_surface.gdshaderinc).
+const INTERIOR_FILL := 0.32
+
+
 static func apply(root: Node, map_id: String, bounds: Rect2) -> int:
 	if Settings.quality < 1:
 		return 0
@@ -85,5 +89,6 @@ static func _convert(s: BaseMaterial3D, vol: Texture3D, bounds: Rect2) -> Materi
 	var sky_floor: Variant = FoundryMap.LAYOUT.get("light", {}).get("baked_sky_floor", null)
 	if sky_floor != null:
 		m.set_shader_parameter("sky_floor", float(sky_floor))   # per map: Monsoon's dusk needs more fill
+	m.set_shader_parameter("interior_fill", float(FoundryMap.LAYOUT.get("light", {}).get("interior_fill", INTERIOR_FILL)))
 	_cache[s] = m
 	return m

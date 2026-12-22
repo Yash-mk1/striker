@@ -287,7 +287,7 @@ func _map_art_tests() -> void:
 	add_child(fm)
 	fm.build()
 	var st: Dictionary = fm.dressing_stats
-	check(int(st.get("meshes", 0)) >= 30 and int(st.get("meshes", 0)) <= 90, "walls/floors merged into %d meshes (few draw calls)" % int(st.get("meshes", 0)))
+	check(int(st.get("meshes", 0)) >= 30 and int(st.get("meshes", 0)) <= 94, "walls/floors merged into %d meshes (few draw calls; +1 for leaf cards)" % int(st.get("meshes", 0)))
 	var grey := 0
 	for n in fm.proto_visuals:
 		if is_instance_valid(n) and n is Node:

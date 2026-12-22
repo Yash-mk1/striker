@@ -82,6 +82,8 @@ static func area_of(x: float, z: float) -> String:
 
 
 static func material(id: String) -> BaseMaterial3D:
+	if id == "kbdec":
+		return FoundryKitbash._decal_mat()
 	var key := "%s@%d" % [id, Settings.quality]
 	if _mat_cache.has(key):
 		return _mat_cache[key]
@@ -347,8 +349,8 @@ static func _decorate_face(batches: Dictionary, area: String, a: Vector3, c: Vec
 		uv_box(pb, pc + Vector3(0, 0.24, 0), _sz(n, 0.5, 0.48, 0.5), 0.5)
 		var fb := _batch(batches, "foliage|_foliage")
 		var g := 0.5 + 0.3 * _hash01(a, n, 6)
-		_ico(fb, pc + Vector3(0, 0.78, 0), 0.42, Color(0.1, g * 0.55, 0.14))
-		_ico(fb, pc + Vector3(0.1, 1.15, 0.05), 0.28, Color(0.16, g * 0.68, 0.16))
+		_ico(fb, pc + Vector3(0, 0.66, 0), 0.24, Color(0.08, g * 0.42, 0.11))     # dark core, gives the cards volume
+		FoundryKitbash.bush(_batch(batches, "leaf|kbdec"), pc + Vector3(0, 0.46, 0), 1.0, _hash01(a, n, 8))
 	var rl := _hash01(a, n, 7)
 	if rl < (0.24 if FoundryMap.ROOFED.has(area) else 0.1):     # wall lantern (more in covered rooms)
 		var lb := _batch(batches, "lantern|_lantern")
@@ -508,7 +510,8 @@ static func apply(map: FoundryMap) -> Dictionary:
 		mi.material_override = material(("ao:" + mat_id) if (key as String).begins_with("floor_") else mat_id)
 		# Floors and wall tops never shadow anything the player sees: skip the shadow pass.
 		if (key as String).begins_with("floor_") or (key as String).begins_with("tops") or (key as String).begins_with("ceil") \
-				or (key as String).begins_with("windows") or (key as String).begins_with("lantern|"):
+				or (key as String).begins_with("windows") or (key as String).begins_with("lantern|") \
+				or (key as String).begins_with("leaf|"):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
 		stats.meshes += 1
