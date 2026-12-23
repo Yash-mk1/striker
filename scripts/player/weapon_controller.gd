@@ -30,6 +30,8 @@ var ads := false
 var rng := RandomNumberGenerator.new()
 
 var _models: Dictionary = {}               # weapon id -> Node3D viewmodel
+var _skin_fx: Dictionary = {}              # weapon id -> SkinFx or null
+var _moves: Dictionary = {}                # weapon id -> its skin's way of moving (SkinFx.equip_pose)
 var _sight_cache: Dictionary = {}          # model name -> the point you aim through
 var _recoil_punch := Vector2.ZERO          # visual camera punch in degrees (yaw, pitch)
 var _climb := Vector2.ZERO                 # where the next bullet will go, off the aim (yaw, pitch degrees)
@@ -143,6 +145,9 @@ func give(weapon_id: String) -> void:
 	if not _models.has(weapon_id):
 		var m := ModelFactory.weapon_for(def)
 		ViewmodelLook.apply(m, weapon_id)        # studio-lit first-person finish (own materials, third-person untouched)
+		_skin_fx[weapon_id] = SkinFx.attach(m, weapon_id, GunSkins.selected(weapon_id))
+		KillBanner.warm(GunSkins.kill_look(weapon_id).banner)
+		_moves[weapon_id] = str(GunSkins.FINISHES[GunSkins.selected(weapon_id)].get("move", ""))
 		m.visible = false
 		vm_root.add_child(m)
 		_models[weapon_id] = m
@@ -193,6 +198,9 @@ func equip(idx: int, instant: bool = false) -> void:
 		_models[id].visible = (id == s.def["id"])
 	if not instant:
 		Sfx.play("equip", -8.0)
+		var fx: SkinFx = _skin_fx.get(s.def["id"])
+		if fx:
+			fx.on_equip()
 
 
 func cycle() -> void:
@@ -409,7 +417,8 @@ func _fire(s: WeaponState) -> void:
 	var muzzle := _muzzle_position()
 	var mz := _muzzle_node()
 	if mz:
-		Effects.muzzle_flash(mz, Vector3.ZERO, s.def.get("sound", "") in ["pistol_suppressed", "rifle_suppressed"], 1.0 / VM_SCALE)
+		Effects.muzzle_flash(mz, Vector3.ZERO, s.def.get("sound", "") in ["pistol_suppressed", "rifle_suppressed"], 1.0 / VM_SCALE,
+			_skin_fx[s.def["id"]].tint if _skin_fx.get(s.def["id"]) else Color.TRANSPARENT)
 	_eject_casing(s)
 	for i in shots.size():
 		var r: Dictionary = shots[i]
@@ -511,7 +520,18 @@ func _apply_hit(s: WeaponState, g: Dictionary) -> void:
 	else:
 		Sfx.play("hit_body", -5.0)
 	if out.get("lethal", false):
-		Sfx.play("kill_confirm", -3.0)
+		kill_feedback(s.def["id"])
+
+
+## A kill with this gun ("" = the one in your hands): its skin's sound, and its glow surges.
+func kill_feedback(gun_id := "") -> void:
+	if gun_id == "" and state():
+		gun_id = str(state().def["id"])
+	var k := GunSkins.kill_look(gun_id)
+	Sfx.play(k.sound, k.db)
+	var fx: SkinFx = _skin_fx.get(gun_id)
+	if fx:
+		fx.on_kill()
 
 
 func _muzzle_node() -> Node3D:
@@ -742,6 +762,9 @@ func _animate(dt: float, s: WeaponState) -> void:
 		_animate_held(dt)
 		return
 	_ads_blend = move_toward(_ads_blend, 1.0 if ads and equip_left <= 0.0 else 0.0, dt * 7.0)
+	var fx: SkinFx = _skin_fx.get(s.def["id"])
+	if fx:
+		fx.set_aiming(_ads_blend > 0.4)
 	m.visible = not is_scoped()        # only sniper scopes replace the gun; every other sight is a real model you look through
 	# Only the gun in your hands is ever shown (guards against a stale model staying on screen).
 	for id in _models:
@@ -796,6 +819,7 @@ func _animate(dt: float, s: WeaponState) -> void:
 	pos.y -= _sprint_t * 0.025 * free
 	rot += Vector3(_sprint_t * 6.0, _sprint_t * 9.0, -_sprint_t * 7.0) * free
 
+	var style: String = _moves.get(s.def["id"], "")
 	if s.reloading:
 		# Tilt the gun away while the magazine comes out and goes in, snap it level with a little overshoot,
 		# then a short chamber tug at the very end.
@@ -808,11 +832,17 @@ func _animate(dt: float, s: WeaponState) -> void:
 		pos.x -= down * 0.04
 		pos.z += tug * 0.025
 		rot += Vector3(-down * 22.0 + snap * 7.0, down * 6.0, down * 34.0 - snap * 9.0)
+		var mv := SkinFx.reload_pose(style, t)
+		pos += mv[0]
+		rot += mv[1]
 	if _equip_anim > 0.0:
 		# Rises from low with an ease-out, and a small roll that settles as it arrives.
 		pos.y -= _equip_anim * _equip_anim * 0.27
 		rot.x -= _equip_anim * _equip_anim * 38.0
 		rot.z += sin(_equip_anim * PI * 2.0) * 5.0 * _equip_anim
+		var ev := SkinFx.equip_pose(style, 1.0 - _equip_anim)
+		pos += ev[0]
+		rot += ev[1]
 	var follow := 20.0
 	if s.is_melee() and _swing >= 0.0:
 		_swing += dt / SWING_TIME

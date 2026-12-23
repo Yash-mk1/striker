@@ -1,6 +1,7 @@
 class_name ModeGlyph
 extends Control
 ## The little drawing of a game mode (play card, mode picker): a bolt, crossed sights, a flame, a skull, an open book.
+## Also the header's gear, the shop's crate and its coin.
 
 var id := "":
 	set(v):
@@ -47,6 +48,15 @@ func _draw() -> void:
 			for y in [-0.25, 0.0, 0.25]:
 				draw_line(c + Vector2(-0.68, y) * s, c + Vector2(-0.24, y + 0.02) * s, Color(color, color.a * 0.6), w * 0.8, true)
 				draw_line(c + Vector2(0.24, y + 0.02) * s, c + Vector2(0.68, y) * s, Color(color, color.a * 0.6), w * 0.8, true)
+		"crate":
+			var line := maxf(s * 0.15, 1.8)
+			draw_polyline(_pts(c, s, [-0.88, -0.2, -0.62, -0.78, 0.62, -0.78, 0.88, -0.2, -0.88, -0.2]), color, line, true)
+			draw_polyline(_pts(c, s, [-0.78, -0.2, -0.78, 0.76, 0.78, 0.76, 0.78, -0.2]), color, line, true)
+			draw_rect(Rect2(c + Vector2(-0.17, -0.34) * s, Vector2(0.34, 0.46) * s), color)
+		"coin":
+			draw_circle(c, s * 0.92, color)
+			draw_arc(c, s * 0.68, 0, TAU, 32, Color(0.36, 0.22, 0.02, color.a), w, true)
+			draw_colored_polygon(_pts(c, s, [0.0, -0.42, 0.3, 0.0, 0.0, 0.42, -0.3, 0.0]), Color(0.36, 0.22, 0.02, color.a))
 		"gear":
 			for k in 8:
 				var d := Vector2.from_angle(TAU * k / 8.0)

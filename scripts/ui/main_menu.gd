@@ -1,5 +1,5 @@
 extends Control
-## The lobby. One line of tabs on top (PLAY, FRIENDS, TRAINING, ARMORY, AGENTS, CAREER), the plaza in the middle, and the
+## The lobby. One line of tabs on top (PLAY, FRIENDS, TRAINING, ARMORY, SHOP, AGENTS, CAREER), the plaza in the middle, and the
 ## play card in the bottom corner: the mode you queue for, its settings, and PLAY. Tapping the mode opens the picker
 ## (Swiftplay, Standard, Blitz, Deathmatch and Basics, the tutorial).
 ## Nobody stands on the stage until you play: PLAY, choose an agent, LOCK IN, the match loads. Deathmatch goes straight in.
@@ -21,6 +21,7 @@ var _card_glyph: ModeGlyph
 var _card_title: Label
 var _card_pill: Button
 var _picker: Control
+var _purse: Control
 
 
 func _exit_tree() -> void:
@@ -96,9 +97,11 @@ func _header() -> Control:
 			["FRIENDS", "FriendsButton", func(): LoadingScreen.go(get_tree(), "res://scenes/lobby.tscn")],
 			["TRAINING", "TrainingButton", func(): LoadingScreen.go(get_tree(), "res://scenes/range.tscn")],
 			["ARMORY", "SkinsButton", func(): SkinsPanel.open(self)],
+			["SHOP", "ShopButton", open_shop],
 			["AGENTS", "AgentsButton", open_agent_select],
 			["CAREER", "CareerButton", func(): CareerScreen.open(self)]]:
 		row.add_child(_tab(t[0], t[1], t[2], t[0] == "PLAY"))
+	_shop_icon(row.get_node("ShopButton"))
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(fill)
@@ -118,6 +121,9 @@ func _header() -> Control:
 	lvl.add_theme_font_size_override("font_size", 13)
 	lvl.add_theme_color_override("font_color", Color(1, 0.82, 0.35))
 	who.add_child(lvl)
+	_purse = ShopPanel.coin_pill(20)
+	row.add_child(_purse)
+	row.add_child(_gap(16))
 	row.add_child(who)
 	row.add_child(_gap(10))
 	var gear := Button.new()
@@ -130,6 +136,30 @@ func _header() -> Control:
 	gear.add_child(g)
 	row.add_child(gear)
 	return bar
+
+
+## A small gold crate in front of the word SHOP.
+func _shop_icon(b: Button) -> void:
+	for st in ["normal", "hover", "pressed", "hover_pressed"]:
+		var sb := b.get_theme_stylebox(st).duplicate() as StyleBoxFlat
+		sb.content_margin_left = 44
+		b.add_theme_stylebox_override(st, sb)
+	var g := ModeGlyph.new("crate", Color(1, 0.82, 0.35))
+	g.name = "ShopIcon"
+	g.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	g.offset_left = 13
+	g.offset_right = 37
+	g.offset_top = -12
+	g.offset_bottom = 12
+	b.add_child(g)
+
+
+func open_shop() -> ShopPanel:
+	var s := ShopPanel.open(self)
+	s.tree_exited.connect(func():
+		if is_inside_tree() and is_instance_valid(_purse):
+			(_purse.get_node("Coins") as Label).text = ShopPanel.number(Crates.coins()))
+	return s
 
 
 func _gap(w: int) -> Control:

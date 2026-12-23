@@ -1,8 +1,8 @@
 class_name SkinsPanel
 extends Control
 ## ARMORY: pick a finish for each gun. Left: the guns. Middle: the gun turning on a lit stage, with the
-## finish you're looking at (drag to turn it). Bottom: the finishes; tapping one equips it right away
-## (saved in settings). Skins only change your own first-person gun and the lobby showcase.
+## finish you're looking at (drag to turn it). Bottom: the finishes; tapping one you own equips it right away
+## (saved in settings), a locked one is only shown, with the way to the SHOP. Skins only change your own first-person gun and the lobby showcase.
 
 var gun_id := "kestrel"
 var _viewing := ""             # finish shown in the preview (= the equipped one after a tap)
@@ -12,6 +12,11 @@ var _gun_buttons: Dictionary = {}
 var _finish_buttons: Dictionary = {}
 var _title: Label
 var _sub: Label
+var _shop_btn: Button
+var _kill_btn: Button
+var _fx: SkinFx
+var _kill_t := -1.0             # the kill preview playing (seconds in), -1 = none
+var _kill_view: Control
 var _drag := false
 var _spin := 0.0
 var _vp: SubViewport
@@ -61,7 +66,21 @@ func _ready() -> void:
 	t.text = "ARMORY  •  GUN SKINS"
 	t.add_theme_font_size_override("font_size", 30)
 	t.add_theme_color_override("font_color", Color(1.0, 0.86, 0.6))
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
+	_shop_btn = _button("GET IT IN THE SHOP", Vector2(240, 50), 18)
+	_shop_btn.name = "ToShop"
+	_style(_shop_btn, true, Color(1, 0.82, 0.35))
+	_shop_btn.pressed.connect(func():
+		var s := ShopPanel.open(self, GunSkins.rarity(_viewing))
+		s.tree_exited.connect(func():
+			if is_inside_tree():
+				show_gun(gun_id)))
+	_kill_btn = _button("PREVIEW KILL", Vector2(190, 50), 18)
+	_kill_btn.name = "KillPreview"
+	_kill_btn.pressed.connect(preview_kill)
+	head.add_child(_kill_btn)
+	head.add_child(_shop_btn)
 
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -108,13 +127,23 @@ func _ready() -> void:
 	_vp.msaa_3d = Viewport.MSAA_4X if Settings.quality >= 2 else Viewport.MSAA_DISABLED
 	vc.add_child(_vp)
 	_build_stage(_vp)
+	_kill_view = Control.new()
+	_kill_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_kill_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_kill_view.draw.connect(_draw_kill)
+	vc.add_child(_kill_view)
 
-	# Finishes
+	# Finishes (more than fit: swipe sideways)
+	var strip := ScrollContainer.new()
+	strip.name = "FinishStrip"
+	strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	strip.custom_minimum_size = Vector2(0, 122)
+	col.add_child(strip)
 	var fins := HBoxContainer.new()
 	fins.name = "Finishes"
 	fins.add_theme_constant_override("separation", 10)
 	fins.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_child(fins)
+	strip.add_child(fins)
 	for f in GunSkins.ORDER:
 		var card := _finish_card(f)
 		fins.add_child(card)
@@ -128,7 +157,32 @@ func _ready() -> void:
 	show_gun(gun_id)
 
 
+## Plays the skin's kill: its sound, its banner (or the normal badge) and the surge on the gun.
+func preview_kill() -> void:
+	var fin: Dictionary = GunSkins.FINISHES[_viewing]
+	Sfx.play(fin.kill_sound, fin.kill_db)
+	_kill_t = 0.0
+	if _fx:
+		_fx.on_kill()
+
+
+func _draw_kill() -> void:
+	if _kill_t < 0.0:
+		return
+	var c := Vector2(_kill_view.size.x * 0.84, _kill_view.size.y * 0.32)
+	var skin := str(GunSkins.FINISHES[_viewing].get("banner", ""))
+	if skin != "":
+		KillBanner.draw_skin(_kill_view, c, 46.0, skin, _kill_t)
+	elif _kill_t < KillBanner.SHOW_TIME:
+		KillBanner.draw_badge(_kill_view, c, 46.0, false, clampf((KillBanner.SHOW_TIME - _kill_t) / 0.35, 0.0, 1.0), 1, _kill_t / 0.15)
+
+
 func _process(dt: float) -> void:
+	if _kill_t >= 0.0:
+		_kill_t += dt
+		if _kill_t > KillBanner.SKIN_TIME:
+			_kill_t = -1.0
+		_kill_view.queue_redraw()
 	if _pivot and not _drag:
 		_spin += dt * 0.5
 		_pivot.rotation.y = _spin
@@ -142,9 +196,10 @@ func show_gun(id: String) -> void:
 	_refresh()
 
 
-## Taps a finish: equip it for this gun and show it.
+## Taps a finish: show it, and equip it when you own it for this gun.
 func pick_finish(f: String) -> void:
-	GunSkins.select(gun_id, f)
+	if Crates.owns(gun_id, f):
+		GunSkins.select(gun_id, f)
 	_viewing = f
 	_refresh()
 
@@ -153,7 +208,12 @@ func _refresh() -> void:
 	var w := GameData.weapon(gun_id)
 	_title.text = str(w.get("name", gun_id)).to_upper()
 	var fin: Dictionary = GunSkins.FINISHES[_viewing]
-	_sub.text = "%s  •  %s finish  •  EQUIPPED" % [str(w.get("category", "")), fin.name]
+	var locked := not Crates.owns(gun_id, _viewing)
+	_sub.text = "%s  •  %s finish  •  %s" % [str(w.get("category", "")), fin.name, "LOCKED, comes from crates" if locked else "EQUIPPED"]
+	_shop_btn.visible = locked
+	_kill_btn.visible = fin.has("kill_sound")
+	_kill_t = -1.0
+	_kill_view.queue_redraw()
 	for id in _gun_buttons:
 		var b: Button = _gun_buttons[id]
 		b.text = "  %s\n  %s" % [str(GameData.weapon(id).get("name", id)), GunSkins.FINISHES[GunSkins.selected(id)].name]
@@ -161,6 +221,12 @@ func _refresh() -> void:
 	for f in _finish_buttons:
 		var c: Button = _finish_buttons[f]
 		_style(c, f == _viewing, GunSkins.FINISHES[f].swatch[2])
+		var tier := GunSkins.rarity(f)
+		var own := Crates.owns(gun_id, f)
+		var tag := c.find_child("Tag", true, false) as Label
+		tag.text = "FREE" if tier == "" else ("OWNED" if own else "LOCKED  •  " + str(Crates.RARITY[tier].name))
+		tag.add_theme_color_override("font_color", Color(1, 1, 1, 0.55) if tier == "" else Crates.RARITY[tier].color)
+		(c.get_child(0) as Control).modulate.a = 1.0 if own else 0.6
 	_place_gun()
 
 
@@ -172,6 +238,7 @@ func _place_gun() -> void:
 		_gun = null
 		return
 	ViewmodelLook.apply(model, gun_id, _viewing)
+	_fx = SkinFx.attach(model, gun_id, _viewing)
 	# Fit the gun to ~1 m long, centred on the pivot, side-on (models point down -Z).
 	_gun = Node3D.new()
 	_gun.name = "Gun"
@@ -282,8 +349,9 @@ func _on_preview_input(e: InputEvent) -> void:
 
 func _finish_card(f: String) -> Button:
 	var d: Dictionary = GunSkins.FINISHES[f]
-	var b := _button("", Vector2(150, 96), 16)
+	var b := _button("", Vector2(156, 112), 16)
 	b.name = "Finish_" + f
+	b.mouse_filter = Control.MOUSE_FILTER_PASS      # lets a swipe scroll the strip
 	b.pressed.connect(pick_finish.bind(f))
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
@@ -294,6 +362,32 @@ func _finish_card(f: String) -> Button:
 	sw.custom_minimum_size = Vector2(0, 46)
 	sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(sw)
+	if d.has("art") or d.has("emblem"):
+		var pic := TextureRect.new()
+		pic.texture = load(str(d.get("art", d.get("emblem", ""))))
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED if d.has("art") else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sw.add_child(pic)
+	else:
+		_swatch(sw, d)
+	var l := Label.new()
+	l.text = d.name.to_upper()
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 16)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(l)
+	var tag := Label.new()
+	tag.name = "Tag"
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.add_theme_font_size_override("font_size", 12)
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(tag)
+	return b
+
+
+func _swatch(sw: Control, d: Dictionary) -> void:
 	for i in 3:
 		var cr := ColorRect.new()
 		cr.color = d.swatch[i]
@@ -301,13 +395,6 @@ func _finish_card(f: String) -> Button:
 		cr.size_flags_stretch_ratio = 0.5 if i == 2 else 1.0
 		cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		sw.add_child(cr)
-	var l := Label.new()
-	l.text = d.name.to_upper()
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 16)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(l)
-	return b
 
 
 func _button(text: String, min_size: Vector2, font := 18) -> Button:

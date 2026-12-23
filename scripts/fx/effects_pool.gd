@@ -397,7 +397,16 @@ func puff(pos: Vector3, normal: Vector3) -> void:
 
 
 ## The flash quad lives on the gun (one per gun, reused); one shared light follows the latest shot.
-func muzzle_flash(parent: Node3D, local_pos: Vector3, suppressed: bool, size_mult: float) -> void:
+static var _tints := {}
+static func _tinted_flash(c: Color) -> StandardMaterial3D:
+	if not _tints.has(c):
+		var m := m_flash.duplicate() as StandardMaterial3D
+		m.albedo_color = Color(c.r * 2.4 + 0.25, c.g * 2.4 + 0.25, c.b * 2.4 + 0.25, 1.0)
+		_tints[c] = m
+	return _tints[c]
+
+
+func muzzle_flash(parent: Node3D, local_pos: Vector3, suppressed: bool, size_mult: float, tint := Color.TRANSPARENT) -> void:
 	# has_meta first: get_meta with a null default still logs an error when the key is missing.
 	var q: MeshInstance3D = null
 	if parent.has_meta("fx_flash"):
@@ -409,6 +418,7 @@ func muzzle_flash(parent: Node3D, local_pos: Vector3, suppressed: bool, size_mul
 		q.visible = false
 		parent.add_child(q)
 		parent.set_meta("fx_flash", q)
+	q.material_override = m_flash if tint.a == 0.0 else _tinted_flash(tint)     # a skin colours its own flash
 	q.mesh = _flash_meshes[randi() % 4]
 	q.scale = Vector3.ONE * (0.06 if suppressed else 0.13) * size_mult * randf_range(0.8, 1.2)
 	q.position = local_pos
@@ -424,6 +434,7 @@ func muzzle_flash(parent: Node3D, local_pos: Vector3, suppressed: bool, size_mul
 			_light.shadow_enabled = false
 			_light.visible = false
 			add_child(_light)
+		_light.light_color = Color(1.0, 0.75, 0.45) if tint.a == 0.0 else tint
 		_light.global_position = parent.global_transform * local_pos
 		_light.visible = true
 		_light_t = 0.04

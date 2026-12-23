@@ -36,6 +36,8 @@ func _ready() -> void:
 	await _crosshair_tests()
 	await _lobby_flow_tests()
 	await _skin_tests()
+	await _crate_tests()
+	await _living_skin_tests()
 	Settings.button_layout = {}
 	Settings.crosshair_height = 3.0
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
@@ -1094,6 +1096,10 @@ func _skin_tests() -> void:
 	var saved: Dictionary = Settings.gun_skins.duplicate()
 	var q := Settings.quality
 	Settings.quality = 2
+	Settings.gun_skins = {}
+	Crates.path = "user://crates_test.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Crates.path))
+	Crates.load_file()
 	var guns := GunSkins.guns()
 	check("kestrel" in guns and "sidekick" in guns and not ("knife" in guns), "every gun and sidearm is skinnable, not the knife (%d)" % guns.size())
 	check(GunSkins.ORDER.size() == GunSkins.FINISHES.size() and GunSkins.ORDER.size() >= 6, "%d finishes" % GunSkins.ORDER.size())
@@ -1124,14 +1130,18 @@ func _skin_tests() -> void:
 	check(btn != null, "main menu has an ARMORY button")
 	var panel := SkinsPanel.open(get_tree().root, "kestrel")
 	await _wait(3)
-	check(panel.find_child("Gun_rhino", true, false) != null and panel.find_child("Finish_glacier", true, false) != null,
+	check(panel.find_child("Gun_rhino", true, false) != null and panel.find_child("Finish_marine", true, false) != null,
 		"the Armory lists guns and finishes")
 	check(panel.find_child("Gun", true, false) != null, "the gun turns on the preview stage")
-	panel.pick_finish("glacier")
-	check(GunSkins.selected("kestrel") == "glacier" and Settings.gun_skins.get("kestrel") == "glacier", "tapping a finish equips it")
+	panel.pick_finish("marine")
+	check(GunSkins.selected("kestrel") == "stock" and panel.find_child("ToShop", true, false).visible, "a locked finish is only shown, with the way to the shop")
+	Crates.grant("kestrel", "marine")
+	panel.pick_finish("marine")
+	check(not Crates.owns("raptor", "marine"), "a skin belongs to one gun")
+	check(GunSkins.selected("kestrel") == "marine" and Settings.gun_skins.get("kestrel") == "marine", "tapping a finish equips it")
 	var cfg := ConfigFile.new()
 	cfg.load(Settings.PATH)
-	check(str((cfg.get_value("skins", "guns", {}) as Dictionary).get("kestrel", "")) == "glacier", "and it is saved")
+	check(str((cfg.get_value("skins", "guns", {}) as Dictionary).get("kestrel", "")) == "marine", "and it is saved")
 	panel.show_gun("rhino")
 	await _wait(2)
 	check(panel.gun_id == "rhino" and panel._viewing == "graphite", "switching gun shows its own equipped finish")
@@ -1140,6 +1150,180 @@ func _skin_tests() -> void:
 	Settings.gun_skins = saved
 	Settings.save_settings()
 	Settings.quality = q
+	Crates.path = Crates.PATH
+	Crates.load_file()
+
+
+func _crate_tests() -> void:
+	section("Skin crates (SHOP)")
+	var saved: Dictionary = Settings.gun_skins.duplicate()
+	Settings.gun_skins = {"raptor": "marine", "rhino": "graphite"}
+	Career.path = "user://career_test.json"
+	Career.reset()
+	Crates.path = "user://crates_test.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Crates.path))
+	Crates.load_file()
+	check(Crates.owns("raptor", "marine") and not Crates.owns("kestrel", "marine"), "a finish you already used stays yours")
+	check(Crates.coins() == Crates.WELCOME_COINS, "you start with %d coins" % Crates.WELCOME_COINS)
+	Career.data().xp = 700
+	check(Crates.coins() == 1700 and Crates.coins() == 1700, "XP pays out as coins, once")
+	Career.reset()
+	check(Crates.coins() == 1700, "resetting your Career keeps the coins")
+	# What each crate can drop: its own rarity and the ones below
+	var allowed := {"common": ["common"], "rare": ["common", "rare"], "epic": ["common", "rare", "epic"], "legendary": Crates.TIERS}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for id in Crates.TIERS:
+		var total := 0
+		for t in Crates.CRATES[id].odds:
+			total += int(Crates.CRATES[id].odds[t])
+		var seen := {}
+		var ok := true
+		for i in 300:
+			Crates._d.owned = {}
+			Crates._d.coins = 5000
+			var g := Crates.open(id, rng)
+			seen[g.tier] = int(seen.get(g.tier, 0)) + 1
+			var n := 0
+			for gun in Crates._d.owned:
+				n += (Crates._d.owned[gun] as Array).size()
+			ok = ok and n == 1 and GunSkins.rarity(g.finish) == g.tier and Crates._d.coins == 5000 - int(Crates.CRATES[id].price)
+		var keys: Array = seen.keys()
+		keys.sort()
+		var want: Array = allowed[id].duplicate()
+		want.sort()
+		check(total == 100 and keys == want, "%s crate drops %s" % [id, seen])
+		check(ok, "%s crate: one skin for one gun, paid once" % id)
+	# No duplicates, and a finished collection can't be bought again
+	Crates._d.owned = {}
+	Crates._d.coins = 1000000
+	var commons := Crates.missing("common").size()
+	for i in commons:
+		Crates.open("common", rng)
+	check(commons == GunSkins.guns().size() * 2 and Crates.missing("common").is_empty(), "%d common crates give %d different skins" % [commons, commons])
+	check(not Crates.can_open("common") and Crates.open("common").is_empty(), "nothing left: the crate can't be bought")
+	check(is_equal_approx(float(Crates.odds("rare").get("rare", 0)), 100.0), "a finished rarity gives its share to the others")
+	Crates._d.coins = 10
+	check(Crates.open("epic").is_empty() and Crates._d.coins == 10, "too few coins: nothing happens")
+	# The screen
+	Crates._d.coins = 3500
+	Crates.save_file()
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	await _wait(20)
+	var mm: Node = get_tree().current_scene
+	check(mm.find_child("ShopIcon", true, false) != null, "the lobby header has a SHOP button with its icon")
+	var shop: ShopPanel = mm.open_shop()
+	await _wait(3)
+	shop.show_crate("legendary")
+	check(shop.find_child("Odds_legendary", true, false) != null and shop.find_child("Odds_common", true, false) != null, "the crate shows its chances")
+	shop.open_crate()
+	shop.open_crate()                                  # a second tap while it opens
+	check(int(Crates._d.coins) == 0, "a double tap pays once")
+	await _wait(220)
+	check(not shop.drop.is_empty() and shop.find_child("DropGun", true, false) != null, "the gun comes out (%s)" % shop.drop)
+	var got: Dictionary = shop.drop
+	(shop.find_child("EquipButton", true, false) as Button).pressed.emit()
+	check(GunSkins.selected(got.gun) == got.finish, "EQUIP puts it on")
+	shop.queue_free()
+	await _wait(3)
+	Settings.gun_skins = saved
+	Settings.save_settings()
+	Career.path = Career.PATH
+	Career.load_file()
+	Crates.path = Crates.PATH
+	Crates.load_file()
+
+
+func _living_skin_tests() -> void:
+	section("Epic and legendary skins")
+	var saved: Dictionary = Settings.gun_skins.duplicate()
+	var q := Settings.quality
+	Settings.quality = 2
+	Crates.path = "user://crates_test.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Crates.path))
+	Crates.load_file()
+	var fancy := []
+	var banners := []
+	var sounds := {}
+	var styles := {}
+	for f in GunSkins.ORDER:
+		var d: Dictionary = GunSkins.FINISHES[f]
+		if GunSkins.rarity(f) in ["epic", "legendary"]:
+			fancy.append(f)
+			sounds[d.get("kill_sound", "")] = ResourceLoader.exists("res://audio/sfx/%s.wav" % d.get("kill_sound", ""))
+			styles[d.get("move", "")] = true
+			if d.has("banner"):
+				banners.append(d.banner)
+	check(fancy.size() == 7 and sounds.size() == 7 and not (false in sounds.values()), "%d epic and legendary skins, each with its own kill sound" % fancy.size())
+	var pics := true
+	for b in banners:
+		pics = pics and KillBanner.SKINS.has(b) and ResourceLoader.exists("res://assets/icons/kills/ring_%s.png" % b) and ResourceLoader.exists("res://assets/icons/kills/core_%s.png" % b)
+	check(banners.size() == 7 and pics, "each has its own kill banner: %s" % [banners])
+	check(GunSkins.rarity("ember") == "" and GunSkins.rarity("gilded") == "", "the older finishes are free again")
+	var clean := styles.size() == 7
+	for m in styles:
+		for e in [SkinFx.equip_pose(m, 0.0), SkinFx.equip_pose(m, 1.0), SkinFx.reload_pose(m, 0.0), SkinFx.reload_pose(m, 1.0)]:
+			if (e[0] as Vector3).length() > 0.002 or (e[1] as Vector3).length() > 0.2:
+				clean = false
+				print("  pose off zero: ", m, " ", e)
+		clean = clean and (SkinFx.equip_pose(m, 0.35)[1] as Vector3).length() > 1.0
+	check(clean, "7 ways to draw and reload a gun, all starting and ending at the normal pose")
+	# Effects go on every gun, not on plain skins and not on Low
+	var n := 0
+	for g in GunSkins.guns():
+		for f in fancy:
+			var m := ModelFactory.weapon_for(GameData.weapon(g))
+			ViewmodelLook.apply(m, g, f)
+			if SkinFx.attach(m, g, f) != null:
+				n += 1
+			m.free()
+	check(n == GunSkins.guns().size() * 7, "effects fit all guns (%d)" % n)
+	var plain := ModelFactory.weapon_for(GameData.weapon("raptor"))
+	check(SkinFx.attach(plain, "raptor", "marine") == null, "other skins have none")
+	Settings.quality = 0
+	check(SkinFx.attach(plain, "raptor", "galaxy") == null, "and none on Low graphics")
+	Settings.quality = 2
+	plain.free()
+	# In Training: the kill sound, the banner and the surge follow the gun that made the kill
+	for g in [["raptor", "nightmare_tangle"], ["sidekick", "neon_circuit"]]:
+		Crates.grant(g[0], g[1])
+	Settings.gun_skins = {"raptor": "nightmare_tangle", "sidekick": "neon_circuit"}
+	get_tree().change_scene_to_file("res://scenes/range.tscn")
+	await _wait(40)
+	var rm: Node = get_tree().current_scene
+	var w: WeaponController = rm.player.weapons
+	var hud = rm.hud
+	var bot: TrainingBot = null
+	for b in get_tree().get_nodes_in_group("assist_targets"):
+		if b is TrainingBot:
+			bot = b
+			break
+	var kill := func(gun: String) -> void:
+		w.equip(0 if gun == "raptor" else 1, true)
+		var hb: Hitbox = bot.find_children("*", "Hitbox", true, false)[0]
+		w._apply_hit(w.state(), {"hitbox": hb, "amount": 9999, "zone": "body", "penetrated": false, "pellets": 1,
+			"res": {"distance": 5.0, "position": bot.global_position, "normal": Vector3.UP}})
+	var before := int(Sfx.counts.get("kill_nightmare", 0))
+	kill.call("raptor")
+	await _wait(2)
+	check(int(Sfx.counts.get("kill_nightmare", 0)) == before + 1 and hud._kb_skin == "nightmare", "a Nightmare Tangle kill: its sound and its banner (%s)" % hud._kb_skin)
+	check(w._skin_fx["raptor"]._surge > 0.5, "and the gun's glow surges")
+	await _wait(300)
+	before = int(Sfx.counts.get("kill_neon", 0))
+	kill.call("sidekick")
+	await _wait(2)
+	check(int(Sfx.counts.get("kill_neon", 0)) == before + 1 and hud._kb_t > 0.0 and hud._kb_skin == "neon", "a Neon Circuit kill: its own sound and banner")
+	check(GunSkins.kill_look("falcon").banner == "" and GunSkins.kill_look("falcon").sound == "kill_confirm", "a plain gun keeps the normal badge and sound")
+	w.equip(0, true)
+	w.ads = true
+	w._ads_blend = 1.0
+	w._animate(0.001, w.state())
+	check(not w._skin_fx["raptor"].visible, "no smoke in front of the sight while aiming")
+	Settings.gun_skins = saved
+	Settings.save_settings()
+	Settings.quality = q
+	Crates.path = Crates.PATH
+	Crates.load_file()
 
 
 func _lobby_flow_tests() -> void:

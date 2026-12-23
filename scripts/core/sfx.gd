@@ -18,7 +18,7 @@ var counts: Dictionary = {}     # sound -> times played since start (tests)
 
 
 ## Every sound is decoded once at start-up, so the first shot / first footstep never stalls the game.
-const ALL := ["agent_lock", "agent_pick", "bot_down", "buy", "death", "dry_fire", "equip", "hit_body", "hit_head", "jump", "kill_confirm", "land",
+const ALL := ["agent_lock", "agent_pick", "bot_down", "buy", "death", "dry_fire", "equip", "hit_body", "hit_head", "jump", "kill_confirm", "kill_devil", "kill_dragon", "kill_galaxy", "kill_magma", "kill_neon", "kill_nightmare", "kill_tiger", "land",
 	"reload", "round_lose", "round_start", "round_win", "shot_heavy_pistol", "shot_knife", "shot_pistol",
 	"shot_pistol_suppressed", "shot_rifle", "shot_rifle_suppressed", "shot_smg", "shot_sniper",
 	"shot_smg_light", "shot_shotgun", "shot_marksman", "shot_burst", "shot_lmg", "spike_beep",

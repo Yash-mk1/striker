@@ -1553,7 +1553,7 @@ func remote_fire(peer: int, weapon_id: String, origin: Vector3, dir: Vector3) ->
 		if out.is_empty():
 			continue
 		if best.is_empty() or out.get("lethal", false):
-			best = {"zone": g.zone, "lethal": out.get("lethal", false), "amount": int(g.amount)}
+			best = {"zone": g.zone, "lethal": out.get("lethal", false), "amount": int(g.amount), "gun": str(def.get("id", ""))}
 	return best
 
 
@@ -1871,8 +1871,8 @@ func apply_damage(hp: int, armor: int, info: Dictionary) -> void:
 func apply_hit_confirm(info: Dictionary) -> void:
 	Events.player_hit_confirmed.emit(info)
 	Sfx.play("hit_head" if info.get("zone") == "head" else "hit_body", -3.0)
-	if info.get("lethal", false):
-		Sfx.play("kill_confirm", -3.0)
+	if info.get("lethal", false) and human:
+		human.weapons.kill_feedback(str(info.get("gun", "")))
 
 
 func apply_loadout(d: Dictionary) -> void:

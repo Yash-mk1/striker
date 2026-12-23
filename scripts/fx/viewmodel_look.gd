@@ -5,6 +5,8 @@ extends RefCounted
 ## Off on Low quality.
 
 const SHADER := preload("res://shaders/viewmodel_gun.gdshader")
+const AURA := preload("res://shaders/viewmodel_aura.gdshader")
+const OUTLINE := preload("res://shaders/viewmodel_outline.gdshader")
 static var _cache := {}     # source material -> ShaderMaterial
 
 
@@ -17,6 +19,10 @@ static func apply(root: Node, gun_id := "", finish := "") -> void:
 		return
 	var fin := finish if finish != "" else (GunSkins.selected(gun_id) if gun_id != "" else "stock")
 	var skin: Dictionary = GunSkins.params(gun_id, fin)
+	var info: Dictionary = GunSkins.FINISHES.get(fin, {})
+	var lift: bool = info.get("lift", false)
+	var drawn: bool = info.has("art") or info.has("emblem")
+	var body := _body_mesh(root) if drawn else null
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		if mi.mesh == null:
@@ -28,22 +34,66 @@ static func apply(root: Node, gun_id := "", finish := "") -> void:
 			if src is BaseMaterial3D:
 				# Arms and stock guns share one material per source; a finish gets its own copy.
 				var base_src: Material = src.get_meta("vm_source", src)
-				var sm := to_shader(base_src as BaseMaterial3D)
+				var sm := to_shader(base_src as BaseMaterial3D, gun_id)
 				if sm is ShaderMaterial and not skin.is_empty():
-					var key := "%d|%s" % [base_src.get_instance_id(), fin]
+					# Artwork is fitted to each mesh of each gun, so those copies are per gun and part.
+					var key := "%d|%s" % [base_src.get_instance_id(), fin] + ("|%s|%d" % [gun_id, mi.mesh.get_instance_id()] if drawn else ("|" + gun_id if lift else ""))
 					if not _skinned.has(key):
 						var dup := (sm as ShaderMaterial).duplicate() as ShaderMaterial
 						for k in skin:
 							dup.set_shader_parameter(k, skin[k])
+						if drawn:
+							_fit_art(dup, info, gun_id, mi, mi == body)
+						if lift:
+							dup.set_shader_parameter("skin_gain", float(GunSkins.TONE_LIFT.get(gun_id, 1.0)))
 						_skinned[key] = dup
 					sm = _skinned[key]
 				mi.set_surface_override_material(i, sm)
 
 
-static func to_shader(s: BaseMaterial3D) -> Material:
+## The gun itself, not its sight: the longest mesh (names change when a merged gun is copied).
+static func _body_mesh(root: Node) -> MeshInstance3D:
+	var best: MeshInstance3D = null
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh and (best == null or mi.mesh.get_aabb().size.z > best.mesh.get_aabb().size.z):
+			best = mi
+	return best
+
+
+## The skin's artwork and badge, fitted to this gun part: the picture is one gun-body high and repeats along the gun.
+static func _fit_art(m: ShaderMaterial, info: Dictionary, gun_id: String, mi: MeshInstance3D, body: bool) -> void:
+	var box := mi.mesh.get_aabb()
+	m.set_shader_parameter("art_box", Vector4(box.position.z, box.position.y, maxf(box.size.y, 0.06), box.position.x))
+	if info.has("art"):
+		m.set_shader_parameter("art_tex", load(info.art))
+	if info.has("emblem") and body:
+		var at: Array = GunSkins.EMBLEM_AT.get(gun_id, [0.6, 0.7, 0.3])
+		var h: float = box.size.y * float(at[2]) * float(info.get("emblem_size", 1.0))
+		var aspect: float = info.emblem_aspect
+		if aspect > 2.0:
+			h *= float(at[3]) if at.size() > 3 else 0.62                       # a nameplate is wide: keep it inside the same spot
+		m.set_shader_parameter("emblem_tex", load(info.emblem))
+		m.set_shader_parameter("emblem_rect", Vector4(box.position.z + box.size.z * float(at[0]), box.position.y + box.size.y * float(at[1]), h * aspect, h))
+	if info.has("outline") and m.get_shader_parameter("albedo_tex") != null:
+		var o := ShaderMaterial.new()
+		o.shader = OUTLINE
+		o.set_shader_parameter("color", info.outline)
+		m.next_pass = o
+	if info.has("aura") and m.get_shader_parameter("albedo_tex") != null:
+		var u := ShaderMaterial.new()
+		u.shader = AURA
+		u.set_shader_parameter("color", info.aura)
+		u.set_shader_parameter("width", info.aura_width)
+		u.set_shader_parameter("strength", info.aura_strength)
+		m.next_pass = u
+
+
+static func to_shader(s: BaseMaterial3D, gun_id := "") -> Material:
 	if _cache.has(s):
 		return _cache[s]
-	if s.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+	# (The Wasp's body was exported as "blend" although its paint is solid.)
+	if s.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and not (gun_id == "wasp" and s.albedo_texture != null):
 		_cache[s] = s        # glass, sights: keep as they are
 		return s
 	var m := ShaderMaterial.new()

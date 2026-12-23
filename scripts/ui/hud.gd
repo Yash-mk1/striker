@@ -117,6 +117,7 @@ var _kb_t := 0.0          # kill banner time left
 var _kb_head := false
 var _kb_count := 0
 var _kb_round := -1
+var _kb_skin := ""        # the skin banner showing ("" = the normal badge)
 
 
 ## True when the local player made this kill (and it wasn't a teammate or themselves).
@@ -130,7 +131,7 @@ func is_my_kill(info: Dictionary) -> bool:
 	return false
 
 
-func _show_kill_banner(headshot: bool) -> void:
+func _show_kill_banner(headshot: bool, skin := "") -> void:
 	var mgr := player.get_parent() as MatchManager if player else null
 	var rn := mgr.round_no if mgr else -1
 	if rn != _kb_round or (mgr == null and _kb_t <= 0.0):
@@ -138,18 +139,21 @@ func _show_kill_banner(headshot: bool) -> void:
 	_kb_round = rn
 	_kb_count += 1
 	_kb_head = headshot
-	_kb_t = KillBanner.SHOW_TIME
+	_kb_skin = skin
+	_kb_t = KillBanner.SHOW_TIME if skin == "" else KillBanner.SKIN_TIME
 
 
 func _on_kill(info: Dictionary) -> void:
-	if is_my_kill(info):
-		_show_kill_banner(bool(info.get("headshot", false)))
 	var weapon := str(info.get("weapon", ""))
 	var kind := ""
+	var gun := ""
 	for id in GameData.weapons:
 		if str(GameData.weapons[id].get("name", "")) == weapon:
 			kind = WeaponIcons.kind_of(GameData.weapons[id])
+			gun = id
 			break
+	if is_my_kill(info):
+		_show_kill_banner(bool(info.get("headshot", false)), GunSkins.kill_look(gun).banner)
 	var mine: bool = player != null and (info.get("attacker") == player.display_name or info.get("victim") == player.display_name)
 	_feed.push_front({"text": "%s  [%s]  %s" % [info.get("attacker", "?"), weapon, info.get("victim", "?")],
 		"att": str(info.get("attacker", "?")), "vic": str(info.get("victim", "?")), "weapon": weapon, "kind": kind,
@@ -479,7 +483,9 @@ func _draw() -> void:
 	if _kb_t > 0.0:
 		var pl: Array = KillBanner.placement()
 		var age := KillBanner.SHOW_TIME - _kb_t
-		KillBanner.draw_badge(self, (pl[0] as Vector2) * sz, KillBanner.RADIUS * float(pl[1]) * sz.y / 720.0, _kb_head,
+		if _kb_skin != "":
+			KillBanner.draw_skin(self, (pl[0] as Vector2) * sz, KillBanner.RADIUS * float(pl[1]) * sz.y / 720.0, _kb_skin, KillBanner.SKIN_TIME - _kb_t, _kb_head, _kb_count)
+		else: KillBanner.draw_badge(self, (pl[0] as Vector2) * sz, KillBanner.RADIUS * float(pl[1]) * sz.y / 720.0, _kb_head,
 			clampf(_kb_t / 0.35, 0.0, 1.0), _kb_count, age / 0.15)
 	if Settings.show_fps:
 		# FPS, frame time, slowest recent frame, hitches and what the GPU is drawing: screenshot this when reporting lag.

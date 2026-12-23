@@ -54,6 +54,8 @@ func _ready() -> void:
 	# process stalls on the software Vulkan renderer.
 	if OS.get_environment("LOOK_SKIN") != "":      # before the match: viewmodels are built at spawn
 		for g in GUNS:
+			Crates.path = "user://crates_look.json"
+			Crates.grant(g, OS.get_environment("LOOK_SKIN"))
 			Settings.gun_skins[g] = OS.get_environment("LOOK_SKIN")
 	var map_id := OS.get_environment("LOOK_MAP") if OS.get_environment("LOOK_MAP") != "" else "foundry"
 	if map_id == "range":

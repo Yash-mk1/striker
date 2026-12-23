@@ -20,6 +20,9 @@ func _ready() -> void:
 		# Armory only: one gun through the listed finishes (gun:finish,finish...), restoring the saved choice.
 		var spec := OS.get_environment("LOOK_ARMORY").split(":")
 		var saved: Dictionary = Settings.gun_skins.duplicate()
+		Crates.path = "user://crates_look.json"
+		for f in spec[1].split(","):
+			Crates.grant(spec[0], f)
 		var panel := SkinsPanel.open(get_tree().current_scene, spec[0])
 		for f in spec[1].split(","):
 			panel.pick_finish(f)

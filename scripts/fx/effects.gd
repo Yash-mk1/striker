@@ -4,8 +4,8 @@ extends RefCounted
 ## The work is done by EffectsPool, which reuses its nodes (see effects_pool.gd).
 
 
-static func muzzle_flash(parent: Node3D, local_pos: Vector3, suppressed: bool, size_mult := 1.0) -> void:
-	EffectsPool.of(parent).muzzle_flash(parent, local_pos, suppressed, size_mult)
+static func muzzle_flash(parent: Node3D, local_pos: Vector3, suppressed: bool, size_mult := 1.0, tint := Color.TRANSPARENT) -> void:
+	EffectsPool.of(parent).muzzle_flash(parent, local_pos, suppressed, size_mult, tint)
 
 
 static func tracer(world: Node, from: Vector3, to: Vector3) -> void:

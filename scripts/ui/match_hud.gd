@@ -751,7 +751,7 @@ func _draw_xp(sz: Vector2, u: float) -> void:
 	var gold := Color(1, 0.82, 0.35)
 	var lv := int(info[0])
 	var up := int(r.level_after) > int(r.level_before)
-	_text(Vector2(x, y), "+%d XP" % int(r.xp), int(26 * u), gold)
+	_text(Vector2(x, y), "+%d XP  +%d COINS" % [int(r.xp), int(r.xp)], int(26 * u), gold)
 	_text(Vector2(x, y), ("LEVEL UP!  " if up else "") + "LEVEL %d" % lv, int(18 * u),
 		Color(0.5, 1.0, 0.7) if up else Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, w)
 	var bar := Rect2(x, y + 14 * u, w, 10 * u)
