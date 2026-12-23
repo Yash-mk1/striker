@@ -19,6 +19,9 @@ var scoreboard_held := false
 var ability_slot := ""            # "C" / "Q" / "E" / "X" pressed this frame
 var rift_recall := ""             # ability slot whose placed rift to recall from any distance
 var held_slot := ""               # ability held in the hand ("" = none), set by AbilityInput
+var held_wait := false            # held before the round: it can be used once the round starts
+var held_armed := false           # taken out before the round, and the round is on: one tap uses it
+var plans := {}                   # map abilities set up before the round: slot -> [{pos, radius}] (drawn on the maps and buttons)
 var held_kind := ""               # "flash" or "rift"
 var swipe_throw := 0              # Flashorb swipe: 1 = to the right, -1 = to the left
 var put_away := false             # tapped the held flash's button again
@@ -80,6 +83,8 @@ func reset() -> void:
 	interact_held = false
 	held_slot = ""
 	held_kind = ""
+	held_wait = false
+	held_armed = false
 	swipe_throw = 0
 	put_away = false
 	comms_open = false

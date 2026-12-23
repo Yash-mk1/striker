@@ -154,6 +154,18 @@ static func live_smokes(ci: CanvasItem, world: AbilityWorld, team: int, rect: Re
 		smoke(ci, at, float(s.radius) * scale, u, ("SMOKE UP  %ds" % ceili(float(s.left))) if labelled else "")
 
 
+## Spots you placed before the round: dashed rings that wait for your tap.
+static func plans(ci: CanvasItem, rect: Rect2, flip: bool, u: float, bounds: Rect2 = FoundryMap.BOUNDS) -> void:
+	var scale := rect.size.x / bounds.size.x
+	for slot in PlayerInput.plans:
+		for s in PlayerInput.plans[slot]:
+			var at := to_screen(s.pos, rect, flip, bounds)
+			var r := maxf(float(s.radius) * scale, 6.0 * u)
+			ci.draw_circle(at, r, Color(0.55, 0.85, 1.0, 0.18))
+			for k in 8:
+				ci.draw_arc(at, r, TAU * k / 8.0, TAU * (k + 0.55) / 8.0, 6, Color(0.7, 0.92, 1.0, 0.95), 2.0 * u, true)
+
+
 ## The core on the map: a pulsing diamond with a tag, so a dropped or planted core is easy to find.
 static func spike_at(ci: CanvasItem, at: Vector2, u: float, planted: bool, tag := true) -> void:
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 6.0)

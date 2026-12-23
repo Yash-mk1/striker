@@ -180,7 +180,7 @@ Ten buyable guns. Prices in credits; damage is body / head per bullet at close r
   (HOLD / PLACE / TELEPORT / PICK UP / TOO FAR). It works before the round, where it recharges in 3 s.
 - **Shatterflash** needs a wall: the charge sticks to it, the far side glows as it builds up, then it bursts out the
   far side. Flashes blind anyone looking at them, teammates and the thrower included.
-- **Before the round** (buy phase) only Aria's Highglide and Deon's Watcher and Zap Rift can be used.
+- **Before the round** (buy phase) only Aria's Highglide and Deon's Watcher and Zap Rift can be used; the rest can be readied (see "Abilities in the hand before the round").
 - **Signatures**: Blaze's Flashorb (1 free, buy a 2nd, two kills give one back), Aria's Excel (two kills
   recharge it). Recharging: Smokes and Veil 30 s, Fault Spike 35 s, Healing Orb 40 s, Recon Gun 40 s,
   Zap Rift 30 s.
@@ -582,6 +582,14 @@ godot --headless --path . res://tests/net_test.tscn -- --role=client
   image on a ring (one draw call); the 22 plain box houses round the map are gone.
 - **Ultra quality** (Settings and Training menu): 16x texture filtering, 4096 shadow map with four cascades out to
   90 m, softer shadow edges, full-detail meshes for longer. High keeps its old settings.
+
+## Abilities in the hand before the round
+
+- `AbilityInput.PRE_HOLD` lists what can be taken out in the buy phase and what it looks like in the hand. It stays there (another tap or a swipe only says "ready"); once the round is on, one tap (Flashorb: the swipe) uses it. FIRE or switching weapon puts it away for free.
+- **On the map** (Major's Smokes and Artillery Strike, Vatic's Veil and Prophecy Gate, Shifa's Blight Field, Scout's Total Lock): the map opens in the buy phase, PLACE keeps the spots (`AbilityInput._plans`) and nothing is fired or spent. The button says PLACED, then TAP TO USE; one tap fires them. Opening it again before the round moves or removes them. If you have walked out of smoke range, the map opens instead. The plan lives on your own phone and is gone next round.
+- **Leech and Innate Hunter** can be taken out and scoped, but don't shoot before the round (`WeaponController`, and the host refuses it too). Shopping keeps them in your hands (`set_loadout(..., keep_ult)`).
+- Still locked: Excel, Boost, Holyfire, Resurrection.
+- Models: `seeker_missile`, `hand_orb`, `wall_charge`, `fault_spike` in `ability_models.gd`.
 
 ## One face each, run, new lobby, dropped guns, frame rate back
 

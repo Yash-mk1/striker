@@ -318,11 +318,12 @@ func loadout() -> Dictionary:
 	}
 
 
-func set_loadout(primary: String, sidearm: String, armor: int) -> void:
+func set_loadout(primary: String, sidearm: String, armor: int, keep_ult := false) -> void:
 	weapons[0] = WeaponState.new(GameData.weapon(primary)) if primary != "" else null
 	weapons[1] = WeaponState.new(GameData.weapon(sidearm if sidearm != "" else "sidekick"))
-	weapons[2] = null
-	_stash_ult = null
+	if not keep_ult:
+		weapons[2] = null
+		_stash_ult = null
 	cur = 0 if weapons[0] else 1
 	health.armor = armor
 	health.max_armor = armor

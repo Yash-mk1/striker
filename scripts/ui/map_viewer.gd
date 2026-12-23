@@ -112,6 +112,7 @@ func _draw() -> void:
 	MapPaint.areas(self, rect, flip)
 	MapPaint.labels(self, manager, rect, flip, u)
 	MapPaint.live_smokes(self, manager.world, -1 if manager.is_ffa() else my_team, rect, flip, u, true)
+	MapPaint.plans(self, rect, flip, u)
 	MapPaint.people(self, manager, rect, flip, u)
 	if MapMarker.active:
 		MapPaint.pin(self, MapPaint.to_screen(MapMarker.pos, rect, flip), u, MapMarker.place_name())

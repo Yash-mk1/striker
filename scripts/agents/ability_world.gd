@@ -753,7 +753,13 @@ func _wall_hit(origin: Vector3, dir: Vector3, reach: float) -> Dictionary:
 func pre_round_allowed(ab: Dictionary) -> bool:
 	if host == null or not host.has_method("abilities_locked") or not host.abilities_locked():
 		return true
-	return bool(ab.get("pre_round", false))
+	# The Leech and Innate Hunter can be in your hands already (scope and all); they just don't shoot yet (WeaponController).
+	return bool(ab.get("pre_round", false)) or str(ab.get("type", "")) in ["ability_weapon", "ult_weapon"]
+
+
+## Buy phase: abilities can be held, not used.
+func waiting_for_round() -> bool:
+	return host != null and host.has_method("abilities_locked") and host.abilities_locked()
 
 
 const TRAP_PICKUP_RANGE := 5.0

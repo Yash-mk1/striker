@@ -603,6 +603,7 @@ func _draw_minimap(sz: Vector2, u: float, my_team: int) -> void:
 	if manager.world:
 		for sm in manager.world.smokes_of(-1 if manager.is_ffa() else my_team):
 			MapPaint.smoke(self, to_map.call(sm.pos), float(sm.radius) * scale, u * 0.6, "")
+	MapPaint.plans(self, Rect2(origin, Vector2(size, size)), flip, u * 0.6)
 	# Spike
 	if manager.spike.visible or manager.spike.state in [Spike.State.PLANTED, Spike.State.DROPPED]:
 		MapPaint.spike_at(self, to_map.call(manager.spike.global_position), u * 0.6, manager.spike.state == Spike.State.PLANTED, false)

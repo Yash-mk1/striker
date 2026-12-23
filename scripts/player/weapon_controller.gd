@@ -103,10 +103,13 @@ func _drop_ult() -> void:
 	equip(0 if slots[0] else 1, true)
 
 
-func set_loadout(primary: String, sidearm: String) -> void:
+## keep_ult: shopping. An ability weapon already in your hands (Innate Hunter, Leech) survives the purchase.
+func set_loadout(primary: String, sidearm: String, keep_ult := false) -> void:
 	set_held("")
-	_stash = null
-	slots = [null, null, null, null]
+	var ult: WeaponState = slots[3] if keep_ult and slots.size() > 3 else null
+	if not keep_ult:
+		_stash = null
+	slots = [null, null, null, ult]
 	if primary != "":
 		give(primary)
 	give(sidearm if sidearm != "" else "sidekick")
@@ -317,7 +320,15 @@ func tick(dt: float) -> void:
 	elif not PlayerInput.fire_held:
 		s.trigger_released = true
 		_fire_after_cast = false
-	var wants_fire := PlayerInput.fire_held and (s.is_auto() or s.trigger_released) and not player.interacting \
+	# The Leech and Innate Hunter can be in your hands (and scoped) before the round, but they wait for the start to shoot.
+	var sealed: bool = (s.def.has("ammo_from_kit") or str(s.def.get("category", "")) == "Ultimate") and AbilityWorld.current != null and AbilityWorld.current.waiting_for_round()
+	if sealed and PlayerInput.fire_held and s.trigger_released and not casting:
+		s.trigger_released = false
+		Events.toast.emit("%s is ready: it shoots when the round starts" % str(s.def.get("name", "")))
+		Sfx.play("dry_fire", -8.0)
+	if sealed and s.def.has("ammo_from_kit") and player.kit:
+		s.ammo = int(player.kit.charges.get(str(s.def.ammo_from_kit), 0))      # bought more while holding it
+	var wants_fire := PlayerInput.fire_held and not sealed and (s.is_auto() or s.trigger_released) and not player.interacting \
 		and player.status.can_act() and not casting and not _fire_after_cast
 	# Burst rifles: once a burst starts, its other shots follow on their own.
 	var burst_go := s.burst_pending() and not casting and not player.interacting and player.status.can_act()
@@ -638,6 +649,18 @@ func _build_held(kind: String) -> Node3D:
 		root.set_meta("lamp", d.get_meta("lamp"))
 	elif kind == "recon":
 		root.add_child(AbilityModels.recon_launcher())
+	elif kind == "seeker":
+		root.add_child(AbilityModels.seeker_missile())
+	elif kind == "dread":
+		root.add_child(AbilityModels.hand_orb(Color(0.5, 0.18, 0.95), true))
+		root.set_meta("open_hand", true)
+	elif kind == "orb":
+		root.add_child(AbilityModels.hand_orb(Color(0.35, 1.0, 0.75)))
+		root.set_meta("open_hand", true)
+	elif kind in ["charge", "flash_charge"]:
+		root.add_child(AbilityModels.wall_charge(Color(1.0, 0.5, 0.15) if kind == "charge" else Color(0.95, 0.95, 0.7)))
+	elif kind in ["spike", "quake"]:
+		root.add_child(AbilityModels.fault_spike(kind == "quake"))
 	elif kind == "fire":
 		root.add_child(AbilityModels.hand_fire())
 		root.set_meta("open_hand", true)

@@ -272,3 +272,76 @@ static func stun_grenade(scale := 1.0) -> Node3D:
 	root.scale = Vector3.ONE * scale
 	root.set_meta("band_color", blue)
 	return root
+
+
+## Scout's Seeker before it flies: a stubby missile with a glass nose and four fins.
+static func seeker_missile() -> Node3D:
+	var root := Node3D.new()
+	var shell := metal(Color(0.24, 0.27, 0.24), 0.6, 0.4)
+	var dark := metal(Color(0.09, 0.1, 0.11), 0.7, 0.4)
+	part(root, cyl(0.032, 0.032, 0.12, 14), shell)
+	part(root, cyl(0.014, 0.032, 0.03, 14), dark, Vector3(0, 0.075, 0))
+	part(root, ball(0.017), glow_mat(Color(1.0, 0.32, 0.22)), Vector3(0, 0.09, 0))
+	part(root, cyl(0.0335, 0.0335, 0.012, 14), glow_mat(Color(1.0, 0.45, 0.2)), Vector3(0, 0.035, 0))
+	part(root, cyl(0.024, 0.02, 0.022, 12), dark, Vector3(0, -0.07, 0))
+	for k in 4:
+		var fin := part(root, box(Vector3(0.034, 0.045, 0.005)), dark)
+		var turn := Basis(Vector3.UP, TAU * (k + 0.5) / 4.0)
+		fin.transform = Transform3D(turn, turn * Vector3(0.044, -0.048, 0))
+	return root
+
+
+## A ball of light over the open palm: Shifa's Healing Orb, or (dark) the dread Vatic is about to send.
+static func hand_orb(col: Color, dark := false) -> Node3D:
+	var root := Node3D.new()
+	root.set_meta("open_hand", true)
+	var at := Vector3(0, -0.02, 0)
+	part(root, ball(0.034), glow_mat(Color(0.06, 0.01, 0.1) if dark else col.lerp(Color.WHITE, 0.55), 0.95), at)
+	part(root, ball(0.046), glow_mat(col, 0.35, true), at)
+	Vfx.emitter(root, {"tex": Vfx.tex("smoke" if dark else "soft"), "additive": not dark, "amount": 16, "life": 0.8, "size": Vector2(0.075, 0.075) if dark else Vector2(0.03, 0.03),
+		"shape": "sphere", "radius": 0.05, "dir": Vector3.UP, "spread": 60.0, "vel": Vector2(0.02, 0.09), "spin": 60.0, "scale": Vector2(0.7, 1.4), "local": true, "pos": at,
+		"colors": Vfx.ramp([[0.0, Color(col, 0.0)], [0.3, Color(col.darkened(0.6), 0.6) if dark else Color(col, 0.8)], [1.0, Color(col, 0.0)]])})
+	Vfx.glow(root, col, 0.7, 1.6, 0.0, 0.3)
+	return root
+
+
+## Tremor's wall charges: a squat drum with three claws and a lit face.
+static func wall_charge(col: Color) -> Node3D:
+	var root := Node3D.new()
+	var steel := metal(Color(0.34, 0.33, 0.31), 0.8, 0.38)
+	var dark := metal(Color(0.1, 0.1, 0.1), 0.6, 0.5)
+	part(root, cyl(0.05, 0.05, 0.055, 16), dark)
+	for y in [-0.026, 0.026]:
+		part(root, cyl(0.054, 0.054, 0.009, 16), steel, Vector3(0, y, 0))
+	part(root, cyl(0.051, 0.051, 0.012, 16), glow_mat(col))
+	part(root, cyl(0.03, 0.036, 0.016, 14), steel, Vector3(0, 0.038, 0))
+	part(root, cyl(0.02, 0.02, 0.008, 12), glow_mat(col), Vector3(0, 0.048, 0))
+	for k in 3:
+		var turn := Basis(Vector3.UP, TAU * k / 3.0)
+		var claw := part(root, box(Vector3(0.013, 0.07, 0.016)), steel)
+		claw.transform = Transform3D(turn * Basis(Vector3.BACK, 0.25), turn * Vector3(0.055, 0.03, 0))
+	return root
+
+
+## Tremor's Fault Spike; `big`: glowing hot, for Rolling Thunder.
+static func fault_spike(big := false) -> Node3D:
+	var root := Node3D.new()
+	var steel := metal(Color(0.42, 0.4, 0.37), 0.85, 0.32)
+	var grip := metal(Color(0.12, 0.1, 0.09), 0.1, 0.8)
+	var hot := glow_mat(Color(1.0, 0.45, 0.12))
+	part(root, cyl(0.017, 0.017, 0.11, 10), grip)
+	part(root, cyl(0.036, 0.03, 0.03, 8), steel, Vector3(0, 0.068, 0))
+	part(root, cyl(0.026, 0.026, 0.008, 8), hot, Vector3(0, 0.086, 0))
+	part(root, cyl(0.034, 0.024, 0.02, 6), steel, Vector3(0, -0.064, 0))
+	part(root, cyl(0.028, 0.002, 0.15, 6), steel, Vector3(0, -0.148, 0))
+	part(root, cyl(0.0305, 0.026, 0.012, 6), hot, Vector3(0, -0.084, 0))
+	if big:
+		for k in 3:
+			var turn := Basis(Vector3.UP, TAU * k / 3.0)
+			var rib := part(root, box(Vector3(0.006, 0.11, 0.006)), hot)
+			rib.transform = Transform3D(turn * Basis(Vector3.BACK, -0.19), turn * Vector3(0.02, -0.14, 0))
+		Vfx.emitter(root, {"tex": Vfx.tex("spark"), "amount": 12, "life": 0.6, "size": Vector2(0.012, 0.012), "shape": "sphere", "radius": 0.04,
+			"dir": Vector3.UP, "spread": 60.0, "vel": Vector2(0.05, 0.25), "scale": Vector2(0.6, 1.4), "local": true, "pos": Vector3(0, -0.1, 0),
+			"colors": Vfx.ramp([[0.0, Color(1.0, 0.8, 0.4, 1.0)], [1.0, Color(1.0, 0.25, 0.05, 0.0)]])})
+		Vfx.glow(root, Color(1.0, 0.5, 0.15), 0.8, 1.8, 0.0, 0.35)
+	return root

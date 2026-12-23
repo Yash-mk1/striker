@@ -248,7 +248,7 @@ func viewer_team() -> int:
 
 # --- Ability host interface (used by AbilityWorld) -----------------------------------
 
-## Buy phase: only "pre_round" abilities (Blight Field, Highglide, Watcher) may be used.
+## Buy phase: only "pre_round" abilities (Highglide, Watcher, Zap Rift) may be used; the rest can be readied (AbilityInput).
 func abilities_locked() -> bool:
 	return phase == Phase.BUY
 
@@ -1220,7 +1220,7 @@ func human_sell(kind: String, slot_or_id: String) -> bool:
 
 
 func _apply_human_loadout() -> void:
-	human.weapons.set_loadout(human_stats.primary, human_stats.sidearm)
+	human.weapons.set_loadout(human_stats.primary, human_stats.sidearm, true)
 	human.health.armor = human_stats.armor
 	human.health.max_armor = human_stats.armor
 	human.health.changed.emit(human.health.health, human.health.armor)
@@ -1501,6 +1501,8 @@ func remote_fire(peer: int, weapon_id: String, origin: Vector3, dir: Vector3) ->
 	if not (weapon_id in [lo.primary, lo.sidearm, "knife"] or (ult_id != "" and weapon_id == ult_id)):
 		return {}
 	var def := GameData.weapon(weapon_id)
+	if abilities_locked() and (def.has("ammo_from_kit") or str(def.get("category", "")) == "Ultimate"):
+		return {}       # in the hand before the round, but not to be fired yet
 	var key := "%d:%s" % [peer, weapon_id]
 	var now := Time.get_ticks_msec()
 	var min_gap := 1000.0 / maxf(float(def.get("fire_rate", 1.0)), 0.01) * 0.7
@@ -1563,7 +1565,7 @@ func remote_buy(peer: int, kind: String, item_id: String, sell: bool) -> void:
 	var body: BotCombatant = bodies[s.id]
 	if ok:
 		_drop_spare(s, body, item_id)
-		body.set_loadout(s.primary, s.sidearm, s.armor)
+		body.set_loadout(s.primary, s.sidearm, s.armor, true)
 	Net.send_loadout(peer, _loadout_msg(s, body, "buy"))
 
 

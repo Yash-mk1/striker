@@ -466,7 +466,7 @@ func _state() -> Array:
 		out.append_array([b.touch, _is_toggled(b), b.label, b.center, b.r])
 		if kit != null and b.id.begins_with("ab_"):
 			var slot := b.id.substr(3)
-			out.append_array([kit.agent.get("id", ""), kit.can_use(slot), kit.charges.get(slot, 0), ceili(float(kit.recharge_left.get(slot, 0.0)))])
+			out.append_array([kit.agent.get("id", ""), kit.can_use(slot), kit.charges.get(slot, 0), ceili(float(kit.recharge_left.get(slot, 0.0))), _plan_note() if PlayerInput.plans.has(slot) else ""])
 	if kit != null:
 		out.append_array([kit.ult_points, kit.ult_needed(), kit.unlimited])
 	return out
@@ -650,6 +650,11 @@ func _draw_icon(tex: Texture2D, center: Vector2, r: float, tint: Color) -> void:
 	draw_texture_rect(tex, Rect2(center - Vector2(side, side) * 0.5, Vector2(side, side)), false, tint)
 
 
+## A map ability set up before the round: does a tap use it now, or is it still waiting?
+func _plan_note() -> String:
+	return "PLACED" if AbilityWorld.current != null and AbilityWorld.current.waiting_for_round() else "TAP TO USE"
+
+
 func _draw_ability(b: TButton, a: float, unit: float) -> void:
 	var kit: AbilityKit = kit_provider.call() if kit_provider.is_valid() else null
 	if kit == null:
@@ -693,3 +698,8 @@ func _draw_ability(b: TButton, a: float, unit: float) -> void:
 			draw_string(_font, note_at, note, HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(14 * unit), note_col)
 			if kind == "rendezvous" and note in ["TELEPORT", "TOO FAR"]:
 				draw_string(_font, note_at + Vector2(0, 15 * unit), "HOLD: RECALL", HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(11 * unit), Color(1, 1, 1, 0.7))
+	if PlayerInput.plans.has(slot):
+		var plan := _plan_note()
+		var plan_at := b.center + Vector2(-b.r * 2, b.r + (31 if slot == "X" else 27) * unit)
+		draw_string_outline(_font, plan_at, plan, HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(14 * unit), int(maxf(4 * unit, 2)), Color(0, 0, 0, 0.85))
+		draw_string(_font, plan_at, plan, HORIZONTAL_ALIGNMENT_CENTER, b.r * 4, int(14 * unit), Color(0.65, 0.92, 1.0) if plan == "PLACED" else Color(1.0, 0.86, 0.45))

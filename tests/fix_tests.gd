@@ -27,6 +27,7 @@ func _ready() -> void:
 	await _round_three_tests()
 	await _phone_input_tests()
 	await _drop_seeker_run_tests()
+	await _pre_round_hold_tests()
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -1171,3 +1172,227 @@ func _drop_seeker_run_tests() -> void:
 	await _wait(10)
 	var dm = get_tree().current_scene
 	check(dm.manager is DeathmatchManager and not dm.manager.can_drop(), "and nobody drops guns in Deathmatch")
+
+
+## Before the round: abilities can be taken out and stay in the hand, but nothing leaves it until the round starts.
+func _pre_round_hold_tests() -> void:
+	section("Hold abilities before the round")
+	var held_ok := 0
+	for id in ["aria", "blaze", "major", "scout", "shifa", "tremor", "vatic", "deon"]:
+		GameData.match_setup = {"mode": "standard", "side": "attack", "difficulty": "easy", "human": true, "map": "foundry", "agent": id}
+		get_tree().change_scene_to_file("res://scenes/match.tscn")
+		await _wait(30)
+		var sc = get_tree().current_scene
+		var m: MatchManager = sc.manager
+		var p: Player = m.human
+		var ai: AbilityInput = p.get_parent().find_children("*", "AbilityInput", true, false)[0] if not p.get_parent().find_children("*", "AbilityInput", true, false).is_empty() else sc.ability_input
+		sc.buy_menu.visible = false
+		PlayerInput.reset()
+		m.time_left = 999.0
+		p.status.clear()
+		await _wait(3)
+		var kit: AbilityKit = p.kit
+		for slot in ["C", "Q", "E"]:
+			kit.charges[slot] = kit.max_charges(slot)
+		kit.ult_points = kit.ult_needed()
+		for slot in ["C", "Q", "E", "X"]:
+			var ab := kit.ability(slot)
+			if AbilityInput.pre_hold_kind(ab) == "":
+				continue
+			var had: int = kit.charges.get(slot, 0) if slot != "X" else kit.ult_points
+			var before: int = m.world.effects.size()
+			var tag := "%s %s" % [id, ab.name]
+			PlayerInput.ability_slot = slot
+			await _wait(40)              # longer than the automatic throw takes in a round
+			var out: bool = ai.holding == slot and p.weapons.held_item != null and p.weapons.held_item.visible and PlayerInput.held_wait
+			PlayerInput.ability_slot = slot
+			await _wait(3)
+			PlayerInput.swipe_throw = 1
+			await _wait(3)
+			var now: int = kit.charges.get(slot, 0) if slot != "X" else kit.ult_points
+			var kept: bool = ai.holding == slot and now == had and m.world.effects.size() == before
+			check(out and kept, "%s: comes out, stays in the hand, can't be used yet" % tag)
+			held_ok += int(out and kept)
+			# The barriers drop with it in the hand.
+			m.phase = MatchManager.Phase.COMBAT
+			m.elapsed = 0.0
+			await _wait(3)
+			check(ai.holding == slot and not PlayerInput.held_wait, "%s: still in the hand when the round starts" % tag)
+			if str(ab.type) == "heal":
+				p.health.health = 40
+			if str(ab.type) in ["aftershock", "flashpoint"]:
+				_face_a_wall(p)
+			if slot == "Q" and str(ab.type) == "curveball":
+				PlayerInput.swipe_throw = 1
+			else:
+				PlayerInput.ability_slot = slot
+			await _wait(3)
+			now = kit.charges.get(slot, 0) if slot != "X" else kit.ult_points
+			check(ai.holding == "" and now < had, "%s: then one %s uses it" % [tag, "swipe" if str(ab.type) == "curveball" else "tap"])
+			if p.drone != null and is_instance_valid(p.drone):
+				p.drone.finish()
+			m.world.clear_all()
+			p.status.clear()
+			m.phase = MatchManager.Phase.BUY
+			m.time_left = 999.0
+			await _wait(45)
+		await _plan_tests(id, sc, m, p, ai)
+		if id == "blaze":
+			PlayerInput.ability_slot = "Q"
+			await _wait(4)
+			PlayerInput.switch_slot = 2
+			await _wait(4)
+			check(ai.holding == "" and kit.charges.Q >= 1, "switching weapon puts it away, no charge lost")
+		elif id == "major":
+			await _walk_out_of_range(sc, m, p, ai)
+		elif id == "deon":
+			PlayerInput.ability_slot = "Q"
+			await _wait(40)
+			var leech: WeaponState = p.weapons.state()
+			check(p.weapons.ult_weapon_id() == "leech", "Deon can have the Leech in his hand")
+			var n := leech.ammo
+			PlayerInput.fire_held = true
+			await _wait(20)
+			PlayerInput.fire_held = false
+			check(leech.ammo == n and kit.charges.Q == n, "and it doesn't fire before the round (%d bullets)" % n)
+			m.phase = MatchManager.Phase.COMBAT
+			await _wait(3)
+			PlayerInput.fire_held = true
+			await _wait(6)
+			PlayerInput.fire_held = false
+			check(kit.charges.Q < n, "it does once the round is on")
+	check(held_ok == 17, "all 17 hand abilities can be held (%d)" % held_ok)
+
+
+func _face_a_wall(p: Player) -> void:
+	for k in 24:
+		p.rotation.y = TAU * k / 24.0
+		var hit := AbilityWorld.current._wall_hit(p.eye_position(), p.aim_direction(), 9.0)
+		if not hit.is_empty() and not AbilityWorld.current.wall_through(p.eye_position(), p.aim_direction(), 9.0, 6.0).is_empty():
+			return
+
+
+func _press(slot: String, frames := 4) -> void:
+	PlayerInput.ability_slot = slot
+	await _wait(frames)
+
+
+## Map abilities: placed before the round, nothing goes off, one tap uses them in the round.
+func _plan_tests(id: String, sc, m: MatchManager, p: Player, ai: AbilityInput) -> void:
+	var kit: AbilityKit = p.kit
+	var map = sc.tactical
+	for slot in ["C", "Q", "E", "X"]:
+		var ab := kit.ability(slot)
+		if not str(ab.get("targeting", "")) in ["map", "map_one"]:
+			continue
+		var tag := "%s %s" % [id, ab.name]
+		if slot != "X":
+			kit.charges[slot] = kit.max_charges(slot)
+		kit.ult_points = kit.ult_needed()
+		var had: int = kit.charges.get(slot, 0) if slot != "X" else kit.ult_points
+		var effects: int = m.world.effects.size()
+		await _press(slot)
+		check(map.visible and map._confirm.text == "PLACE", "%s: the map opens before the round" % tag)
+		var spot := p.global_position + Vector3(2, 0, 2)
+		map._points.append(spot)
+		map._do_confirm()
+		await _wait(20)
+		var now: int = kit.charges.get(slot, 0) if slot != "X" else kit.ult_points
+		check(not map.visible and now == had and m.world.effects.size() == effects and PlayerInput.plans.has(slot),
+			"%s: the spot is kept, nothing is fired or spent" % tag)
+		await _press(slot)
+		check(map.visible and map._points.size() == 1 and map._cancel.text == "REMOVE", "%s: opening it again shows the spot" % tag)
+		map.tap(map._cancel.get_global_rect().get_center())
+		await _wait(3)
+		check(not map.visible and not PlayerInput.plans.has(slot), "%s: REMOVE takes it away" % tag)
+		await _press(slot)
+		map._points.append(spot)
+		map._do_confirm()
+		await _wait(3)
+		m.phase = MatchManager.Phase.COMBAT
+		m.elapsed = 0.0
+		await _wait(5)
+		now = kit.charges.get(slot, 0) if slot != "X" else kit.ult_points
+		check(PlayerInput.plans.has(slot) and now == had, "%s: the start of the round doesn't fire it" % tag)
+		await _press(slot)
+		now = kit.charges.get(slot, 0) if slot != "X" else kit.ult_points
+		check(not map.visible and now < had and not PlayerInput.plans.has(slot), "%s: then one tap uses it" % tag)
+		m.world.clear_all()
+		p.status.clear()
+		m.phase = MatchManager.Phase.BUY
+		m.time_left = 999.0
+		await _wait(45)
+	if id in ["aria", "shifa", "blaze"]:
+		kit.ult_points = kit.ult_needed()
+		for slot in ["C", "Q", "E", "X"]:
+			if str(kit.ability(slot).get("name", "")) in ["Excel", "Boost", "Holyfire", "Resurrection"]:
+				var had: int = kit.charges.get(slot, 0) if slot != "X" else kit.ult_points
+				await _press(slot)
+				var now: int = kit.charges.get(slot, 0) if slot != "X" else kit.ult_points
+				check(ai.holding == "" and not map.visible and now == had, "%s stays locked before the round" % kit.ability(slot).name)
+	if id == "deon":
+		await _innate_hunter_tests(sc, m, p)
+
+
+func _walk_out_of_range(sc, m: MatchManager, p: Player, ai: AbilityInput) -> void:
+	var map = sc.tactical
+	p.kit.charges.E = p.kit.max_charges("E")
+	var reach := float(p.kit.ability("E").params.range)
+	await _press("E")
+	map._points.append(p.global_position + Vector3(2, 0, 2))
+	map._do_confirm()
+	ai._plans["E"].append(p.global_position + Vector3(reach + 5.0, 0, 0))
+	await _wait(3)
+	m.phase = MatchManager.Phase.COMBAT
+	m.elapsed = 0.0
+	await _wait(3)
+	var had: int = p.kit.charges.E
+	await _press("E")
+	check(map.visible and map._points.size() == 1 and p.kit.charges.E == had, "a smoke out of reach opens the map, with the spots still in range")
+	map.cancel()
+	m.phase = MatchManager.Phase.BUY
+	m.time_left = 999.0
+	await _wait(5)
+	await _press("E")
+	map._points.append(p.global_position + Vector3(2, 0, 2))
+	map._do_confirm()
+	await _wait(3)
+	p.kit.charges.E = 0
+	await _wait(3)
+	check(not PlayerInput.plans.has("E"), "a plan without charges is dropped")
+
+
+func _innate_hunter_tests(_sc, m: MatchManager, p: Player) -> void:
+	p.kit.ult_points = p.kit.ult_needed()
+	await _press("X", 100)
+	check(p.weapons.ult_weapon_id() == "innate_hunter", "Innate Hunter comes out before the round")
+	var gun: WeaponState = p.weapons.slots[3]
+	if gun == null:
+		return
+	PlayerInput.ads_active = true
+	await _wait(30)
+	check(p.weapons.ads, "it can be scoped before the round")
+	var n := gun.ammo
+	PlayerInput.fire_held = true
+	await _wait(20)
+	check(gun.ammo == n, "but it doesn't shoot")
+	PlayerInput.fire_held = false
+	PlayerInput.ads_active = false
+	m.human_stats.credits = 9000
+	m._apply_human_loadout()
+	await _wait(3)
+	check(p.weapons.slots[3] == gun, "shopping doesn't take it away")
+	p.weapons.equip(3)
+	await _wait(100)
+	m.phase = MatchManager.Phase.COMBAT
+	m.elapsed = 0.0
+	await _wait(5)
+	PlayerInput.fire_held = true
+	await _wait(5)
+	PlayerInput.fire_held = false
+	check(gun.ammo == n - 1, "it shoots once the round is on")
+	p.weapons.set_loadout("", "sidekick")
+	check(p.weapons.slots[3] == null, "a new round takes it away")
+	m.phase = MatchManager.Phase.BUY
+	m.time_left = 999.0
+	await _wait(5)

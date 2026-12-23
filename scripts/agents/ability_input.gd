@@ -8,6 +8,9 @@ extends Node
 ##  - Flashorb: the button takes the flare out, a left or right swipe throws it curving that way.
 ##  - Zap Rift: the button takes the rift out, a second tap places it.
 ##  - Stun Grenade and Molotov: the button takes it out, a second tap throws it.
+## Before the round starts everything in PRE_HOLD can be taken out too. It stays in the hand and can only be used
+## once the round is on (then one tap, or the swipe, uses it).
+## Abilities aimed on the map can be set up before the round: the spots are kept, and one tap uses them in the round.
 ## FIRE, switching weapon or (Flashorb) a second tap on its button puts the item away.
 
 var player: Player
@@ -22,7 +25,99 @@ var _wind_t := 0.0
 const WIND_UP := 0.42
 const CAST_LOCK := 0.4     # seconds the gun can't fire after an ability is used
 const HELD_KINDS := {"trap": "trap", "throw_smoke": "throw", "stun_grenade": "throw", "molly": "throw",
-	"seeker": "throw", "recon_gun": "throw", "drone": "drone"}
+	"seeker": "seeker", "recon_gun": "throw", "drone": "drone"}
+
+
+## Abilities you can have ready in your hand before the round, and what you hold ("held" in agents.json wins).
+## Not here: what opens the map (see _plan), what works on your own body at once, and what already works before the round.
+const PRE_HOLD := {"throw_smoke": "cloud", "stun_grenade": "grenade", "molly": "fire", "curveball": "flash", "fire_wall": "fire",
+	"seeker": "seeker", "recon_gun": "recon", "drone": "drone", "teleport_short": "fist", "paranoia": "dread", "aftershock": "charge",
+	"flashpoint": "flash_charge", "fault_line": "spike", "rolling_thunder": "quake", "gust": "cloud", "heal": "orb"}
+const FROM_HAND := ["throw_smoke", "stun_grenade", "molly", "seeker", "fire_wall", "paranoia", "heal", "gust"]      # the arm follows through
+var _pre := false             # the held item was taken out before the round
+
+
+## What this ability looks like in the hand before the round ("" = can't be held).
+static func pre_hold_kind(ab: Dictionary) -> String:
+	var type := str(ab.get("type", ""))
+	return str(ab.get("held", PRE_HOLD[type])) if PRE_HOLD.has(type) else ""
+
+
+## Is this one waiting for the round to start?
+func _waiting(slot: String) -> bool:
+	return world != null and slot != "" and not world.pre_round_allowed(player.kit.ability(slot))
+
+
+var _plans := {}              # slot -> Array[Vector3]: spots placed before the round
+var _was_buy := false
+
+
+## Map abilities before the round: place the spots now, nothing goes off. Opened again it shows them, to move or remove.
+func _plan(slot: String, ab: Dictionary) -> void:
+	var one := str(ab.get("targeting", "")) == "map_one"
+	_open_map(slot, ab, 1 if one else int(player.kit.charges.get(slot, 1)), _plans.get(slot, []), true)
+
+
+func _open_map(slot: String, ab: Dictionary, n: int, spots: Array, planning := false) -> void:
+	var title := str(ab.get("name", ""))
+	tactical.player = player
+	PlayerInput.reset()   # stop moving/firing while choosing spots
+	var hint := str(ab.get("map_hint", ""))
+	tactical.open(n, func(points):
+		if planning and world.waiting_for_round():
+			_plans[slot] = points
+			_note_plans()
+			Events.toast.emit("%s placed: tap it when the round starts" % title)
+		else:
+			_plans.erase(slot)
+			_activate(slot, {"targets": points}), title, hint, str(ab.get("type", "")) == "total_lock", ab)
+	if planning:
+		tactical.plan_mode(world, not spots.is_empty(), func():
+			_plans.erase(slot)
+			_note_plans())
+	tactical.preset(spots)
+
+
+## In the round: uses the spots placed before it. False = there are none.
+func _use_plan(slot: String, ab: Dictionary) -> bool:
+	if not _plans.has(slot):
+		return false
+	var spots: Array = _plans[slot]
+	_plans.erase(slot)
+	var reach := float(ab.get("params", {}).get("range", INF)) if str(ab.get("type", "")) == "map_smoke" else INF
+	var near := spots.filter(func(p): return Vector2(p.x - player.global_position.x, p.z - player.global_position.z).length() <= reach)
+	if near.size() < spots.size():
+		# You walked out of range of a spot: check them on the map instead of dropping a smoke somewhere else.
+		Events.toast.emit("Too far from a spot you placed: check the map")
+		_open_map(slot, ab, 1 if str(ab.get("targeting", "")) == "map_one" else int(player.kit.charges.get(slot, 1)), near)
+	else:
+		_activate(slot, {"targets": spots})
+	return true
+
+
+## Keeps the plans honest (new round, sold charges, a different agent) and tells the maps and buttons about them.
+func _note_plans() -> void:
+	var buy := world != null and world.waiting_for_round()
+	if buy and not _was_buy:
+		_plans.clear()
+	_was_buy = buy
+	var out := {}
+	if player and player.health.alive and player.kit:
+		for slot in _plans.keys():
+			var ab := player.kit.ability(slot)
+			if not player.kit.can_use(slot) or not str(ab.get("targeting", "")) in ["map", "map_one"]:
+				_plans.erase(slot)
+				continue
+			if slot != "X":
+				while _plans[slot].size() > int(player.kit.charges.get(slot, 0)):
+					_plans[slot].pop_back()
+			var list := []
+			for p in _plans[slot]:
+				list.append({"pos": tactical.landing_of(p, ab, player.global_position) if tactical else p, "radius": float(ab.get("params", {}).get("radius", 0.0))})
+			out[slot] = list
+	elif not buy:
+		_plans.clear()
+	PlayerInput.plans = out
 
 
 var _preview: TelePreview
@@ -53,6 +148,7 @@ func _update_preview() -> void:
 
 func _process(_dt: float) -> void:
 	_update_preview()
+	_note_plans()
 	var slot := PlayerInput.consume_ability()
 	var swipe := PlayerInput.consume_swipe()
 	var put_away := PlayerInput.consume_put_away()
@@ -86,7 +182,11 @@ func _process(_dt: float) -> void:
 			_dart_lock = false
 	if slot != "" and not (tactical and tactical.visible):
 		_pressed(slot, drone_active)
-	if holding != "" and swipe != 0 and PlayerInput.held_kind == "flash":
+	PlayerInput.held_wait = holding != "" and _waiting(holding)
+	PlayerInput.held_armed = _pre and holding != "" and not PlayerInput.held_wait
+	if holding != "" and swipe != 0 and PlayerInput.held_wait:
+		_deny_wait(holding)
+	elif holding != "" and swipe != 0 and PlayerInput.held_kind == "flash":
 		var thrown := holding
 		release_held()
 		_activate(thrown, {"side": float(signi(swipe))})
@@ -101,6 +201,8 @@ func _process(_dt: float) -> void:
 func _must_put_away() -> bool:
 	if PlayerInput.held_slot != holding:
 		return true       # input was reset (round start, a full-screen menu)
+	if player.weapons.held_kind != PlayerInput.held_kind:
+		return true       # new weapons (a purchase) emptied the hand
 	if not player.status.can_act() or player.interacting or (tactical and tactical.visible):
 		return true
 	if player.drone != null and is_instance_valid(player.drone):
@@ -109,7 +211,7 @@ func _must_put_away() -> bool:
 		return true
 	if PlayerInput.fire_held and not _fire_was:
 		return true
-	return PlayerInput.held_kind == "flash" and not player.kit.can_use(holding)
+	return (PlayerInput.held_kind == "flash" or _pre) and not player.kit.can_use(holding)
 
 
 func _hold(slot: String, kind: String) -> void:
@@ -128,7 +230,10 @@ func release_held(thrown := false) -> void:
 	if holding == "":
 		return
 	holding = ""
+	_pre = false
 	_wind_slot = ""
+	PlayerInput.held_wait = false
+	PlayerInput.held_armed = false
 	PlayerInput.held_slot = ""
 	PlayerInput.held_kind = ""
 	if player and player.weapons:
@@ -141,6 +246,10 @@ func release_held(thrown := false) -> void:
 func _deny(text: String) -> void:
 	Events.toast.emit(text)
 	Sfx.play("dry_fire", -6.0)
+
+
+func _deny_wait(slot: String) -> void:
+	_deny("%s is ready: use it when the round starts" % str(player.kit.ability(slot).get("name", "")))
 
 
 func _flat_distance(a: Node3D, b: Node3D) -> float:
@@ -164,7 +273,22 @@ func _pressed(slot: String, drone_active: bool) -> void:
 	if holding != "" and holding != slot:
 		release_held()
 	if world and not world.pre_round_allowed(ab):
-		_deny("%s can't be used before the round starts" % title)
+		var in_hand := pre_hold_kind(ab)
+		var on_map: bool = str(ab.get("targeting", "")) in ["map", "map_one"] and tactical != null
+		if in_hand == "" and not on_map:
+			_deny("%s can't be used before the round starts" % title)
+		elif holding == slot:
+			_deny_wait(slot)
+		elif kit.can_use(slot):
+			if on_map:
+				_plan(slot, ab)
+			else:
+				_hold(slot, in_hand)
+				_pre = true
+		elif slot == "X":
+			_deny("%s: %d / %d points" % [title, kit.ult_points, kit.ult_needed()])
+		else:
+			_deny("%s: no charges (buy more in the buy phase)" % title)
 		return
 	var type := str(ab.get("type", ""))
 	# Ultimate weapon already in the bag (Innate Hunter): the ultimate icon just takes it out again.
@@ -205,6 +329,11 @@ func _pressed(slot: String, drone_active: bool) -> void:
 		else:
 			_deny("%s: no charges (buy more in the buy phase)" % title)
 		return
+	if _pre and holding == slot and type != "curveball":
+		# Taken out before the round, and the round is on: use it.
+		release_held(type in FROM_HAND)
+		_activate(slot, {})
+		return
 	if type == "trap" and not trap_pickup:
 		# Watcher, placed like the Zap Rift: take it out (a ring shows where it goes), tap again to set it down.
 		if holding == slot:
@@ -231,11 +360,8 @@ func _pressed(slot: String, drone_active: bool) -> void:
 		return
 	var targeting := str(ab.get("targeting", ""))
 	if targeting in ["map", "map_one"] and not drone_active and tactical:
-		var n := 1 if targeting == "map_one" else int(kit.charges.get(slot, 1))
-		tactical.player = player
-		PlayerInput.reset()   # stop moving/firing while choosing spots
-		tactical.open(n, func(points): _activate(slot, {"targets": points}), title,
-			str(ab.get("map_hint", "")), type == "total_lock", ab)
+		if not _use_plan(slot, ab):
+			_open_map(slot, ab, 1 if targeting == "map_one" else int(kit.charges.get(slot, 1)), [])
 		return
 	var held_kind: String = str(ab.get("held", HELD_KINDS.get(type, "")))
 	if held_kind != "" and not trap_pickup and not (type == "drone" and drone_active):

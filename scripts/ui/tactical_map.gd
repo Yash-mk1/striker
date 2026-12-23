@@ -22,6 +22,8 @@ var _cancel: Button
 var _title: Label
 var _hint: Label
 var _ability: Dictionary = {}
+var _plan_world: AbilityWorld        # set while planning before the round
+var _on_remove: Callable
 var _refused := 0.0          # 1..0 after a tap out of reach
 
 
@@ -45,6 +47,7 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	if visible:
+		_confirm.text = "PLACE" if _plan_world != null and _plan_world.waiting_for_round() else "CONFIRM"
 		_refused = move_toward(_refused, 0.0, dt * 1.6)
 		queue_redraw()   # players move and smokes run out while the map is open
 
@@ -77,6 +80,8 @@ func tap(pos: Vector2) -> void:
 	if _confirm.get_global_rect().has_point(pos):
 		_do_confirm()
 	elif _cancel.get_global_rect().has_point(pos):
+		if _on_remove.is_valid():
+			_on_remove.call()
 		cancel()
 	elif _map_rect().has_point(pos):
 		if not reachable(_to_world(pos)):
@@ -137,6 +142,30 @@ func _do_confirm() -> void:
 	_cb.call(pts)
 
 
+## Before the round: the spots are only placed. CONFIRM says so, and CANCEL removes a plan that is already there.
+func plan_mode(w: AbilityWorld, has_plan: bool, on_remove: Callable) -> void:
+	_plan_world = w
+	_hint.text = _hint.text.replace("CONFIRM", "PLACE").trim_suffix(".") + ".\nThey wait there: tap the ability again when the round starts to use it."
+	if has_plan:
+		_on_remove = on_remove
+		_cancel.text = "REMOVE"
+
+
+## Spots to start with (placed before).
+func preset(spots: Array) -> void:
+	for p in spots:
+		if _points.size() < _max and reachable(p):
+			_points.append(p)
+	if not _points.is_empty():
+		_confirm.modulate = Color.WHITE
+	queue_redraw()
+
+
+## Where a spot of `ab` really ends up, seen from `from` (smokes move into doorways).
+func landing_of(point: Vector3, ab: Dictionary, from: Vector3) -> Vector3:
+	return AbilityWorld.smoke_spot(point, from, ab.get("params", {}), world != null and world.snap_enabled()).pos if str(ab.get("type", "")) == "map_smoke" else point
+
+
 func _btn(t: String, c: Color) -> Button:
 	var b := Button.new()
 	b.text = t
@@ -170,6 +199,9 @@ func open(max_points: int, cb: Callable, title: String, hint := "", areas_only :
 	_max = maxi(max_points, 1)
 	_cb = cb
 	_points.clear()
+	_plan_world = null
+	_on_remove = Callable()
+	_cancel.text = "CANCEL"
 	_ability = ability
 	area_mode = areas_only
 	_title.text = title.to_upper()
