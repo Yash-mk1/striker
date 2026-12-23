@@ -3164,45 +3164,81 @@ class Seeker extends Effect:
 				rotation.y = lerp_angle(rotation.y, _net_yaw, clampf(dt * 15.0, 0.0, 1.0))
 				rotation.x = _net_pitch
 			return
-		_pick_target()
+		_track(dt)
+		var speed := float(spec.speed)
+		var want := vel.normalized()
 		if target:
-			var want := ((target.global_position + Vector3(0, 1.1, 0)) - global_position).normalized()
-			var cur := vel.normalized()
-			var ang := cur.angle_to(want)
-			var max_turn := deg_to_rad(float(spec.turn)) * dt
-			if ang > 0.001:
-				var axis := cur.cross(want).normalized()
-				if axis.length() > 0.5:
-					cur = cur.rotated(axis, minf(ang, max_turn))
-			vel = cur * float(spec.speed)
+			want = (_goal() - global_position).normalized()
+		else:
+			# Nobody yet: level out and fly along at chest height, looking around.
+			var flat := Vector3(vel.x, 0, vel.z)
+			flat = flat.normalized() if flat.length() > 0.5 else -global_transform.basis.z
+			want = (flat + Vector3(0, clampf(_ground() + 1.25 - global_position.y, -1.0, 1.0) * 0.7, 0)).normalized()
+		var cur := vel.normalized()
+		var ang := cur.angle_to(want)
+		if ang > 0.001:
+			var axis := cur.cross(want).normalized()
+			if axis.length() < 0.5:
+				axis = Vector3.UP       # straight behind: any way round
+			# It turns harder the closer it gets, so it can't circle somebody.
+			var near := clampf(1.0 - global_position.distance_to(target.global_position) / 9.0, 0.0, 1.0) if target else 0.0
+			cur = cur.rotated(axis, minf(ang, deg_to_rad(float(spec.turn)) * (1.0 + 2.0 * near) * dt))
+		vel = cur * speed
 		_orient()
 		var to := global_position + vel * dt
 		var me := caster()
 		# Hit a body?
-		for b in world._bodies():
-			if not b.health.alive or not enemy_of_team(b) or b == me:
+		for b in world._bodies() + world.zombies_hostile_to(team):
+			if not b.health.alive or not enemy_of_team(b) or b == me or b.get("intangible"):
 				continue
-			if (b.global_position + Vector3(0, 1.0, 0)).distance_to(to) < 0.85:
+			var chest: Vector3 = b.global_position + Vector3(0, 1.0, 0)
+			if chest.distance_to(to) < 0.95 and world._clear_line(global_position, chest):
 				_hit(b)
 				return
-		for z in world.zombies_hostile_to(team):
-			if (z.global_position + Vector3(0, 1.0, 0)).distance_to(to) < 0.85:
-				_hit(z)
-				return
-		var q := PhysicsRayQueryParameters3D.create(global_position, to, Ballistics.MASK_WORLD)
-		if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
-			_explode(true)
-			return
+		# Walls, floor and crates: it skims along them instead of blowing up.
+		var q := PhysicsRayQueryParameters3D.create(global_position, to + cur * 0.3, Ballistics.MASK_WORLD)
+		var wall := get_world_3d().direct_space_state.intersect_ray(q)
+		if not wall.is_empty():
+			var n: Vector3 = wall.normal
+			var along := vel.slide(n)
+			if along.length() < speed * 0.35:
+				along = along + vel.bounce(n) * 0.6       # head-on: comes off the wall
+			vel = along.normalized() * speed
+			to = (wall.position as Vector3) + n * 0.32 + vel * dt * 0.5
+			q = PhysicsRayQueryParameters3D.create(global_position, to, Ballistics.MASK_WORLD)
+			if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+				to = global_position + n * 0.05
 		global_position = to
-		world_event_tick()
 
-	func world_event_tick() -> void:
-		pass
+	func _ground() -> float:
+		var q := PhysicsRayQueryParameters3D.create(global_position, global_position + Vector3(0, -6, 0), Ballistics.MASK_WORLD)
+		var h := get_world_3d().direct_space_state.intersect_ray(q)
+		return (h.position as Vector3).y if not h.is_empty() else global_position.y - 1.25
 
-	func _pick_target() -> void:
-		if target and is_instance_valid(target) and target.health.alive:
+	var _lost := 0.0                 # seconds since it last saw its target
+	var _path := PackedVector3Array()
+	var _path_i := 0
+	var _repath := 0.0
+	const FORGET := 2.5
+
+	func _sees(b: Node3D) -> bool:
+		return world._clear_line(global_position, b.global_position + Vector3(0, 1.1, 0), MASK_SMOKE)
+
+	## Locks onto the nearest enemy it can see ahead, and stays on them round corners until it has lost them for a while.
+	func _track(dt: float) -> void:
+		_repath -= dt
+		if target and (not is_instance_valid(target) or not target.health.alive or target.get("intangible")):
+			target = null
+		if target:
+			if _sees(target):
+				_lost = 0.0
+				_path = PackedVector3Array()
+			else:
+				_lost += dt
+				if _lost > FORGET:
+					target = null
+		if target:
 			return
-		target = null
 		var best := float(spec.lock)
 		var fwd := vel.normalized()
 		var me := caster()
@@ -3210,12 +3246,30 @@ class Seeker extends Effect:
 			if not b.health.alive or not enemy_of_team(b) or b == me or b.get("intangible"):
 				continue
 			var to: Vector3 = (b.global_position + Vector3(0, 1.1, 0)) - global_position
-			var d := to.length()
-			if d > best or fwd.dot(to.normalized()) < 0.35:
+			if to.length() > best or fwd.dot(to.normalized()) < 0.3:
 				continue
-			if world._clear_line(global_position, b.global_position + Vector3(0, 1.1, 0), MASK_SMOKE):
-				best = d
+			if _sees(b):
+				best = to.length()
 				target = b
+		if target:
+			_lost = 0.0
+			Sfx.play_at("spike_beep", global_position, 0.0, 1.7)
+			if me and me.has_method("aim_screen_point"):
+				Events.toast.emit("SEEKER LOCKED ON")
+
+	## Where to steer: straight at a target in sight, else along the way there.
+	func _goal() -> Vector3:
+		var chest: Vector3 = target.global_position + Vector3(0, 1.1, 0)
+		if _lost <= 0.0:
+			return chest
+		if _repath <= 0.0:
+			_repath = 0.4
+			var map: Variant = world.host.get("map") if world.host else null
+			_path = map.path_to(global_position, target.global_position) if map != null and map.has_method("path_to") else PackedVector3Array()
+			_path_i = 0
+		while _path_i < _path.size() and Vector2(_path[_path_i].x - global_position.x, _path[_path_i].z - global_position.z).length() < 1.2:
+			_path_i += 1
+		return _path[_path_i] + Vector3(0, 1.25, 0) if _path_i < _path.size() else chest
 
 	func _hit(b: Node3D) -> void:
 		var c := caster()

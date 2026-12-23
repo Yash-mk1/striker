@@ -44,6 +44,13 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -
 			ci.draw_line(c + Vector2(-s * 0.45, -s * 0.02), c + Vector2(s * 0.75, -s * 0.02), Color(col, col.a * 0.6), w * 0.8, true)
 			ci.draw_circle(c + Vector2(-s * 0.2, s * 0.62), s * 0.13, col)
 			ci.draw_circle(c + Vector2(s * 0.5, s * 0.62), s * 0.13, col)
+		"drop":
+			# A gun with an arrow to the floor.
+			ci.draw_rect(Rect2(c + Vector2(-s * 0.95, -s * 0.75), Vector2(s * 1.9, s * 0.34)), col)
+			ci.draw_rect(Rect2(c + Vector2(-s * 0.95, -s * 0.5), Vector2(s * 0.42, s * 0.62)), col)
+			ci.draw_line(c + Vector2(s * 0.28, -s * 0.22), c + Vector2(s * 0.28, s * 0.62), col, w * 1.2, true)
+			_chevron(ci, c + Vector2(s * 0.28, s * 0.5), s * 0.36, 1.0, col, w * 1.2)
+			ci.draw_line(c + Vector2(-s * 0.5, s * 0.92), c + Vector2(s * 0.95, s * 0.92), col, w, true)
 		"comms":
 			# Comms: a speech bubble with a ping diamond inside.
 			var bub := PackedVector2Array()

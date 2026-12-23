@@ -58,7 +58,8 @@ void fragment() {
 	float px = length(fwidth(UV));
 	if (detail > 0.5) {
 		float k = (1.0 - smoothstep(0.2, 0.55, px * weave_scale)) * max(cloth, band);
-		vec2 w = UV * weave_scale * 6.2832;
+		vec2 sheet = vec2(textureSize(paint, 0));
+		vec2 w = UV * vec2(1.0, sheet.y / sheet.x) * weave_scale * 6.2832;
 		a *= 1.0 + k * (0.075 * sin(w.x) * sin(w.y) - 0.02);
 	}
 	float lum = dot(a, vec3(0.3, 0.59, 0.11));

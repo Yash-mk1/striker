@@ -350,9 +350,12 @@ func spray_climb() -> Vector2:
 	return _climb
 
 
+var real_ammo := false            # Basics (the tutorial): bullets run out in Training too
+
+
 ## Training option: the magazine never empties and there's nothing to reload.
 func infinite_ammo() -> bool:
-	return Settings.infinite_ammo and player != null and not player.match_mode
+	return Settings.infinite_ammo and not real_ammo and player != null and not player.match_mode
 
 
 ## Top up every magazine without switching weapons (infinite ammo turned on).

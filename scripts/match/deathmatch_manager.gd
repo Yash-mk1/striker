@@ -389,6 +389,10 @@ func _spawn_pickup(weapon_id: String, pos: Vector3) -> void:
 	_pickups.append({"node": holder, "id": HEAL_ORB, "until": elapsed + ORB_LIFE})
 
 
+func can_drop() -> bool:
+	return false
+
+
 func tap_pickup(_body: Node3D, _origin: Vector3, _dir: Vector3) -> bool:
 	return false
 

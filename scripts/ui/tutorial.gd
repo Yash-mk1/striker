@@ -10,7 +10,7 @@ const STEPS := [
 	{"id": "look", "text": "LOOK  —  drag anywhere on the right half of the screen and turn around"},
 	{"id": "shoot", "text": "SHOOT  —  aim at a target and tap FIRE"},
 	{"id": "aim", "text": "AIM DOWN SIGHTS  —  tap AIM for a precise shot (tap again to leave)"},
-	{"id": "reload", "text": "RELOAD  —  tap R"},
+	{"id": "reload", "text": "RELOAD  —  your magazine isn't full any more: tap R"},
 	{"id": "jump", "text": "JUMP  —  tap JUMP"},
 	{"id": "ability", "text": "USE AN ABILITY  —  tap one of the round ability icons (in Training they refill)"},
 ]
@@ -24,7 +24,7 @@ const BASICS := """HOW A MATCH WORKS
 - Your ultimate (the gold icon) charges from kills, deaths and the gold Ult Cells on the map.
 - First to 5 rounds wins Swiftplay, 13 wins Standard. Deathmatch: just get kills.
 
-Next: open the agent card on the main menu to pick an agent and read their abilities."""
+Next: open AGENTS in the lobby to read every agent's abilities, then press PLAY."""
 
 var player: Player
 var world: AbilityWorld
@@ -91,6 +91,8 @@ func _ready() -> void:
 	Events.player_hit_confirmed.connect(_on_hit)
 	if world:
 		world.effect_spawned.connect(_on_effect)
+	if player:
+		player.weapons.real_ammo = true        # bullets run out here, or there would be nothing to reload
 	_begin_step()
 
 
@@ -114,6 +116,14 @@ func _begin_step() -> void:
 	_yaw_turned = 0.0
 	_hit = false
 	_ability = false
+	if player and step < STEPS.size() and str(STEPS[step].id) == "reload":
+		# Still full (it reloaded by itself, or a new gun)? Take some bullets out, so R has something to do.
+		var s: WeaponState = player.weapons.state()
+		if s and s.is_melee():
+			player.weapons.equip(0 if player.weapons.slots[0] else 1)
+			s = player.weapons.state()
+		if s and not s.is_melee() and s.ammo >= int(s.def.get("mag", 0)):
+			s.ammo = maxi(int(s.def.get("mag", 0)) / 2, 1)
 	_refresh()
 
 
@@ -121,12 +131,12 @@ func _refresh() -> void:
 	for c in _list.get_children():
 		c.queue_free()
 	if step >= STEPS.size():
-		_title.text = "TUTORIAL COMPLETE"
+		_title.text = "BASICS COMPLETE"
 		_basics.visible = true
 		_next_btn.visible = true
 		_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 		return
-	_title.text = "TUTORIAL  %d / %d" % [step + 1, STEPS.size()]
+	_title.text = "BASICS  %d / %d" % [step + 1, STEPS.size()]
 	for i in STEPS.size():
 		var l := Label.new()
 		var done := i < step
@@ -170,6 +180,9 @@ func is_done(id: String) -> bool:
 
 
 func finish() -> void:
+	if player:
+		player.weapons.real_ammo = false
+		player.weapons.refill_mags()
 	Settings.tutorial_done = true
 	Settings.save_settings()
 	finished.emit()

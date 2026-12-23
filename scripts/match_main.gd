@@ -107,6 +107,10 @@ func _process(_dt: float) -> void:
 	if PlayerInput.comms_send:
 		PlayerInput.comms_send = false
 		_send_comm()
+	var gun: WeaponState = manager.human.weapons.slots[0]
+	touch.set_shown("drop", hs.alive and gun != null and manager.human.weapons.current == 0 and manager.can_drop())
+	if PlayerInput.consume_drop():
+		manager.request_drop()
 	if PlayerInput.consume_buy() and manager.human_can_buy():
 		if buy_menu.visible:
 			buy_menu.visible = false

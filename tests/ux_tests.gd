@@ -1154,7 +1154,23 @@ func _lobby_flow_tests() -> void:
 	check(holo != null and bodies.is_empty(), "empty pads with a hologram, no agents standing")
 	check(mm._stage.find_child("NeonSign", true, false) != null and mm._stage.find_child("Showcase", true, false) != null
 		and mm._stage.find_child("Embers", true, false) != null, "the plaza has the neon sign, the gun showcase and embers")
-	check(mm.find_child("ModeCards", true, false) != null and mm.find_child("Mode_blitz", true, false) != null, "mode cards (Swiftplay, Standard, Blitz, Deathmatch)")
+	check(mm.find_child("ModeCards", true, false) != null and mm.find_child("Mode_blitz", true, false) != null, "mode cards (Swiftplay, Standard, Blitz, Deathmatch, Basics)")
+	var tabs := []
+	var y := {}
+	for n in ["PlayTab", "FriendsButton", "TrainingButton", "SkinsButton", "AgentsButton", "CareerButton", "SettingsButton"]:
+		var b := mm.find_child(n, true, false) as Button
+		tabs.append(b != null and b.is_visible_in_tree())
+		if b:
+			y[roundi(b.global_position.y + b.size.y * 0.5)] = true
+	check(not (false in tabs) and y.size() == 1, "the header has every button, in one line")
+	check(not mm._picker.visible, "the mode picker is closed until you tap the mode")
+	mm.find_child("ChangeMode", true, false).pressed.emit()
+	check(mm._picker.visible, "tapping the mode on the play card opens it")
+	mm.find_child("Mode_basics", true, false).pressed.emit()
+	check(mm._mode == "basics" and mm.find_child("CardTitle", true, false).text == "BASICS", "BASICS (how to play) is one of the modes")
+	mm.select_mode("standard")
+	mm.find_child("PickerDone", true, false).pressed.emit()
+	check(not mm._picker.visible and Settings.play_choice.mode == "standard", "SELECT closes it, and your choice is remembered")
 	var browse: AgentSelect = mm.open_agent_select()
 	await _wait(3)
 	check(not browse._lock_btn.visible, "AGENTS button: look only, no LOCK IN")
@@ -1318,7 +1334,8 @@ func _career_tests() -> void:
 	check(lvl != null and lvl.text.begins_with("LEVEL %d" % Career.level()), "the main menu shows your level")
 	var cs := CareerScreen.open(get_tree().current_scene)
 	await _wait(3)
-	check(cs._tabs.get_tab_count() == 6, "the Career screen has its six pages")
+	var parts := cs._page.get_children().filter(func(n): return str(n.name).begins_with("Part_"))
+	check(parts.size() == 6 and cs.find_children("*", "TabContainer", true, false).is_empty(), "the Career screen is one page with its six parts, no tabs")
 	check(cs.find_child("Ach_first_win", true, false) != null and cs.find_child("XpBar", true, false) != null,
 		"with achievements and the XP bar")
 	cs.queue_free()

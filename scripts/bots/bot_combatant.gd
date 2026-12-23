@@ -329,16 +329,24 @@ func set_loadout(primary: String, sidearm: String, armor: int) -> void:
 	_build_gun()
 
 
-func give_primary(id: String) -> void:
+func give_primary(id: String, ammo: Array = []) -> void:
 	weapons[0] = WeaponState.new(GameData.weapon(id))
+	weapons[0].load_with(ammo)
 	cur = 0
 	_build_gun()
+
+
+## [bullets in the magazine, spare bullets] of the main gun (it keeps them when it is dropped).
+func primary_ammo() -> Array:
+	return [weapons[0].ammo, weapons[0].reserve] if weapons[0] else []
 
 
 func drop_primary() -> String:
 	var id: String = weapons[0].def["id"] if weapons[0] else ""
 	weapons[0] = null
-	cur = 1
+	if cur == 0:
+		cur = 1
+		_build_gun()
 	return id
 
 
@@ -852,6 +860,7 @@ func show_slash() -> void:
 func show_recoil() -> void:
 	if _hold_ik and is_instance_valid(_hold_ik):
 		_hold_ik.fire()
+		_ready_t = 0.9
 
 
 func _shoot(w: WeaponState) -> void:
@@ -1103,6 +1112,7 @@ const WALK_ANIM_SPEED := 3.2     # m/s the walk cycle is matched to (feet don't 
 const RUN_ANIM_SPEED := 6.0
 var _vel_est := Vector3.ZERO
 var _twist := 0.0
+var _ready_t := 0.0              # just fired: the gun stays up this long
 var _death_yaw := 0.0
 var _trail := Vector3.ZERO
 var _trail_set := Vector3.ZERO
@@ -1136,6 +1146,12 @@ func _update_gait(dt: float) -> void:
 		_model.rotation.y = _twist
 	if _hold_ik and is_instance_valid(_hold_ik):
 		_hold_ik.torso_twist = -_twist
+		# Running and not fighting: the gun comes down across the body. It is back up before a shot.
+		_ready_t = maxf(_ready_t - dt, 0.0)
+		var lowered := _anim_state == "run" and _ready_t <= 0.0 and target == null
+		_hold_ik.carry = move_toward(_hold_ik.carry, 1.0 if lowered else 0.0, dt * (4.0 if lowered else 9.0))
+		if _anim_state == "run" and _anim.current_animation_length > 0.0:
+			_hold_ik.stride = TAU * _anim.current_animation_position / _anim.current_animation_length
 		# Lean into the movement, look and aim up and down.
 		var k := clampf(dt * 8.0, 0.0, 1.0)
 		var want_lean := Vector2(clampf(side / 6.75, -1.0, 1.0) * 0.045, clampf(fwd / 6.75, -1.0, 1.0) * 0.05)

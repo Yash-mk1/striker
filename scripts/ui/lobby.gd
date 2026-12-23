@@ -320,7 +320,9 @@ func _build_room() -> void:
 	var me_pl: Dictionary = Net.players.get(Net.my_peer(), {})
 	var my_ag := str(me_pl.get("agent", ""))
 	var card_txt := "AGENT: %s  (tap to inspect & lock in)" % GameData.agent(my_ag).get("name", "").to_upper() if my_ag != "" else "CHOOSE YOUR AGENT  (random if you skip)"
-	_content.add_child(_button(card_txt, open_agent_select, Color(0.2, 0.3, 0.45), 72))
+	# Deathmatch has no abilities: nothing to choose, everyone goes straight in.
+	if not GameData.mode(str(Net.settings.mode)).get("free_for_all", false):
+		_content.add_child(_button(card_txt, open_agent_select, Color(0.2, 0.3, 0.45), 72))
 	if host:
 		var dm: bool = GameData.mode(str(Net.settings.mode)).get("free_for_all", false)
 		_content.add_child(_label("Deathmatch: everyone for themselves, bots fill up to 8 players." if dm else "Tap a player to move them to the other team. Empty slots are filled with bots.", 15, Color(1, 1, 1, 0.5)))

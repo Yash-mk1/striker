@@ -73,6 +73,8 @@ func _ready() -> void:
 		slot_btns.append(sbtn)
 	var menu := TButton.new("menu", "II", Vector2(0.965, 0.06), 22)
 	# Match-only context buttons (hidden until enabled)
+	var drop := TButton.new("drop", "DROP", Vector2(0.578, 0.938), 21)
+	drop.shown = false
 	var use := TButton.new("use", "USE", Vector2(0.5, 0.56), 36)
 	use.shown = false
 	var buy := TButton.new("buy", "BUY", Vector2(0.31, 0.88), 32)
@@ -85,7 +87,7 @@ func _ready() -> void:
 	# Spectating: watch the next living teammate.
 	var nx := TButton.new("spec_next", "NEXT", Vector2(0.888, 0.79), 44)
 	nx.shown = false
-	buttons = [fire, fire2, ads, jump, crouch, reload, menu, use, buy, sb, cm, nx]
+	buttons = [fire, fire2, ads, jump, crouch, reload, menu, use, buy, sb, cm, nx, drop]
 	buttons.append_array(slot_btns)
 	# Agent abilities (an arc along the bottom, left of centre)
 	for spec in [["C", 0.395, 0.776], ["Q", 0.467, 0.787], ["E", 0.546, 0.79], ["X", 0.618, 0.82]]:
@@ -362,6 +364,7 @@ func _press(b: TButton) -> void:
 		"menu": menu_pressed.emit()
 		"use": PlayerInput.interact_held = true
 		"buy": PlayerInput.buy_requested = true
+		"drop": PlayerInput.drop_requested = true
 		"score": PlayerInput.scoreboard_held = true
 		"comms":
 			PlayerInput.comms_open = true

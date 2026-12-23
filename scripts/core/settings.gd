@@ -39,6 +39,8 @@ var gun_skins: Dictionary = {}         # gun id -> finish id (GunSkins.FINISHES)
 var button_layout: Dictionary = {}
 var infinite_ammo: bool = true         # training only: magazines and ability charges never go down     # touch button id -> [anchor x, anchor y, size scale] (custom layout)
 var force_touch_ui: bool = false
+var play_choice: Dictionary = {}       # main menu: the mode, bots, map and side you queued with last
+var last_agent := ""                  # the agent you locked in last (Deathmatch starts as them)
 var player_name: String = "Player%d" % (randi() % 900 + 100)        # show touch controls on desktop for testing
 
 
@@ -160,6 +162,8 @@ func load_settings() -> void:
 	gyro_sens = cfg.get_value("controls", "gyro_sens", gyro_sens)
 	footstep_hints = cfg.get_value("controls", "footstep_hints", footstep_hints)
 	player_name = cfg.get_value("profile", "name", player_name)
+	play_choice = cfg.get_value("profile", "play_choice", play_choice)
+	last_agent = str(cfg.get_value("profile", "last_agent", last_agent))
 
 
 func save_settings() -> void:
@@ -196,6 +200,8 @@ func save_settings() -> void:
 	cfg.set_value("controls", "gyro_sens", gyro_sens)
 	cfg.set_value("controls", "footstep_hints", footstep_hints)
 	cfg.set_value("profile", "name", player_name)
+	cfg.set_value("profile", "play_choice", play_choice)
+	cfg.set_value("profile", "last_agent", last_agent)
 	cfg.set_value("skins", "guns", gun_skins)
 	cfg.save(PATH)
 	changed.emit()

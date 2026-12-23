@@ -23,6 +23,13 @@ func _init(definition: Dictionary) -> void:
 	reserve = int(def.get("reserve", 0))
 
 
+## A gun picked up off the floor has the bullets it was dropped with ([magazine, spare]).
+func load_with(left: Array) -> void:
+	if left.size() == 2:
+		ammo = clampi(int(left[0]), 0, int(def.get("mag", 0)))
+		reserve = clampi(int(left[1]), 0, reserve)
+
+
 func is_melee() -> bool:
 	return def.get("slot", "") == "melee"
 

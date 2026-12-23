@@ -1,7 +1,7 @@
 class_name CareerScreen
 extends Control
 ## Your Career (main menu > CAREER): level and XP, overall stats, per-agent / per-gun / per-map numbers, the
-## last 30 matches and achievements. Everything comes from Career (user://career.json on this phone).
+## last 30 matches and achievements, all on one page to scroll through. Everything comes from Career (user://career.json on this phone).
 
 signal closed
 
@@ -10,7 +10,7 @@ const GOOD := Color(0.45, 1.0, 0.65)
 const BAD := Color(1, 0.45, 0.4)
 const DIM := Color(1, 1, 1, 0.55)
 
-var _tabs: TabContainer
+var _page: VBoxContainer
 
 
 static func open(parent: Node) -> CareerScreen:
@@ -41,16 +41,21 @@ func _ready() -> void:
 	outer.add_theme_constant_override("separation", 10)
 	margin.add_child(outer)
 	outer.add_child(_header())
-	_tabs = TabContainer.new()
-	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_tabs.add_theme_font_size_override("font_size", 22)
-	outer.add_child(_tabs)
-	_tabs.add_child(_overview())
-	_tabs.add_child(_agents())
-	_tabs.add_child(_guns())
-	_tabs.add_child(_maps())
-	_tabs.add_child(_history())
-	_tabs.add_child(_achievements())
+	var scroll := ScrollContainer.new()
+	scroll.name = "Page"
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(scroll)
+	_page = VBoxContainer.new()
+	_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_page.add_theme_constant_override("separation", 26)
+	scroll.add_child(_page)
+	if int(Career.data().matches) == 0:
+		_page.add_child(_label("Your stats, agents, guns, maps and last matches show up here after your first match.", 20, DIM))
+	else:
+		for part in [_overview, _history, _agents, _guns, _maps]:
+			part.call()
+	_achievements()
 
 
 # ------------------------------------------------------------------ pieces
@@ -165,26 +170,29 @@ func _kd(k: float, dd: float) -> String:
 	return "%.2f" % Career.ratio(k, dd)
 
 
-# ------------------------------------------------------------------ tabs
+# ------------------------------------------------------------------ the page
 
-func _new_page(name_: String) -> Array:
-	var scroll := ScrollContainer.new()
-	scroll.name = name_
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+## One part of the page: a heading with a line under it, and what belongs to it.
+func _part(title: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
+	v.name = "Part_" + title.to_lower().replace(" ", "_").replace("&", "and")
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 12)
-	scroll.add_child(v)
-	return [scroll, v]
+	v.add_child(_label(title, 24, GOLD))
+	var line := ColorRect.new()
+	line.color = Color(1, 1, 1, 0.14)
+	line.custom_minimum_size = Vector2(0, 2)
+	v.add_child(line)
+	_page.add_child(v)
+	return v
 
 
-func _overview() -> Control:
-	var pv := _new_page("Overview")
-	var v: VBoxContainer = pv[1]
+func _overview() -> void:
+	var v := _part("OVERVIEW")
 	var d := Career.data()
 	if int(d.matches) == 0:
 		_empty(v, "stats")
-		return pv[0]
+		return
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 12)
 	flow.add_theme_constant_override("v_separation", 12)
@@ -207,16 +215,14 @@ func _overview() -> Control:
 		["%dh %02dm" % [hours, mins], "played", Color.WHITE],
 	]:
 		flow.add_child(_tile(t[0], t[1], t[2]))
-	return pv[0]
 
 
-func _agents() -> Control:
-	var pv := _new_page("Agents")
-	var v: VBoxContainer = pv[1]
+func _agents() -> void:
+	var v := _part("AGENTS")
 	var agents: Dictionary = Career.data().agents
 	if agents.is_empty():
 		_empty(v, "agents")
-		return pv[0]
+		return
 	var ids := agents.keys()
 	ids.sort_custom(func(a, b): return int(agents[a].matches) > int(agents[b].matches))
 	var rows := []
@@ -226,12 +232,10 @@ func _agents() -> Control:
 		rows.append([str(GameData.agent(id).get("name", id)), int(a.matches), [_pct(wp), GOOD if wp >= 50.0 else BAD],
 			_kd(a.kills, a.deaths), int(a.kills), int(a.assists)])
 	_table(v, [240, 130, 130, 130, 130, 130], ["AGENT", "MATCHES", "WIN RATE", "K/D", "KILLS", "ASSISTS"], rows)
-	return pv[0]
 
 
-func _guns() -> Control:
-	var pv := _new_page("Guns")
-	var v: VBoxContainer = pv[1]
+func _guns() -> void:
+	var v := _part("GUNS")
 	var guns: Dictionary = Career.data().weapons
 	var by_name := {}
 	for id in GameData.weapon_order:
@@ -239,7 +243,7 @@ func _guns() -> Control:
 	var names := guns.keys().filter(func(n): return by_name.has(n))
 	if names.is_empty():
 		_empty(v, "kills per gun")
-		return pv[0]
+		return
 	names.sort_custom(func(a, b): return int(guns[a].kills) > int(guns[b].kills))
 	var rows := []
 	for n in names:
@@ -253,16 +257,14 @@ func _guns() -> Control:
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		rows.append([icon, n, int(g.kills), _pct(100.0 * float(g.hs) / maxf(float(g.kills), 1.0))])
 	_table(v, [110, 220, 130, 200], ["", "GUN", "KILLS", "HEADSHOT KILLS"], rows)
-	return pv[0]
 
 
-func _maps() -> Control:
-	var pv := _new_page("Maps & modes")
-	var v: VBoxContainer = pv[1]
+func _maps() -> void:
+	var v := _part("MAPS & MODES")
 	var d := Career.data()
 	if d.maps.is_empty():
 		_empty(v, "maps")
-		return pv[0]
+		return
 	var rows := []
 	for id in MapLayouts.IDS:
 		var m: Dictionary = d.maps.get(id, {"matches": 0, "wins": 0})
@@ -274,16 +276,14 @@ func _maps() -> Control:
 		var m: Dictionary = d.modes[mode]
 		rows.append([str(mode).capitalize(), int(m.matches), int(m.wins), _pct(100.0 * float(m.wins) / maxf(float(m.matches), 1.0))])
 	_table(v, [240, 130, 130, 130], ["MODE", "MATCHES", "WINS", "WIN RATE"], rows)
-	return pv[0]
 
 
-func _history() -> Control:
-	var pv := _new_page("Last matches")
-	var v: VBoxContainer = pv[1]
+func _history() -> void:
+	var v := _part("LAST MATCHES")
 	var hist: Array = Career.data().history
 	if hist.is_empty():
 		_empty(v, "matches")
-		return pv[0]
+		return
 	var rows := []
 	for h in hist:
 		var res := str(h.get("result", "D"))
@@ -296,16 +296,14 @@ func _history() -> Control:
 			[("MVP  " if h.get("mvp", false) else "") + "+%d XP" % int(h.get("xp", 0)), GOLD], [when, DIM]])
 	_table(v, [80, 80, 140, 120, 110, 140, 70, 150, 150],
 		["", "SCORE", "MODE", "MAP", "AGENT", "K / D / A", "ACS", "", ""], rows)
-	return pv[0]
 
 
 func _tz_offset_s() -> int:
 	return int(Time.get_time_zone_from_system().get("bias", 0)) * 60
 
 
-func _achievements() -> Control:
-	var pv := _new_page("Achievements")
-	var v: VBoxContainer = pv[1]
+func _achievements() -> void:
+	var v := _part("ACHIEVEMENTS")
 	var got: Dictionary = Career.data().achievements
 	v.add_child(_label("%d of %d unlocked" % [got.size(), Career.ACHIEVEMENTS.size()], 18, DIM))
 	var flow := HFlowContainer.new()
@@ -318,4 +316,3 @@ func _achievements() -> Control:
 		p.custom_minimum_size = Vector2(300, 0)
 		p.name = "Ach_" + a[0]
 		flow.add_child(p)
-	return pv[0]

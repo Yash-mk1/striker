@@ -43,6 +43,9 @@ var _offset_kind := ""
 var aim_pitch := 0.0             # radians, up positive (set by the body)
 var lean := Vector2.ZERO         # radians: x to the right, y forward (set by the body)
 var _kick := 0.0
+## Running without shooting: 0..1 how far the gun is lowered across the body, and where in the stride (radians).
+var carry := 0.0
+var stride := 0.0
 var _slash := -1.0              # 0..1 while cutting
 var _slash_side := -1.0
 const SLASH_TIME := 0.42
@@ -171,8 +174,15 @@ func _process_modification() -> void:
 	var hold := twist * Basis(Vector3.RIGHT, -aim_pitch - 0.05 * _kick)
 	if kind == "knife":
 		hold = hold * Basis(Vector3.UP, 0.35) * Basis(Vector3.RIGHT, -0.85)       # blade up and across the body, on guard
+	elif carry > 0.01:
+		# Muzzle down and to the left, rocking with every step.
+		var rock := sin(stride)
+		var low := Vector3(0.44, 0.56, 0.0) if kind == "rifle" else Vector3(0.62, 0.2, 0.0)     # pitch down, turn left
+		hold = twist * Basis(Vector3.UP, (low.y + 0.07 * rock) * carry) * Basis(Vector3.RIGHT, low.x * carry - aim_pitch * (1.0 - carry) - 0.05 * _kick)
 	var gun_xf := Transform3D(hold * _offset.basis, chest_now + (twist if kind == "knife" else hold) * (_offset.origin - chest_rest))
 	gun_xf.origin += gun_xf.basis.z.normalized() * 0.03 * _kick
+	if carry > 0.01 and kind != "knife":
+		gun_xf.origin += twist * Vector3(0.02 * sin(stride), -0.075 + 0.018 * cos(stride * 2.0), -0.03) * carry
 	if kind == "knife" and _slash >= 0.0:
 		# Wind up on one side, cut through in front of the chest, return. The character's right is -X.
 		var from := _slash_side

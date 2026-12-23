@@ -2,9 +2,11 @@ class_name FoundryKit
 extends RefCounted
 ## Architecture kit (graphics loop 9): modelled windows, doors, balconies, roof tiles, lanterns, awnings, street
 ## props and the big stone arches over every doorway between areas. Each piece is built once from sweeps, lathes and
-## bevelled blocks, then copied into merged batches ("kitw..." no shadow, "kits..." casts one,
-## "kito..." shadow only), split into four map
-## quarters so what is behind you is skipped. Visual only: no collision, like the flat pieces it replaces.
+## bevelled blocks, then copied into merged batches, one set per 25 m cell of the map: "kitn..." is the full piece for
+## cells near the camera, "kitl..." the light one (about a tenth of the triangles) for all others; they swap by distance.
+## "kito..." only casts the shadow, with the light shape. "kits..." (the big arches) and "kitw..." (lamp glass) are always there.
+## Without the light pieces this kit doubled the triangles of the whole map and cost phones a third of their frame rate.
+## Visual only: no collision, like the flat pieces it replaces.
 ## Medium (lighter versions) and up; Low keeps the flat atlas windows and plain boxes.
 ##
 ## Piece space: origin on the wall surface, x = right along the wall, y = up, z = out of the wall.
@@ -52,11 +54,31 @@ static func lantern(at: Vector3, n: Vector3) -> void:
 	put("lantern", at, n)
 
 
+const CELL := 25.0
+## Metres from the camera to a cell's middle where the full pieces give way to the light ones, per quality.
+const SWAP := [0.0, 25.0, 32.0, 48.0]
+
+
 static func put_xf(name: String, xf: Transform3D, shadow := false) -> void:
 	var c := FoundryMap.BOUNDS.get_center()
-	var part := "%d%d" % [int(xf.origin.x > c.x), int(xf.origin.z > c.y)]
-	for s in piece(name):
-		var b := FoundryDressing._batch(_batches, "%s%s_%s|%s" % [("kito" if name.begins_with("slab") else "kits") if shadow else "kitw", part, s[0], s[0]])
+	var quarter := "%d%d" % [int(xf.origin.x > c.x), int(xf.origin.z > c.y)]
+	if name.begins_with("arch"):
+		_add("kits" + quarter, piece(name), xf)
+		return
+	if not name.begins_with("slab"):
+		var cell := "%d%d" % [int((xf.origin.x - FoundryMap.BOUNDS.position.x) / CELL), int((xf.origin.z - FoundryMap.BOUNDS.position.y) / CELL)]
+		for part in piece(name):
+			# The burning glass of the lanterns shines from any distance.
+			_add(("kitw" + quarter) if part[0] == GLOW else ("kitn" + cell), [part], xf)
+		_add("kitl" + cell, piece(name + ":lite"), xf)
+	if shadow:
+		_add("kito" + quarter, piece(name if name.begins_with("slab") else name + ":lite"), xf, true)
+
+
+## `one`: every material in the same batch (nobody sees the colours of a shadow).
+static func _add(group: String, parts: Array, xf: Transform3D, one := false) -> void:
+	for s in parts:
+		var b := FoundryDressing._batch(_batches, "%s_%s|%s" % [group, PAINT if one else s[0], PAINT if one else s[0]])
 		b.st.append_from(s[1], 0, xf)
 		b.count += s[2]
 
@@ -66,27 +88,41 @@ static func begin() -> void:
 	_batches.clear()
 
 
-## Turns everything placed since begin() into meshes under `root`.
+## Turns everything placed since begin() into meshes under `root`. Returns how many triangles the light set has.
 static func commit(root: Node3D) -> int:
 	var node := Node3D.new()
 	node.name = "Kit"
 	root.add_child(node)
 	var n := 0
+	var swap: float = SWAP[clampi(Settings.quality, 0, 3)]
 	for key in _batches:
 		var b: FoundryDressing.Batch = _batches[key]
 		var id := str(key).get_slice("|", 1)
+		var kind := str(key).left(4)
 		if not id.begins_with("_"):
 			b.st.generate_tangents()
 		var mi := MeshInstance3D.new()
 		mi.name = str(key).replace("|", "__")
 		mi.mesh = b.st.commit()
 		mi.material_override = FoundryDressing.material(id)
-		if str(key).begins_with("kitw"):
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		elif str(key).begins_with("kito"):
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		match kind:
+			"kitw": pass
+			"kits": mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			"kito": mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			_:
+				# Same box for both versions and all their materials, so the whole cell swaps in one go.
+				var at := Vector3(int(str(key)[4]) * CELL + FoundryMap.BOUNDS.position.x, -0.5, int(str(key)[5]) * CELL + FoundryMap.BOUNDS.position.y)
+				mi.custom_aabb = AABB(at, Vector3(CELL, 13.0, CELL)).grow(0.7)
+				if kind == "kitn":
+					mi.visibility_range_end = swap
+					mi.visibility_range_end_margin = 1.0
+				else:
+					mi.visibility_range_begin = swap
+					mi.visibility_range_begin_margin = 1.0
 		node.add_child(mi)
-		n += b.count
+		if kind != "kitn":
+			n += b.count
 	_batches.clear()
 	return n
 
@@ -94,8 +130,22 @@ static func commit(root: Node3D) -> int:
 static func piece(name: String) -> Array:
 	if not _pieces.has(name):
 		var p := Piece.new()
-		var a := name.split(":")
-		match a[0]:
+		var a := name.trim_suffix(":lite").split(":")
+		var lite := name.ends_with(":lite")
+		match a[0] + (":lite" if lite else ""):
+			"window:lite": _window_lite(p, float(a[1]), float(a[2]), a[3], int(a[4]), int(a[5]))
+			"door:lite": _door_lite(p, int(a[1]))
+			"balcony:lite": _balcony_lite(p, int(a[1]))
+			"eave:lite": _eave_lite(p, float(a[1]))
+			"ac:lite": _ac_lite(p)
+			"lantern:lite": _lantern_lite(p)
+			"awning:lite": _awning(p, int(a[1]), true)
+			"pot:lite": _pot_lite(p, int(a[1]))
+			"barrel:lite": _barrel_lite(p)
+			"sack:lite": _sacks_lite(p)
+			"basket:lite": _basket_lite(p, int(a[1]))
+			"crate:lite": _crate_lite(p, int(a[1]))
+			"flowers:lite": _box_lite(p, Vector3(0, 0.02, 0.1), float(a[1]), int(a[2]))
 			"window": _window(p, float(a[1]), float(a[2]), a[3], int(a[4]), int(a[5]), a[6] == "far")
 			"door": _door(p, int(a[1]))
 			"balcony": _balcony(p, int(a[1]))
@@ -619,11 +669,11 @@ static func _lantern(p: Piece) -> void:
 
 
 ## Striped cloth awning, 2 m wide, sagging between iron arms, with a scalloped hem. Origin at its top edge.
-static func _awning(p: Piece, v: int) -> void:
+static func _awning(p: Piece, v: int, lite := false) -> void:
 	var pair: Array = [[Color(0.82, 0.74, 0.6), Color(0.45, 0.07, 0.04)], [Color(0.84, 0.78, 0.66), Color(0.04, 0.22, 0.24)],
 		[Color(0.86, 0.78, 0.6), Color(0.62, 0.36, 0.05)], [Color(0.8, 0.76, 0.68), Color(0.07, 0.16, 0.33)]][v % 4]
 	var stripes := 8
-	var rows := 4
+	var rows := 1 if lite else 4
 	var pt := func(x: float, t: float) -> Vector3:
 		var sag := 0.05 * sin(PI * t) + 0.025 * sin(PI * t) * (1.0 - x * x)
 		return Vector3(x, -0.46 * t - sag, 0.04 + 1.1 * t)
@@ -643,6 +693,10 @@ static func _awning(p: Piece, v: int) -> void:
 			p.quad(PAINT, [a, b, d, e], [n, n, n, n], [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], [c * 0.8, c * 0.8, c, c])
 		var f0: Vector3 = pt.call(x0, 1.0)
 		var f1: Vector3 = pt.call(x1, 1.0)
+		if lite:
+			p.quad(PAINT, [f0, f1, f1 + Vector3(0, -0.16, 0.012), f0 + Vector3(0, -0.16, 0.012)], [Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK],
+				[Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], [c, c, c * 0.85, c * 0.85])
+			continue
 		var drop := []
 		for i in 5:                             # one round scallop per stripe
 			var u := i / 4.0
@@ -652,6 +706,8 @@ static func _awning(p: Piece, v: int) -> void:
 			var g1 := f0.lerp(f1, (i + 1) / 4.0)
 			p.quad(PAINT, [g0, g1, drop[i + 1], drop[i]], [Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK],
 				[Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], [c, c, c * 0.85, c * 0.85])
+	if lite:
+		return
 	p.col = IRON
 	p.tube(PAINT, [Vector3(-1.02, -0.48, 1.13), Vector3(1.02, -0.48, 1.13)], 0.016, 5)
 	for s in [-1.0, 1.0]:
@@ -812,3 +868,159 @@ static func _crate(p: Piece, v: int) -> void:
 	p.flat(PAINT, [Vector3(-s.x, 0.4, -s.z) * 0.49 + Vector3(0, 0.0, 0), Vector3(s.x, 0.4, -s.z) * 0.49, Vector3(s.x, 0.4, s.z) * 0.49, Vector3(-s.x, 0.4, s.z) * 0.49], Vector3.UP)
 	_heap(p, Vector3(-0.13, 0.2, 0), 0.15, v)
 	_heap(p, Vector3(0.13, 0.2, 0), 0.15, v)
+
+
+# ------------------------------------------------------------------ light versions (seen from 15 m and further, and in shadows).
+# Wood, clay and planks are plain paint in the colour their textures average to: four materials per cell, not eight.
+const AS_WOOD := Color(0.114, 0.03, 0.014)
+const AS_CLAY := Color(0.41, 0.114, 0.05)
+const AS_PLANK := Color(0.258, 0.107, 0.031)
+
+static func _window_lite(p: Piece, w: float, h: float, style: String, shutter: int, rnd: int) -> void:
+	var hw := w * 0.36
+	var arch := style == "arch"
+	var ol := _outline(hw, h, arch, 4)
+	var uv := []
+	for q in ol[0]:
+		uv.append(Vector2(0.125 + (q as Vector2).x / hw * 0.105, 0.9 - (q as Vector2).y / h * 0.84))
+	p.col = Color(fposmod(rnd * 0.377 + 0.11, 1.0), fposmod(rnd * 0.618 + 0.3, 1.0), fposmod(rnd * 0.259 + 0.05, 1.0), 0.0)
+	_fill(p, GLASS, ol[0], 0.02, 1.0, uv)
+	p.col = Color(1.12, 1.07, 0.98)
+	p.sweep(STONE, ol[0], ol[1], [Vector2(0, 0.02), Vector2(0.03, 0.15), Vector2(0.18, 0.13)])
+	p.block(STONE, Vector3(0, -0.055, 0.13), Vector3(hw * 2.0 + 0.5, 0.11, 0.26), 0.0)
+	if not arch:
+		p.block(STONE, Vector3(0, h + 0.23, 0.13), Vector3(hw * 2.0 + 0.5, 0.13, 0.25), 0.0)
+	p.col = FRAMES[rnd % FRAMES.size()]
+	p.flat(PAINT, [Vector3(-0.03, 0.0, 0.05), Vector3(0.03, 0.0, 0.05), Vector3(0.03, h, 0.05), Vector3(-0.03, h, 0.05)], Vector3.BACK)
+	p.flat(PAINT, [Vector3(-hw, h * 0.5 - 0.02, 0.05), Vector3(hw, h * 0.5 - 0.02, 0.05), Vector3(hw, h * 0.5 + 0.02, 0.05), Vector3(-hw, h * 0.5 + 0.02, 0.05)], Vector3.BACK)
+	if shutter >= 0:
+		var sw := hw * 0.8
+		var sh := h - (hw * 0.55 if arch else 0.02)
+		var c := (SHUTTERS[shutter] as Color) * 0.78
+		for s in [-1.0, 1.0]:
+			var x: float = s * (hw + 0.2 + sw * 0.5)
+			var up := Vector3(0, 0.3, 0.95).normalized()
+			p.quad(PAINT, [Vector3(x - sw * 0.5, 0, 0.07), Vector3(x + sw * 0.5, 0, 0.07), Vector3(x + sw * 0.5, sh, 0.07), Vector3(x - sw * 0.5, sh, 0.07)],
+				[up, up, up, up], [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], [c, c, c, c])
+
+
+static func _door_lite(p: Piece, v: int) -> void:
+	var r := 0.68
+	var ol := _outline(r, 1.95 + r, true, 6)
+	var base: Color = [Color(0.86, 0.95, 0.9), Color(0.62, 0.68, 0.66), Color(0.95, 1.25, 1.3)][v % 3]
+	p.col = base * 0.86 * AS_WOOD
+	_fill(p, PAINT, ol[0], 0.05, 1.0)
+	p.col = Color(1.05, 0.99, 0.9)
+	p.sweep(STONE, ol[0], ol[1], [Vector2(0, 0.02), Vector2(0, 0.16), Vector2(0.27, 0.16), Vector2(0.27, 0.0)])
+	p.block(STONE, Vector3(0, 0.05, 0.24), Vector3(1.9, 0.1, 0.48), 0.0)
+	p.col = IRON
+	p.flat(PAINT, [Vector3(-0.025, 0.1, 0.06), Vector3(0.025, 0.1, 0.06), Vector3(0.025, 2.55, 0.06), Vector3(-0.025, 2.55, 0.06)], Vector3.BACK)
+
+
+## Roof tiles as five folds.
+static func _eave_lite(p: Piece, depth: float) -> void:
+	var folds := 5
+	var rise := 0.24
+	var z0 := -0.12
+	var z1 := depth + 0.08
+	p.col = Color(0.95, 0.95, 0.95)
+	for k in folds:
+		var x := -1.0 + 2.0 * k / folds
+		var w := 2.0 / folds
+		for i in 2:
+			var a := x + w * 0.5 * i
+			var b := a + w * 0.5
+			var ya := 0.06 if i == 0 else 0.15
+			var yb := 0.15 if i == 0 else 0.06
+			var n := Vector3(-0.42 if i == 0 else 0.42, 0.8, 0.35).normalized()
+			p.quad(ROOF, [Vector3(a, ya, z1), Vector3(b, yb, z1), Vector3(b, yb + rise, z0), Vector3(a, ya + rise, z0)], [n, n, n, n],
+				[Vector2(k * 0.38 + i * 0.19, 0.3), Vector2(k * 0.38 + i * 0.19 + 0.19, 0.3), Vector2(k * 0.38 + i * 0.19 + 0.19, 0.0), Vector2(k * 0.38 + i * 0.19, 0.0)])
+	p.col = Color(0.5, 0.42, 0.36) * AS_WOOD
+	p.flat(PAINT, [Vector3(-1, 0.04, depth), Vector3(1, 0.04, depth), Vector3(1, 0.04, 0), Vector3(-1, 0.04, 0)], Vector3.DOWN)
+	p.flat(PAINT, [Vector3(-1, 0.03, depth), Vector3(1, 0.03, depth), Vector3(1, 0.12, z1), Vector3(-1, 0.12, z1)], Vector3.BACK)
+
+
+static func _balcony_lite(p: Piece, v: int) -> void:
+	var w := 1.8
+	var d := 0.72
+	p.col = Color(1.1, 1.05, 0.96)
+	p.block(STONE, Vector3(0, -0.08, d * 0.5), Vector3(w, 0.16, d), 0.0)
+	for s in [-1.0, 1.0]:
+		p.block(STONE, Vector3(s * 0.58, -0.33, 0.2), Vector3(0.15, 0.34, 0.4), 0.0)
+	p.col = IRON
+	var x1 := w * 0.5 - 0.05
+	var z1 := d - 0.06
+	for y in [0.06, 0.92]:
+		p.tube(PAINT, [Vector3(-x1, y, 0.0), Vector3(-x1, y, z1), Vector3(x1, y, z1), Vector3(x1, y, 0.0)], 0.02, 3)
+	for k in 13:                                # bars: one flat strip each
+		var x := -x1 + 2.0 * x1 * k / 12.0
+		p.flat(PAINT, [Vector3(x - 0.009, 0.06, z1 + 0.03), Vector3(x + 0.009, 0.06, z1 + 0.03), Vector3(x + 0.009, 0.92, z1), Vector3(x - 0.009, 0.92, z1)], Vector3.BACK)
+	_box_lite(p, Vector3(0, 0.74, z1 + 0.13), 1.3, v)
+
+
+## Flower box: the trough and a bank of leaves with patches of blossom.
+static func _box_lite(p: Piece, at: Vector3, w: float, v: int) -> void:
+	p.col = Color(0.95, 0.82, 0.74) * AS_CLAY
+	p.block(PAINT, at + Vector3(0, 0.09, 0), Vector3(w, 0.18, 0.2), 0.0)
+	var n := maxi(int(w / 0.2), 3)
+	for k in n:
+		var x := (float(k) + 0.5) / n * w - w * 0.5
+		_tuft(p, at + Vector3(x, 0.24, 0.02), 0.15, (BLOOM[v % BLOOM.size()] as Color).lerp(LEAF[k % 3], 0.35 if k % 2 == 0 else 0.95), k)
+
+
+static func _ac_lite(p: Piece) -> void:
+	p.col = Color(0.55, 0.55, 0.52)
+	p.block(PAINT, Vector3(0, 0, 0.24), Vector3(0.86, 0.56, 0.34), 0.0)
+	p.col = Color(0.09, 0.09, 0.095)
+	for k in 8:
+		p.tri(PAINT, [Vector3(-0.13, 0, 0.415), Vector3(-0.13 + cos(TAU * k / 8.0) * 0.2, sin(TAU * k / 8.0) * 0.2, 0.415), Vector3(-0.13 + cos(TAU * (k + 1) / 8.0) * 0.2, sin(TAU * (k + 1) / 8.0) * 0.2, 0.415)],
+			[Vector3.BACK, Vector3.BACK, Vector3.BACK], [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+
+
+static func _lantern_lite(p: Piece) -> void:
+	p.col = IRON
+	p.tube(PAINT, [Vector3(0, 0.18, 0.02), Vector3(0, 0.42, 0.2), Vector3(0, 0.27, 0.27)], 0.015, 3)
+	p.lathe(PAINT, [Vector2(0.02, 0.29), Vector2(0.15, 0.13)], Vector3(0, 0, 0.27), 5)
+
+
+static func _pot_lite(p: Piece, v: int) -> void:
+	p.col = [Color(1.0, 0.86, 0.76), Color(0.86, 0.72, 0.62), Color(1.1, 1.0, 0.92)][v % 3] * AS_CLAY
+	if v % 3 == 1:
+		p.lathe(PAINT, [Vector2(0.11, 0), Vector2(0.25, 0.38), Vector2(0.18, 0.64), Vector2(0.1, 0.74), Vector2(0.13, 0.84)], Vector3.ZERO, 7, 0.7)
+		return
+	p.lathe(PAINT, [Vector2(0.15, 0), Vector2(0.24, 0.34), Vector2(0.27, 0.43), Vector2(0.0, 0.41)], Vector3.ZERO, 7, 0.7)
+	for k in 7:
+		var a := k * 2.39996
+		var y := 0.8 - 1.4 * k / 6.0
+		var r := sqrt(maxf(1.0 - y * y, 0.0)) * 0.17
+		var c: Color = LEAF[k % 3] * (0.8 + 0.25 * (y + 1.0))
+		_tuft(p, Vector3(cos(a) * r, 0.72 + y * 0.17, sin(a) * r), 0.2, c.lerp(BLOOM[v / 3 % 4], 0.3) if v % 3 == 2 else c, k)
+
+
+static func _barrel_lite(p: Piece) -> void:
+	p.col = Color(0.85, 0.74, 0.63) * AS_WOOD
+	p.lathe(PAINT, [Vector2(0.23, 0), Vector2(0.285, 0.42), Vector2(0.23, 0.84), Vector2(0.0, 0.82)], Vector3.ZERO, 8, 0.8)
+
+
+static func _sacks_lite(p: Piece) -> void:
+	for s in [[Vector3(-0.2, 0, 0.02), Color(0.42, 0.31, 0.17), 1.0], [Vector3(0.24, 0, 0.0), Color(0.36, 0.26, 0.14), 0.9], [Vector3(0.03, 0.0, 0.26), Color(0.46, 0.35, 0.2), 0.78]]:
+		p.col = s[1]
+		p.lathe(PAINT, [Vector2(0.21, 0.0), Vector2(0.26, 0.15), Vector2(0.06, 0.45), Vector2(0.09, 0.52)], s[0], 6, 1.0, Vector3(1.05, 1.0, 0.85) * float(s[2]))
+
+
+static func _basket_lite(p: Piece, v: int) -> void:
+	p.col = Color(0.34, 0.21, 0.085)
+	p.lathe(PAINT, [Vector2(0.17, 0), Vector2(0.255, 0.24)], Vector3.ZERO, 8)
+	p.col = (FRUIT[v % FRUIT.size()] as Color) * 0.95
+	p.lathe(PAINT, [Vector2(0.23, 0.22), Vector2(0.0, 0.33)], Vector3.ZERO, 8)
+
+
+static func _crate_lite(p: Piece, v: int) -> void:
+	p.col = Color(1.05, 0.92, 0.75) * AS_PLANK
+	for n in [Vector3.BACK, Vector3.FORWARD, Vector3.RIGHT, Vector3.LEFT]:
+		var u := Vector3.UP.cross(n)
+		var h := 0.28 if absf(n.z) > 0.5 else 0.2
+		var at: Vector3 = n * (0.2 if absf(n.z) > 0.5 else 0.28)
+		p.flat(PAINT, [at - u * h, at + u * h, at + u * h + Vector3(0, 0.27, 0), at - u * h + Vector3(0, 0.27, 0)], n)
+	p.col = (FRUIT[v % FRUIT.size()] as Color) * 0.95
+	p.lathe(PAINT, [Vector2(0.27, 0.2), Vector2(0.13, 0.31), Vector2(0.0, 0.33)], Vector3.ZERO, 7, 1.0, Vector3(0.98, 1.0, 0.68))

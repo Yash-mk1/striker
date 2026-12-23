@@ -323,6 +323,8 @@ static func ult_orb_node() -> Node3D:
 	var sm := SphereMesh.new()
 	sm.radius = 0.16
 	sm.height = 0.32
+	sm.radial_segments = 16
+	sm.rings = 8
 	core.mesh = sm
 	core.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.86, 0.4))
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -331,6 +333,8 @@ static func ult_orb_node() -> Node3D:
 	var sh := SphereMesh.new()
 	sh.radius = 0.26
 	sh.height = 0.52
+	sh.radial_segments = 18
+	sh.rings = 9
 	shell.mesh = sh
 	shell.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.7, 0.25), 0.22, true)
 	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -340,6 +344,8 @@ static func ult_orb_node() -> Node3D:
 		var tm := TorusMesh.new()
 		tm.inner_radius = 0.33 + k * 0.07
 		tm.outer_radius = 0.36 + k * 0.07
+		tm.rings = 28             # the defaults make 4,000 triangles per ring
+		tm.ring_segments = 5
 		ring.mesh = tm
 		ring.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.8, 0.35), 0.85, true)
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -358,6 +364,8 @@ static func ult_orb_node() -> Node3D:
 	var pm := TorusMesh.new()
 	pm.inner_radius = ORB_REACH - 0.08
 	pm.outer_radius = ORB_REACH
+	pm.rings = 40
+	pm.ring_segments = 4
 	pad.mesh = pm
 	pad.material_override = AbilityWorld.mat_unshaded(Color(1.0, 0.8, 0.35), 0.35, true)
 	pad.position = Vector3(0, 0.03, 0)
@@ -598,6 +606,7 @@ func _physics_process(dt: float) -> void:
 		Phase.BUY:
 			time_left -= dt
 			_tick_spike_pickup(true)
+			_tick_weapon_pickups()       # guns dropped for a teammate while shopping
 			for s in stats:
 				s.kit.tick(dt)   # only abilities usable before the round can be recharging here
 			if time_left <= 0.0:
@@ -671,17 +680,21 @@ func _tick_weapon_pickups() -> void:
 			if not s.alive:
 				continue
 			var body: Node3D = bodies[s.id]
+			if int(p.get("by", -1)) == s.id:
+				# You just threw it down: it only comes back by itself once you have walked away from it.
+				if body.global_position.distance_to(node.global_position) < 3.6:
+					continue
+				p.erase("by")
 			var has_primary: bool = body.loadout().primary != ""
 			if has_primary or body.global_position.distance_to(node.global_position) > 1.4:
 				continue
+			s.primary = p.id
 			if body == human:
-				human.weapons.give(p.id)
-				human.weapons.equip(0, true)
-				Events.toast.emit("Picked up %s" % GameData.weapon(p.id).get("name", ""))
+				_take_gun(p)
 			else:
-				body.give_primary(p.id)
+				body.give_primary(p.id, p.get("ammo", []))
 				if not s.is_bot:
-					Net.send_loadout(s.peer, _loadout_msg(s, body, "pickup"))
+					Net.send_loadout(s.peer, _loadout_msg(s, body, "pickup", p.get("ammo", [])))
 			node.queue_free()
 			_pickups.remove_at(i)
 			break
@@ -727,16 +740,90 @@ func tap_pickup(body: Node3D, origin: Vector3, dir: Vector3) -> bool:
 	var at: Vector3 = (p.node as Node3D).global_position
 	(p.node as Node3D).queue_free()
 	_pickups.remove_at(i)
+	var old_ammo: Array = body.primary_ammo() if body.has_method("primary_ammo") else []
 	var old: String = body.drop_primary() if body.has_method("drop_primary") else ""
+	s.primary = p.id
 	if body == human:
-		human.weapons.give(p.id)
-		human.weapons.equip(0, true)
-		Events.toast.emit("Picked up %s" % GameData.weapon(p.id).get("name", ""))
+		_take_gun(p)
 	else:
-		body.give_primary(p.id)
+		body.give_primary(p.id, p.get("ammo", []))
 		if not s.is_bot:
-			Net.send_loadout(s.peer, _loadout_msg(s, body, "pickup"))
+			Net.send_loadout(s.peer, _loadout_msg(s, body, "pickup", p.get("ammo", [])))
 	_spawn_pickup(old, at)
+	if old != "":
+		_pickups[-1].ammo = old_ammo
+	return true
+
+
+func _take_gun(p: Dictionary) -> void:
+	human.weapons.give(p.id)
+	human.weapons.slots[0].load_with(p.get("ammo", []))
+	human.weapons.equip(0, true)
+	Events.toast.emit("Picked up %s" % GameData.weapon(p.id).get("name", ""))
+
+
+# --- Dropping your gun ------------------------------------------------------------------------
+
+const DROP_AHEAD := 3.1      # m in front of you
+
+
+## May guns be dropped right now? (Never in Deathmatch or Blitz: the gun belongs to the mode.)
+func can_drop() -> bool:
+	return phase in [Phase.BUY, Phase.COMBAT] and not is_blitz()
+
+
+## The local player threw their gun down (DROP button, H).
+func request_drop() -> void:
+	if human == null or not human.health.alive or not can_drop():
+		return
+	if human.weapons.slots[0] == null:
+		Events.toast.emit("No main gun to drop")
+		return
+	if Net.online and not Net.is_host():
+		Net.request_drop(human.primary_ammo())
+		return
+	drop_gun(human_stats, human, human.primary_ammo())
+
+
+func remote_drop(peer: int, ammo: Array) -> void:
+	var s := stats_for_peer(peer)
+	if s == null or not s.alive or not guard.rate_ok(peer, "drop", 250):
+		return
+	drop_gun(s, bodies[s.id], ammo)
+
+
+## Host: the main gun lands in front of its owner, with the bullets that were in it, free for anyone to take.
+func drop_gun(s: CombatantStats, body: Node3D, ammo: Array) -> bool:
+	if not can_drop() or not s.alive or body.loadout().primary == "":
+		return false
+	var id: String = body.drop_primary()
+	s.primary = ""
+	# A gun you gave away can't be sold back any more.
+	for i in range(s.buy_refunds.size() - 1, -1, -1):
+		var e: Dictionary = s.buy_refunds[i]
+		if e.kind == "weapon" and e.get("slot", "") == "primary":
+			s.buy_refunds.remove_at(i)
+	var fwd := -body.global_transform.basis.z * (-1.0 if body is BotCombatant else 1.0)     # bot models face +Z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var from := body.global_position + Vector3(0, 0.6, 0)
+	var hit := body.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + fwd * (DROP_AHEAD + 0.3), Ballistics.MASK_WORLD))
+	var far := DROP_AHEAD if hit.is_empty() else maxf(from.distance_to(hit.position) - 0.3, 0.2)
+	_spawn_pickup(id, body.global_position + fwd * far)
+	var p: Dictionary = _pickups[-1]
+	p["by"] = s.id
+	p["ammo"] = ammo
+	var m := (p.node as Node3D).get_child(0) as Node3D
+	m.position = -fwd * far + Vector3(0, 1.1, 0)
+	var spin := m.rotation.y
+	m.rotation.y = spin - 2.4
+	var tw := m.create_tween()
+	tw.tween_method(func(k: float):
+		m.position = Vector3(-fwd.x * far * (1.0 - k), 1.1 * (1.0 - k * k) + 0.35 * sin(k * PI), -fwd.z * far * (1.0 - k))
+		m.rotation.y = spin - 2.4 * (1.0 - k), 0.0, 1.0, 0.38)
+	Sfx.play_at("equip", body.global_position, -2.0, 0.8)
+	if not s.is_bot and s.peer != my_peer and net_mode == "host":
+		Net.send_loadout(s.peer, _loadout_msg(s, body, "drop"))
 	return true
 
 
@@ -1190,10 +1277,10 @@ func _spawn_list() -> Array:
 	return out
 
 
-func _loadout_msg(s: CombatantStats, body: Node3D, reason: String) -> Dictionary:
+func _loadout_msg(s: CombatantStats, body: Node3D, reason: String, ammo: Array = []) -> Dictionary:
 	var lo: Dictionary = body.loadout()
 	return {"primary": lo.primary, "sidearm": lo.sidearm, "armor": int(body.health.armor), "credits": s.credits,
-		"refunds": s.buy_refunds.duplicate(true), "reason": reason}
+		"refunds": s.buy_refunds.duplicate(true), "reason": reason, "ammo": ammo}
 
 
 # --- Host side -------------------------------------------------------------------------------
@@ -1795,8 +1882,10 @@ func apply_loadout(d: Dictionary) -> void:
 	human_stats.credits = int(d.credits)
 	human_stats.buy_refunds = d.refunds
 	if d.reason == "pickup":
-		human.weapons.give(d.primary)
-		human.weapons.equip(0, true)
+		_take_gun({"id": d.primary, "ammo": d.get("ammo", [])})
+	elif d.reason == "drop":
+		human.weapons.drop_primary()
+		Sfx.play("equip", -4.0)
 	else:
 		_apply_human_loadout()
 		Sfx.play("buy", -4.0)

@@ -583,6 +583,16 @@ godot --headless --path . res://tests/net_test.tscn -- --role=client
 - **Ultra quality** (Settings and Training menu): 16x texture filtering, 4096 shadow map with four cascades out to
   90 m, softer shadow edges, full-detail meshes for longer. High keeps its old settings.
 
+## One face each, run, new lobby, dropped guns, frame rate back
+
+- **Heads**: `tools/art/make_heads.py` shapes each head from the outline of the front and side drawing and paints the face from the front drawing only (it used to be painted from several sides at once, so eyes and mouths repeated). The paint sits in a strip under the old sheet (1024 x 1344). The same script closes the gaps at the shoulders. Drawings: `tools/art/head_tiles.py`.
+- **Run**: `tools/art/make_run.py` writes the clip `run` (0.6 s per cycle at 6 m/s). `HoldIK.carry` lowers the gun while running; it is up again before a shot. After `make_heads.py`, run `make_run.py` again.
+- **Lobby** (`main_menu.gd`): one line of tabs, a play card in the corner (mode, settings, PLAY) and a mode picker with Basics, the tutorial. Your choice is remembered (`Settings.play_choice`). Career is one page.
+- **Deathmatch** skips agent select (last agent you locked, `Settings.last_agent`). **Basics** switches unlimited ammo off (`WeaponController.real_ammo`).
+- **Drop your gun**: DROP button or H (`MatchManager.request_drop`). It keeps its bullets, anyone can take it, also in the buy phase; it can't be sold back afterwards. Not in Deathmatch or Blitz.
+- **Seeker**: locks onto the first enemy it sees, follows round corners along the bots' paths for 2.5 s without sight, and skims walls and floor.
+- **Frame rate**: the architecture kit had doubled the triangles of the map. It now has a light version of every piece; 25 m cells swap by distance (`FoundryKit.SWAP`), shadows use the light shapes. Medium: about 580k -> 280k triangles, High: 770k -> 340k, same number of draw calls.
+
 ## Knife swing, Molotov, smoke reach
 
 - Knife: two cuts that take turns, keyed in `WeaponController.SWINGS`; arc in `scripts/fx/blade_trail.gd`; other players' bodies cut with `HoldIK.slash()`.
@@ -614,7 +624,7 @@ godot --headless --path . res://tests/net_test.tscn -- --role=client
   shrubs, baskets and fruit crates; and a stone arch over every doorway between areas (`FoundryMap.ENTRANCES`), from
   3.3 m up. Pieces are built in code once (sweeps, lathes, bevelled blocks) and copied into merged batches per
   material and map quarter. Visual only, no collision. Medium uses lighter versions; Low keeps the flat windows.
-  To add a piece: write a `_name(p: Piece, ...)`, list it in `piece()`, place it with `FoundryKit.put(...)`.
+  To add a piece: write a `_name(p: Piece, ...)` and a light `_name_lite`, list both in `piece()`, place it with `FoundryKit.put(...)`.
 - **Surface textures** (`tools/art/make_surfaces.py`): stone, flagstones, clay tiles, plaster, roof tiles and planks
   repainted at 1024 px from height fields (chips, pits, chisel marks, worn edges, wood grain, nails). These textures
   had no mipmaps before, so they shimmered in the distance; they do now.

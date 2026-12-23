@@ -341,6 +341,11 @@ func loadout() -> Dictionary:
 	return weapons.loadout()
 
 
+func primary_ammo() -> Array:
+	var g: WeaponState = weapons.slots[0]
+	return [g.ammo, g.reserve] if g else []
+
+
 func drop_primary() -> String:
 	return weapons.drop_primary()
 

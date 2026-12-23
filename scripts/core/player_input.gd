@@ -14,6 +14,7 @@ var switch_slot := -1             # 0 primary, 1 sidearm, 2 melee
 var cycle_requested := false
 var interact_held := false       # hold to plant / defuse
 var buy_requested := false
+var drop_requested := false
 var scoreboard_held := false
 var ability_slot := ""            # "C" / "Q" / "E" / "X" pressed this frame
 var rift_recall := ""             # ability slot whose placed rift to recall from any distance
@@ -72,6 +73,7 @@ func reset() -> void:
 	reload_requested = false
 	switch_slot = -1
 	cycle_requested = false
+	drop_requested = false
 	ability_slot = ""
 	rift_recall = ""
 	scoreboard_held = false
@@ -138,6 +140,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_4: switch_slot = 3
 			KEY_Q: cycle_requested = true
 			KEY_B: buy_requested = true
+			KEY_H: drop_requested = true
 			KEY_Z: ability_slot = "C"
 			KEY_X: ability_slot = "Q"
 			KEY_E: ability_slot = "E"
@@ -177,6 +180,12 @@ func consume_put_away() -> bool:
 	var p := put_away
 	put_away = false
 	return p
+
+
+func consume_drop() -> bool:
+	var d := drop_requested
+	drop_requested = false
+	return d
 
 
 func consume_buy() -> bool:

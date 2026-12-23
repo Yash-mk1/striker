@@ -1,7 +1,13 @@
 extends Control
-## Main menu: start a bot match (mode, side, difficulty) or open the practice range.
-## Nobody stands on the stage until you play: tap a mode, choose an agent, LOCK IN, the match loads.
-## (Training skips agent select and starts as Aria.)
+## The lobby. One line of tabs on top (PLAY, FRIENDS, TRAINING, ARMORY, AGENTS, CAREER), the plaza in the middle, and the
+## play card in the bottom corner: the mode you queue for, its settings, and PLAY. Tapping the mode opens the picker
+## (Swiftplay, Standard, Blitz, Deathmatch and Basics, the tutorial).
+## Nobody stands on the stage until you play: PLAY, choose an agent, LOCK IN, the match loads. Deathmatch goes straight in.
+
+const YELLOW := Color(1.0, 0.9, 0.12)
+const INK := Color(0.05, 0.06, 0.09)
+const GLASS := Color(0.05, 0.07, 0.11, 0.84)
+const HEADER_H := 62
 
 var _mode := "swiftplay"
 var _side := "random"
@@ -10,8 +16,11 @@ var _map := "random"
 var _agent := ""
 var _groups: Dictionary = {}
 
-
 var _stage: LobbyStage
+var _card_glyph: ModeGlyph
+var _card_title: Label
+var _card_pill: Button
+var _picker: Control
 
 
 func _exit_tree() -> void:
@@ -21,105 +30,284 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	PlayerInput.release_mouse()
-	_agent = ""        # nobody on the stage until a mode is picked
+	_agent = ""        # nobody on the stage until PLAY
+	var last: Dictionary = Settings.play_choice
+	_mode = str(last.get("mode", _mode)) if _known(str(last.get("mode", _mode))) else "swiftplay"
+	_side = str(last.get("side", _side))
+	_diff = str(last.get("diff", _diff))
+	_map = str(last.get("map", _map))
 	_offer_tutorial.call_deferred()
-	# 3D lobby: your agent centre stage, the rest of the squad behind.
 	_stage = LobbyStage.new()
+	_stage.empty_text = "PRESS PLAY"
 	add_child(_stage)
-	_stage.screen_shift = 0.32
+	_stage.screen_shift = 0.0
 	_refresh_stage()
+	add_child(_header())
+	add_child(_play_card())
+	_picker = _mode_picker()
+	_picker.visible = false
+	add_child(_picker)
+	_refresh_card()
 
-	# Left panel: play options
-	var panel := PanelContainer.new()
-	var psb := StyleBoxFlat.new()
-	psb.bg_color = Color(0.04, 0.05, 0.07, 0.82)
-	psb.set_corner_radius_all(14)
-	psb.content_margin_left = 22
-	psb.content_margin_right = 22
-	psb.content_margin_top = 16
-	psb.content_margin_bottom = 16
-	panel.add_theme_stylebox_override("panel", psb)
-	panel.anchor_top = 0.0
-	panel.anchor_bottom = 1.0
-	panel.offset_left = 18
-	panel.offset_top = 18
-	panel.offset_bottom = -18
-	panel.offset_right = 18 + 470
-	add_child(panel)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	panel.add_child(scroll)
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 10)
-	scroll.add_child(col)
 
-	var title := Label.new()
-	title.text = "IRONX"
-	title.add_theme_font_size_override("font_size", 46)
-	title.add_theme_color_override("font_color", Color(1, 0.4, 0.35))
-	col.add_child(title)
-	var sub := Label.new()
-	sub.text = "5v5 tactical shooter  •  v%s" % ProjectSettings.get_setting("application/config/version", "")
-	sub.add_theme_font_size_override("font_size", 15)
-	sub.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
-	col.add_child(sub)
+func _known(id: String) -> bool:
+	return MODE_CARDS.any(func(m): return m[0] == id)
+
+
+static func _box(col: Color, radius: int, pad := Vector4(0, 0, 0, 0)) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = pad.x
+	sb.content_margin_top = pad.y
+	sb.content_margin_right = pad.z
+	sb.content_margin_bottom = pad.w
+	return sb
+
+
+static func _skin(b: Button, normal: StyleBox, lit: StyleBox, ink := Color.WHITE, ink_lit := Color.WHITE) -> void:
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for st in ["hover", "pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(st, lit)
+	b.add_theme_color_override("font_color", ink)
+	for st in ["font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(st, ink_lit)
+
+
+# ------------------------------------------------------------------ header
+
+func _header() -> Control:
+	var bar := PanelContainer.new()
+	bar.name = "Header"
+	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	bar.custom_minimum_size = Vector2(0, HEADER_H)
+	bar.add_theme_stylebox_override("panel", _box(Color(0.03, 0.045, 0.08, 0.88), 0, Vector4(22, 6, 14, 6)))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	bar.add_child(row)
+	var logo := Label.new()
+	logo.text = "IRONX"
+	logo.add_theme_font_size_override("font_size", 32)
+	logo.add_theme_color_override("font_color", Color(1, 0.4, 0.35))
+	row.add_child(logo)
+	row.add_child(_gap(14))
+	for t in [["PLAY", "PlayTab", func(): _close_picker()],
+			["FRIENDS", "FriendsButton", func(): LoadingScreen.go(get_tree(), "res://scenes/lobby.tscn")],
+			["TRAINING", "TrainingButton", func(): LoadingScreen.go(get_tree(), "res://scenes/range.tscn")],
+			["ARMORY", "SkinsButton", func(): SkinsPanel.open(self)],
+			["AGENTS", "AgentsButton", open_agent_select],
+			["CAREER", "CareerButton", func(): CareerScreen.open(self)]]:
+		row.add_child(_tab(t[0], t[1], t[2], t[0] == "PLAY"))
+	var fill := Control.new()
+	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(fill)
+	var who := VBoxContainer.new()
+	who.alignment = BoxContainer.ALIGNMENT_CENTER
+	who.add_theme_constant_override("separation", -3)
+	var nm := Label.new()
+	nm.text = Settings.player_name
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	nm.add_theme_font_size_override("font_size", 18)
+	who.add_child(nm)
 	var lv := Career.level()
 	var lvl := Label.new()
 	lvl.name = "CareerLevel"
 	lvl.text = "LEVEL %d  •  %s" % [lv, Career.title_for(lv).to_upper()]
-	lvl.add_theme_font_size_override("font_size", 18)
+	lvl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	lvl.add_theme_font_size_override("font_size", 13)
 	lvl.add_theme_color_override("font_color", Color(1, 0.82, 0.35))
-	col.add_child(lvl)
-	col.add_child(_section("PLAY  •  tap a mode, then choose your agent"))
-	var modes := GridContainer.new()
-	modes.name = "ModeCards"
-	modes.columns = 2
-	modes.add_theme_constant_override("h_separation", 8)
-	modes.add_theme_constant_override("v_separation", 8)
+	who.add_child(lvl)
+	row.add_child(who)
+	row.add_child(_gap(10))
+	var gear := Button.new()
+	gear.name = "SettingsButton"
+	gear.custom_minimum_size = Vector2(50, 50)
+	_skin(gear, _box(Color(1, 1, 1, 0.1), 10), _box(Color(1, 1, 1, 0.24), 10))
+	gear.pressed.connect(func(): SettingsScreen.open(self))
+	var g := ModeGlyph.new("gear")
+	g.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 13)
+	gear.add_child(g)
+	row.add_child(gear)
+	return bar
+
+
+func _gap(w: int) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(w, 0)
+	return c
+
+
+func _tab(text: String, node_name: String, cb: Callable, active := false) -> Button:
+	var b := Button.new()
+	b.name = node_name
+	b.text = text
+	b.custom_minimum_size = Vector2(0, 46)
+	b.add_theme_font_size_override("font_size", 20)
+	var pad := Vector4(15, 4, 15, 4)
+	if active:
+		_skin(b, _box(Color.WHITE, 9, pad), _box(Color(0.9, 0.93, 1.0), 9, pad), INK, INK)
+	else:
+		_skin(b, _box(Color(1, 1, 1, 0.0), 9, pad), _box(Color(1, 1, 1, 0.16), 9, pad), Color(1, 1, 1, 0.86))
+	b.pressed.connect(cb)
+	return b
+
+
+# ------------------------------------------------------------------ play card (bottom right)
+
+func _play_card() -> Control:
+	var p := PanelContainer.new()
+	p.name = "PlayCard"
+	p.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	p.offset_right = -22
+	p.offset_bottom = -20
+	p.custom_minimum_size = Vector2(420, 0)
+	p.add_theme_stylebox_override("panel", _box(GLASS, 16, Vector4(14, 10, 14, 14)))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 9)
+	p.add_child(v)
+	# The mode: tap to change it.
+	var mode := Button.new()
+	mode.name = "ChangeMode"
+	mode.custom_minimum_size = Vector2(0, 62)
+	_skin(mode, _box(Color(1, 1, 1, 0.0), 10), _box(Color(1, 1, 1, 0.1), 10))
+	mode.pressed.connect(open_picker)
+	v.add_child(mode)
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.add_theme_constant_override("separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mode.add_child(row)
+	_card_glyph = ModeGlyph.new()
+	_card_glyph.custom_minimum_size = Vector2(50, 50)
+	_card_glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_card_glyph)
+	_card_title = Label.new()
+	_card_title.name = "CardTitle"
+	_card_title.add_theme_font_size_override("font_size", 31)
+	_card_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_card_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_card_title)
+	var chg := Label.new()
+	chg.text = "CHANGE  ›"
+	chg.add_theme_font_size_override("font_size", 15)
+	chg.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+	chg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(chg)
+	_card_pill = Button.new()
+	_card_pill.name = "CardPill"
+	_card_pill.custom_minimum_size = Vector2(0, 38)
+	_card_pill.add_theme_font_size_override("font_size", 16)
+	_skin(_card_pill, _box(Color(0.35, 0.39, 0.46, 0.95), 9), _box(Color(0.44, 0.49, 0.57, 0.95), 9))
+	_card_pill.pressed.connect(open_picker)
+	v.add_child(_card_pill)
+	var play := Button.new()
+	play.name = "PlayButton"
+	play.text = "PLAY"
+	play.custom_minimum_size = Vector2(0, 84)
+	play.add_theme_font_size_override("font_size", 40)
+	_skin(play, _box(YELLOW, 13), _box(YELLOW.lightened(0.35), 13), INK, INK)
+	play.pressed.connect(func(): pick_mode(_mode))
+	v.add_child(play)
+	return p
+
+
+func _refresh_card() -> void:
+	var m := _card(_mode)
+	_card_glyph.id = _mode
+	_card_glyph.color = m[3]
+	_card_title.text = m[1]
+	if _mode == "basics":
+		_card_pill.text = "TUTORIAL  •  2 MINUTES"
+	else:
+		var bits: Array = ["%s BOTS" % _diff.to_upper(), "RANDOM MAP" if _map == "random" else MapLayouts.map_name(_map).to_upper()]
+		if _mode != "deathmatch":
+			bits.append({"attack": "ATTACK", "defend": "DEFEND"}.get(_side, "RANDOM SIDE"))
+		_card_pill.text = "  /  ".join(bits)
+	if _picker:
+		for md in MODE_CARDS:
+			var b := _picker.find_child("Mode_" + md[0], true, false) as Button
+			if b:
+				b.set_pressed_no_signal(md[0] == _mode)
+		var opt := _picker.find_child("Options", true, false) as Control
+		opt.modulate.a = 0.35 if _mode == "basics" else 1.0
+		(opt.find_child("Row_side", true, false) as Control).visible = _mode != "deathmatch"
+
+
+func _card(id: String) -> Array:
 	for md in MODE_CARDS:
-		modes.add_child(_mode_card(md[0], md[1], md[2], md[3]))
-	col.add_child(modes)
-	col.add_child(_section("MATCH OPTIONS"))
-	col.add_child(_choice("side", [["attack", "Attack"], ["defend", "Defend"], ["random", "Random"]], _side))
-	col.add_child(_choice("diff", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], _diff))
-	col.add_child(_choice("map", [["foundry", "Foundry"], ["monsoon", "Monsoon"], ["random", "Random map"]], _map))
-	var more := HBoxContainer.new()
-	more.add_theme_constant_override("separation", 8)
-	var friends := _big_button("FRIENDS", Color(0.85, 0.55, 0.2), func():
-		LoadingScreen.go(get_tree(), "res://scenes/lobby.tscn"))
-	friends.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	more.add_child(friends)
-	var training := _big_button("TRAINING", Color(0.25, 0.6, 0.7), func():
-		LoadingScreen.go(get_tree(), "res://scenes/range.tscn"))
-	training.name = "TrainingButton"
-	training.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	more.add_child(training)
-	col.add_child(more)
+		if md[0] == id:
+			return md
+	return MODE_CARDS[0]
 
-	# Top right: settings + credits
-	var tr := HBoxContainer.new()
-	tr.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	tr.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	tr.offset_top = 18
-	tr.offset_right = -18
-	tr.add_theme_constant_override("separation", 10)
-	add_child(tr)
-	var career := _small_button("CAREER  •  LV %d" % Career.level(), func(): CareerScreen.open(self))
-	career.name = "CareerButton"
-	tr.add_child(career)
-	tr.add_child(_small_button("HOW TO PLAY", open_tutorial))
-	var credits := _small_button("CREDITS", _show_credits)
-	tr.add_child(credits)
-	var gear := _small_button("SETTINGS", func(): SettingsScreen.open(self))
-	tr.add_child(gear)
-	var agents := _small_button("AGENTS", open_agent_select)
-	agents.name = "AgentsButton"
-	tr.add_child(agents)
-	var skins := _small_button("ARMORY", func(): SkinsPanel.open(self))
-	skins.name = "SkinsButton"
-	tr.add_child(skins)
 
+# ------------------------------------------------------------------ mode picker
+
+func open_picker() -> void:
+	_refresh_card()
+	_picker.visible = true
+
+
+func _close_picker() -> void:
+	_picker.visible = false
+
+
+func _mode_picker() -> Control:
+	var root := Control.new()
+	root.name = "ModePicker"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.offset_top = HEADER_H
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.06, 0.94)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var m := MarginContainer.new()
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right"]:
+		m.add_theme_constant_override("margin_" + side, 40)
+	m.add_theme_constant_override("margin_top", 18)
+	m.add_theme_constant_override("margin_bottom", 20)
+	root.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	m.add_child(v)
+	v.add_child(_section("SELECT A MODE", 26))
+	var cards := HBoxContainer.new()
+	cards.name = "ModeCards"
+	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cards.add_theme_constant_override("separation", 12)
+	var group := ButtonGroup.new()
+	for md in MODE_CARDS:
+		cards.add_child(_mode_card(md, group))
+	v.add_child(cards)
+	var opt := HBoxContainer.new()
+	opt.name = "Options"
+	opt.add_theme_constant_override("separation", 22)
+	for o in [["BOTS", "diff", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], _diff],
+			["MAP", "map", [["foundry", "Foundry"], ["monsoon", "Monsoon"], ["random", "Random"]], _map],
+			["YOUR SIDE", "side", [["attack", "Attack"], ["defend", "Defend"], ["random", "Random"]], _side]]:
+		var c := VBoxContainer.new()
+		c.name = "Row_" + o[1]
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.add_theme_constant_override("separation", 5)
+		c.add_child(_section(o[0], 15))
+		c.add_child(_choice(o[1], o[2], o[3]))
+		opt.add_child(c)
+	v.add_child(opt)
+	var done := Button.new()
+	done.name = "PickerDone"
+	done.text = "SELECT"
+	done.custom_minimum_size = Vector2(300, 62)
+	done.size_flags_horizontal = Control.SIZE_SHRINK_END
+	done.add_theme_font_size_override("font_size", 25)
+	_skin(done, _box(YELLOW, 11), _box(YELLOW.lightened(0.35), 11), INK, INK)
+	done.pressed.connect(_close_picker)
+	done.add_to_group("go_back")
+	v.add_child(done)
+	return root
 
 
 ## Browse the agents (top-right AGENTS button): inspect abilities and lore. Nothing is picked here;
@@ -129,42 +317,84 @@ func open_agent_select() -> AgentSelect:
 
 
 const MODE_CARDS := [
-	["swiftplay", "SWIFTPLAY", "First to 5  •  quick", Color(0.3, 0.75, 1.0)],
-	["standard", "STANDARD", "First to 13  •  full match", Color(1.0, 0.42, 0.36)],
-	["blitz", "BLITZ", "First to 4  •  no shop", Color(1.0, 0.76, 0.3)],
-	["deathmatch", "DEATHMATCH", "Free for all", Color(0.62, 0.9, 0.45)],
+	["swiftplay", "SWIFTPLAY", "First to 5", Color(0.3, 0.75, 1.0), "Two teams of 5 on a quick match. Guns and abilities from the shop every round."],
+	["standard", "STANDARD", "First to 13", Color(1.0, 0.42, 0.36), "The full match. Plant the Core or stop it, save credits, swap sides at half time."],
+	["blitz", "BLITZ", "First to 4", Color(1.0, 0.7, 0.25), "No shop: everyone gets the same random gun each round. Short and loud."],
+	["deathmatch", "DEATHMATCH", "Free for all", Color(0.62, 0.9, 0.45), "Everyone for themselves, no abilities. You drop straight in and respawn."],
+	["basics", "BASICS", "How to play", Color(0.72, 0.62, 1.0), "Move, aim, shoot, reload and use an ability, one step at a time. New here? Start with this."],
 ]
 
 
-func _mode_card(id: String, title: String, tag: String, color: Color) -> Button:
+func _mode_card(md: Array, group: ButtonGroup) -> Button:
+	var color: Color = md[3]
 	var b := Button.new()
-	b.name = "Mode_" + id
-	b.text = "%s\n%s" % [title, tag]
-	b.custom_minimum_size = Vector2(0, 76)
+	b.name = "Mode_" + md[0]
+	b.toggle_mode = true
+	b.button_group = group
+	b.clip_contents = true
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.add_theme_font_size_override("font_size", 17)
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(color.r * 0.22, color.g * 0.22, color.b * 0.22, 0.92)
-	sb.border_color = color
-	sb.border_width_left = 6
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 16
-	b.add_theme_stylebox_override("normal", sb)
-	var sbh := sb.duplicate() as StyleBoxFlat
-	sbh.bg_color = Color(color.r * 0.4, color.g * 0.4, color.b * 0.4, 0.95)
-	b.add_theme_stylebox_override("hover", sbh)
-	b.add_theme_stylebox_override("pressed", sbh)
-	b.pressed.connect(pick_mode.bind(id))
+	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var n := _box(Color(color.r * 0.16, color.g * 0.16, color.b * 0.16 + 0.03, 0.96), 14)
+	n.border_color = Color(color, 0.35)
+	n.set_border_width_all(2)
+	var on := _box(Color(color.r * 0.34, color.g * 0.34, color.b * 0.34 + 0.03, 0.98), 14)
+	on.border_color = Color.WHITE
+	on.set_border_width_all(4)
+	_skin(b, n, on)
+	b.add_theme_stylebox_override("hover", n)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 16)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 4)
+	b.add_child(v)
+	var g := ModeGlyph.new(md[0], color)
+	g.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	g.custom_minimum_size = Vector2(0, 70)
+	v.add_child(g)
+	for t in [[md[1], 25, Color.WHITE], [str(md[2]).to_upper(), 15, color], [md[4], 15, Color(1, 1, 1, 0.72)]]:
+		var l := Label.new()
+		l.text = t[0]
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.add_theme_font_size_override("font_size", t[1])
+		l.add_theme_color_override("font_color", t[2])
+		if t[0] == md[4]:
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.custom_minimum_size = Vector2(0, 104)
+		v.add_child(l)
+	b.pressed.connect(select_mode.bind(md[0]))
 	return b
 
 
-## Tap a mode: choose your agent; LOCK IN starts the match once the lock-in has played.
+## Tap a card: that is the mode PLAY starts.
+func select_mode(id: String) -> void:
+	_mode = id
+	_remember()
+	_refresh_card()
+
+
+func _remember() -> void:
+	Settings.play_choice = {"mode": _mode, "side": _side, "diff": _diff, "map": _map}
+	Settings.save_settings()
+
+
+## PLAY: choose your agent; LOCK IN starts the match once the lock-in has played. Nobody has abilities in Deathmatch,
+## so there is nothing to choose: you go straight in as the agent you played last. Basics is the tutorial.
 func pick_mode(mode: String) -> AgentSelect:
 	_mode = mode
+	_close_picker()
+	_refresh_card()
+	if mode == "basics":
+		open_tutorial()
+		return null
+	if mode == "deathmatch":
+		_agent = Settings.last_agent if GameData.agents.has(Settings.last_agent) else str(GameData.agent_order.pick_random())
+		_start_match()
+		return null
 	_agent = ""
 	var sel := AgentSelect.open(self, {"current": "", "mode_title": _mode_title(mode), "on_lock": func(id: String):
 		_agent = id
+		Settings.last_agent = id
+		Settings.save_settings()
 		_refresh_stage()})
 	sel.tree_exited.connect(func():
 		if _agent != "" and is_inside_tree():
@@ -202,29 +432,12 @@ func _small_button(t: String, cb: Callable) -> Button:
 	return b
 
 
-func _section(t: String) -> Label:
+func _section(t: String, size_ := 18) -> Label:
 	var l := Label.new()
 	l.text = t
-	l.add_theme_font_size_override("font_size", 18)
-	l.add_theme_color_override("font_color", Color(1, 0.6, 0.55))
+	l.add_theme_font_size_override("font_size", size_)
+	l.add_theme_color_override("font_color", Color(1, 1, 1, 0.92 if size_ > 20 else 0.6))
 	return l
-
-
-func _big_button(t: String, color: Color, cb: Callable) -> Button:
-	var b := Button.new()
-	b.text = t
-	b.custom_minimum_size = Vector2(0, 64)
-	b.add_theme_font_size_override("font_size", 24)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = color
-	sb.set_corner_radius_all(10)
-	b.add_theme_stylebox_override("normal", sb)
-	var sbh := sb.duplicate() as StyleBoxFlat
-	sbh.bg_color = color.lightened(0.15)
-	b.add_theme_stylebox_override("hover", sbh)
-	b.add_theme_stylebox_override("pressed", sbh)
-	b.pressed.connect(cb)
-	return b
 
 
 ## A row of toggle buttons; long lists (e.g. agents) wrap into rows of 4.
@@ -251,6 +464,9 @@ func _choice(key: String, options: Array, current: String) -> Container:
 		b.custom_minimum_size = Vector2(0, 52)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 18)
+		_skin(b, _box(Color(1, 1, 1, 0.1), 9), _box(Color.WHITE, 9), Color(1, 1, 1, 0.9), INK)
+		b.add_theme_stylebox_override("hover", _box(Color(1, 1, 1, 0.1), 9))
+		b.add_theme_color_override("font_hover_color", Color(1, 1, 1, 0.9))
 		var v: String = o[0]
 		b.pressed.connect(_set_choice.bind(key, v))
 		row.add_child(b)
@@ -268,6 +484,8 @@ func _set_choice(key: String, v: String) -> void:
 		_map = v
 	else:
 		_diff = v
+	_remember()
+	_refresh_card()
 
 
 func _start_match() -> void:
@@ -277,44 +495,12 @@ func _start_match() -> void:
 	LoadingScreen.go(get_tree(), "res://scenes/match.tscn")
 
 
-## Credits for the supplied 3D models (CC-BY 4.0 requires naming the authors).
-func _show_credits() -> void:
-	var f := FileAccess.open("res://data/credits.json", FileAccess.READ)
-	var data: Dictionary = JSON.parse_string(f.get_as_text()) if f else {}
-	var panel := PanelContainer.new()
-	panel.name = "CreditsPanel"
-	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.07, 0.09, 0.96)
-	panel.add_theme_stylebox_override("panel", sb)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 40)
-	margin.add_child(box)
-	panel.add_child(margin)
-	var title := Label.new()
-	title.text = "CREDITS"
-	title.add_theme_font_size_override("font_size", 30)
-	box.add_child(title)
-	var text := RichTextLabel.new()
-	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	text.add_theme_font_size_override("normal_font_size", 18)
-	var lines := [str(data.get("note", "")), ""]
-	for m in data.get("models", []):
-		lines.append("%s  —  \"%s\" by %s  (%s)  %s" % [m.weapon, m.title, m.author, m.license, m.url])
-	lines.append("")
-	lines.append("Agents, maps, effects and sounds: made for this game.")
-	text.text = "\n".join(lines)
-	box.add_child(text)
-	var close := Button.new()
-	close.text = "CLOSE"
-	close.custom_minimum_size = Vector2(200, 60)
-	close.pressed.connect(panel.queue_free)
-	close.add_to_group("go_back")
-	box.add_child(close)
-	add_child(panel)
+## Android Back: the mode picker closes first.
+func back_first() -> bool:
+	if _picker and _picker.visible:
+		_close_picker()
+		return true
+	return false
 
 
 ## Android Back with nothing open (see Back).
@@ -363,14 +549,14 @@ func _offer_tutorial() -> void:
 	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
 	var l := Label.new()
-	l.text = "New to IRONX?\nTake the 2-minute tutorial: moving, shooting, abilities and how a match works."
+	l.text = "New to IRONX?\nTake the 2-minute basics: moving, shooting, abilities and how a match works."
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_font_size_override("font_size", 22)
 	v.add_child(l)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	v.add_child(row)
-	var go := _small_button("START TUTORIAL", open_tutorial)
+	var go := _small_button("START", open_tutorial)
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(go)
 	var later := _small_button("NOT NOW", func():

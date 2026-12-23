@@ -433,7 +433,7 @@ func _profile_tab() -> Control:
 		wipe.disabled = true)
 	v.add_child(wipe)
 	var tut := Button.new()
-	tut.text = "REPLAY THE TUTORIAL"
+	tut.text = "REPLAY THE BASICS"
 	tut.custom_minimum_size = Vector2(0, 56)
 	tut.add_theme_font_size_override("font_size", 18)
 	tut.pressed.connect(func():

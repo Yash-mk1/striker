@@ -188,14 +188,21 @@ func _kitbash_and_bake(m: MatchManager, L: Dictionary) -> void:
 	if Settings.quality >= 1:
 		check(int(st.get("baked_light_meshes", 0)) > 10, "map surfaces use the baked lighting (%d meshes)" % int(st.get("baked_light_meshes", 0)))
 	if Settings.quality >= 1:
-		var kit := {"tris": 0, "shadow_only": true}
+		var kit := {"tris": 0, "lite": 0, "swap": true, "shadow_only": true}
 		for q in m.map.find_children("*kit*_*", "MeshInstance3D", true, false):
 			var nm := str((q as Node).name)
-			if nm.contains("kitw") or nm.contains("kits"):
-				kit.tris += (q as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3
+			var n: int = (q as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3
+			var mq := q as MeshInstance3D
+			if nm.contains("kitn"):
+				kit.tris += n
+				kit.swap = kit.swap and mq.visibility_range_end > 10.0 and mq.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif nm.contains("kitl"):
+				kit.lite += n
+				kit.swap = kit.swap and mq.visibility_range_begin > 10.0 and mq.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			elif nm.contains("kito"):
 				kit.shadow_only = kit.shadow_only and (q as MeshInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		check(kit.tris > 50000 and kit.tris < 420000, "modelled windows, doors, roofs and props, within budget (%d triangles)" % kit.tris)
+		check(kit.swap and kit.lite > 10000 and kit.lite < kit.tris * 0.33, "far away a light version takes over (%d triangles for the whole map)" % kit.lite)
 		check(kit.shadow_only, "the roof shadow slabs are never drawn on screen")
 	# Everything at eye level that is not a real wall must stay flat against one (no collision there).
 	for piece in ["door:0", "window:1.30:1.95:arch:0:0:near", "lantern", "barrel", "pot:0"]:

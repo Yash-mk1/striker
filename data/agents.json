@@ -262,10 +262,10 @@
             "damage": 30,
             "reveal": 2.0,
             "lock_range": 35.0,
-            "turn_deg": 140.0,
-            "life": 5.0
+            "turn_deg": 220.0,
+            "life": 6.0
           },
-          "description": "Fire a slow heat-seeking missile that locks onto the nearest enemy ahead. A hit does 30 damage and pings them for 2 seconds. Enemies can shoot it down."
+          "description": "Fire a slow heat-seeking missile. It locks onto the nearest enemy it sees and follows them round corners. A hit does 30 damage and pings them for 2 seconds. Enemies can shoot it down."
         },
         "E": {
           "name": "Recon Gun",

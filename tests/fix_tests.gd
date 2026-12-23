@@ -26,6 +26,7 @@ func _ready() -> void:
 	await _round_two_tests()
 	await _round_three_tests()
 	await _phone_input_tests()
+	await _drop_seeker_run_tests()
 	print("\n==== %d passed, %d failed ====" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -990,17 +991,16 @@ func _phone_input_tests() -> void:
 			n.pressed.emit()          # the first-launch tutorial offer
 	await _wait(2)
 	# Credits (the gun models are CC BY: their authors must be named in the app)
-	get_tree().current_scene._show_credits()
-	await _wait(2)
-	var cp: Node = get_tree().current_scene.find_child("CreditsPanel", true, false)
+	var cp: Node = SettingsScreen.open(get_tree().current_scene)
+	await _wait(3)
 	var shown := ""
 	if cp:
-		for rt in cp.find_children("*", "RichTextLabel", true, false):
+		for rt in cp.find_children("*", "Label", true, false):
 			shown += rt.text
-	check(cp != null and shown.contains("Bl4ckGh0st") and shown.contains("Matija") and shown.contains("CC BY 4.0"), "CREDITS opens and names the model authors")
+	check(cp != null and shown.contains("Bl4ckGh0st") and shown.contains("Matija") and shown.contains("CC BY 4.0"), "Settings names the model authors (credits)")
 	Back.go_back()
 	await _wait(2)
-	check(get_tree().current_scene.find_child("CreditsPanel", true, false) == null, "and Back closes it")
+	check(not is_instance_valid(cp) or cp.is_queued_for_deletion(), "and Back closes it")
 	var asked := [0]
 	var old: Callable = Back.quit
 	Back.quit = func(): asked[0] += 1
@@ -1014,3 +1014,160 @@ func _phone_input_tests() -> void:
 	Back.go_back()
 	check(asked[0] == 1, "a second Back exits")
 	Back.quit = old
+
+
+## Dropping your gun, the Seeker's flight, the gun carried low on the run, real bullets in Basics, Deathmatch without agent select.
+func _drop_seeker_run_tests() -> void:
+	section("Drop your gun")
+	GameData.match_setup = {"mode": "standard", "side": "attack", "difficulty": "easy", "human": true, "map": "foundry", "agent": "scout"}
+	get_tree().change_scene_to_file("res://scenes/match.tscn")
+	await _wait(30)
+	var sc = get_tree().current_scene
+	var m: MatchManager = sc.manager
+	var me: CombatantStats = m.human_stats
+	sc.buy_menu.visible = false
+	me.credits = 9000
+	m.time_left = 999.0
+	m.human_buy("weapon", "raptor")
+	await _wait(5)
+	var credits := me.credits
+	var h: Player = m.human
+	check(h.weapons.slots[0] != null and h.weapons.current == 0, "bought a Raptor")
+	h.weapons.slots[0].ammo = 7
+	var n := m._pickups.size()
+	var drop_btn: Variant = null
+	for b in sc.touch.buttons:
+		if b.id == "drop":
+			drop_btn = b
+	check(drop_btn != null and drop_btn.shown, "the DROP button shows while you hold your main gun")
+	sc.touch._press(drop_btn)
+	await _wait(3)
+	check(h.weapons.slots[0] == null and h.weapons.current == 1 and m._pickups.size() == n + 1, "DROP throws it down and you hold your sidearm")
+	check(not drop_btn.shown, "and the button goes away")
+	var gun: Dictionary = m._pickups[-1]
+	check(h.global_position.distance_to(gun.node.global_position) < 3.4, "it lies in front of you (%.1f m)" % h.global_position.distance_to(gun.node.global_position))
+	await _wait(60)
+	check(h.weapons.slots[0] == null, "it doesn't jump straight back into your hands")
+	check(not m.human_sell("weapon", "primary") and me.credits == credits, "a gun you gave away can't be sold back")
+	var there: Vector3 = gun.node.global_position
+	var was := h.global_position
+	h.global_position = was + (was - there).normalized() * 2.0 + Vector3(0, 0.1, 0)
+	await _wait(3)
+	gun.erase("by")
+	h.global_position = Vector3(there.x, was.y, there.z)
+	await _wait(5)
+	check(h.weapons.slots[0] != null and h.weapons.slots[0].ammo == 7, "walk over it later and you have it back, with the same 7 bullets")
+	var mate: CombatantStats = null
+	for s in m.stats:
+		if s.team == me.team and s != me:
+			mate = s
+	var mb: BotCombatant = m.bodies[mate.id]
+	mb.drop_primary()
+	m.request_drop()
+	await _wait(2)
+	mb.global_position = m._pickups[-1].node.global_position
+	await _wait(4)
+	check(mb.loadout().primary == "raptor", "a teammate without a gun picks up the one you dropped")
+
+	section("Seeker follows round corners")
+	var foe: BotCombatant = null
+	for s in m.stats:
+		if s.team != me.team:
+			foe = m.bodies[s.id]
+	for s in m.stats:
+		if s != me and m.bodies[s.id] != foe:
+			m.bodies[s.id].global_position = Vector3(0, -40, 0)
+			m.bodies[s.id].set_physics_process(false)
+	foe.set_physics_process(false)
+	foe.health.reset(0)
+	# Two walkable spots that can't see each other, about 12 m apart.
+	var a := Vector3.INF
+	var b := Vector3.INF
+	var g: AStar3D = m.map.graph
+	for i in g.get_point_ids():
+		for j in g.get_point_ids():
+			var pa := g.get_point_position(i)
+			var pb := g.get_point_position(j)
+			if pa.distance_to(pb) < 9.0 or pa.distance_to(pb) > 16.0 or a != Vector3.INF:
+				continue
+			var way := m.map.path_to(pa, pb)
+			if way.size() < 3 or way.size() > 5 or m.world._clear_line(pa + Vector3(0, 1.1, 0), pb + Vector3(0, 1.1, 0)):
+				continue
+			a = pa
+			b = pb
+	check(a != Vector3.INF, "found a corner to fly round")
+	foe.global_position = Vector3(b.x, 0.05, b.z)
+	var hp := foe.health.health
+	var sk = m.world.spawn({"kind": "seeker", "pos": a + Vector3(0, 1.3, 0), "dir": (b - a).normalized(), "speed": 15.0, "hp": 40, "damage": 30,
+		"reveal": 2.0, "lock": 35.0, "turn": 220.0, "duration": 6.0, "team": me.team, "caster": me.id, "label": "Seeker"})
+	sk.target = foe            # it saw them just before they stepped behind the wall
+	sk._lost = 0.01
+	for k in 300:
+		await get_tree().physics_frame
+		if not is_instance_valid(sk):
+			break
+	check(foe.health.health <= hp - 30, "it flies round the corner and hits (%d -> %d)" % [hp, foe.health.health])
+	# Fired at the floor and into a wall: it carries on instead of blowing up in your face.
+	foe.global_position = Vector3(0, -40, 0)
+	var s2 = m.world.spawn({"kind": "seeker", "pos": h.eye_position(), "dir": Vector3(0.3, -0.8, 0.5).normalized(), "speed": 15.0, "hp": 40, "damage": 30,
+		"reveal": 2.0, "lock": 35.0, "turn": 220.0, "duration": 6.0, "team": me.team, "caster": me.id, "label": "Seeker"})
+	var lowest := 9.0
+	for k in 90:
+		await get_tree().physics_frame
+		if is_instance_valid(s2):
+			lowest = minf(lowest, s2.global_position.y)
+	check(is_instance_valid(s2) and lowest > 0.0, "a shot into the floor skims along it and flies on")
+	if is_instance_valid(s2):
+		check(s2.global_position.y > 0.5 and s2.global_position.y < 3.0, "level at chest height (%.1f m)" % s2.global_position.y)
+		s2.finish()
+
+	section("Running")
+	foe.global_position = Vector3(a.x, 0.05, a.z)
+	foe.target = null
+	foe._ready_t = 0.0
+	foe._anim_state = "run"
+	foe._anim.play("run")
+	for k in 40:
+		foe._update_gait(1.0 / 60.0)
+	check(foe._hold_ik.carry > 0.95, "the gun comes down across the body on a run")
+	foe._ready_t = 0.9
+	for k in 10:
+		foe._update_gait(1.0 / 60.0)
+	check(foe._hold_ik.carry < 0.1, "and is back up within a sixth of a second to shoot")
+	check(absf(foe._anim.get_animation("run").length - 0.6) < 0.01, "the new run cycle is in")
+
+	section("Basics has real bullets; Deathmatch needs no agent")
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	await _wait(20)
+	Settings.infinite_ammo = true
+	Settings.tutorial_done = true
+	var rs = load("res://scenes/range.tscn").instantiate()
+	get_tree().root.add_child(rs)
+	await _wait(20)
+	var t: Tutorial = rs.start_tutorial()
+	check(not rs.player.weapons.infinite_ammo(), "no unlimited ammo during Basics")
+	t.step = 4
+	t._begin_step()
+	var ws: WeaponState = rs.player.weapons.state()
+	check(ws.ammo < int(ws.def.mag), "at RELOAD the magazine isn't full (%d / %d)" % [ws.ammo, int(ws.def.mag)])
+	PlayerInput.reload_requested = true
+	await _wait(4)
+	check(t.step == 5, "so tapping R does something")
+	t.finish()
+	check(rs.player.weapons.infinite_ammo(), "afterwards Training is unlimited again")
+	rs.queue_free()
+	await _wait(3)
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	await _wait(20)
+	var mm = get_tree().current_scene
+	Settings.last_agent = "shifa"
+	mm.pick_mode("deathmatch")
+	await _wait(2)
+	check(mm.find_children("*", "AgentSelect", true, false).is_empty() and get_tree().root.find_children("*", "AgentSelect", true, false).is_empty()
+		and GameData.match_setup.get("mode") == "deathmatch" and GameData.match_setup.get("agent") == "shifa", "Deathmatch starts at once, as the agent you played last")
+	var t0 := Time.get_ticks_msec()
+	while not (get_tree().current_scene is Node and get_tree().current_scene.get("manager") != null) and Time.get_ticks_msec() - t0 < 40000:
+		await get_tree().process_frame
+	await _wait(10)
+	var dm = get_tree().current_scene
+	check(dm.manager is DeathmatchManager and not dm.manager.can_drop(), "and nobody drops guns in Deathmatch")

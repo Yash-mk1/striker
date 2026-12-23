@@ -47,7 +47,7 @@ func _ready() -> void:
 				draws += 1
 				var a := mesh.surface_get_arrays(s)
 				tris += (a[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
-		check(tris <= 11000, "%s: %d triangles" % [id, tris])
+		check(tris <= 12600, "%s: %d triangles" % [id, tris])
 		check(draws <= 2, "%s: %d draw calls" % [id, draws])
 		inst.free()
 

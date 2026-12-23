@@ -126,6 +126,7 @@ func _client() -> void:
 	var bought := false
 	var thrown := false
 	var seen_kinds := {}
+	var drop := {"step": 0, "t": 0, "had": false}
 	var heal := {"tried": false, "from": 0, "best": 0}
 	while _secs() - start < 42:
 		await get_tree().physics_frame
@@ -138,6 +139,22 @@ func _client() -> void:
 			if not bought and m.human_stats.alive:
 				bought = true
 				m.human_buy("ability", "Q")
+			# Second round: buy a gun, throw it down; the host must take it out of our hands and show it on the floor.
+			if m.round_no >= 2 and m.human_stats.alive and drop.step < 3:
+				drop.t += 1
+				if drop.step == 0 and drop.t > 10:
+					drop.step = 1
+					drop.t = 0
+					m.human_buy("weapon", "wasp")
+				elif drop.step == 1 and drop.t > 40:
+					drop.step = 2
+					drop.t = 0
+					drop.had = m.human.weapons.slots[0] != null
+					m.human.weapons.equip(0, true)
+					m.request_drop()
+				elif drop.step == 2 and drop.t > 40:
+					drop.step = 3
+					results.client_dropped_gun = drop.had and m.human.weapons.slots[0] == null and m._client_pickups.size() > 0
 			continue
 		# Self-heal once hurt: the friend's own screen must show the health going back up.
 		if not heal.tried and m.human_stats.alive and m.human.health.health < 90 and m.human_stats.kit.can_use("E"):

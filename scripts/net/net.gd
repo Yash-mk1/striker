@@ -407,6 +407,16 @@ func _rpc_pickup(origin: Vector3, dir: Vector3) -> void:
 		cur_match.remote_pickup(_sender(), origin, dir)
 
 
+func request_drop(ammo: Array) -> void:
+	_rpc_drop.rpc_id(1, ammo)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_drop(ammo: Array) -> void:
+	if is_host() and cur_match:
+		cur_match.remote_drop(_sender(), ammo)
+
+
 func request_ability(slot: String, aim: Dictionary) -> void:
 	_rpc_ability.rpc_id(1, slot, aim)
 
