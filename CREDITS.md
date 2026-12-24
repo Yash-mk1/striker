@@ -28,4 +28,4 @@ All 32 were drawn for IRONX (`tools/icons/make_original_icons.py`). No icon libr
 
 ## Effekseer
 
-`addons/effekseer` is EffekseerForGodot4 (MIT, Copyright (c) 2020 Effekseer; licence text in `addons/effekseer/LICENSE.txt`). The Firewall effect and its textures were made for IRONX.
+`addons/effekseer` is EffekseerForGodot4 (MIT, Copyright (c) 2020 Effekseer; licence text in `addons/effekseer/LICENSE.txt`). The effects in `assets/effects` and their textures were made for IRONX.

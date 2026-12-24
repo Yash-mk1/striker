@@ -610,7 +610,7 @@ static func warm_up(cam: Camera3D) -> void:
 		holder.add_child(mi)
 		i += 1
 	if Efk.on():
-		for path in [Efk.FIREWALL, Efk.FIREWALL_END]:
+		for path in Efk.ALL:
 			var fx := Efk.emitter(holder, path, Vector3.ZERO)
 			fx.scale = Vector3.ONE * 0.004
 			fx.call("play")

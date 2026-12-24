@@ -2859,14 +2859,17 @@ class HolyfireAura extends Effect:
 	var _pt: CPUParticles3D
 
 	func build() -> void:
-		_pt = Vfx.emitter(self, {"tex": Vfx.tex("flame"), "amount": 22, "life": 0.8, "size": Vector2(0.7, 1.1),
-			"shape": "sphere", "radius": 0.45, "dir": Vector3.UP, "spread": 20.0, "vel": Vector2(0.5, 1.4),
-			"gravity": Vector3(0, 1.6, 0), "scale": Vector2(0.7, 1.2), "scale_curve": Vfx.curve([[0, 0.6], [0.3, 1.0], [1, 0.2]]),
-			"colors": Vfx.ramp([[0.0, Color(1, 1, 1, 0.0)], [0.12, Color(1.0, 0.97, 0.8, 0.9)], [0.45, Color(1.0, 0.7, 0.25, 0.8)],
-				[1.0, Color(0.9, 0.3, 0.05, 0.0)]]), "pos": Vector3(0, 0.9, 0), "local": true})
-		Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 14, "life": 1.2, "size": Vector2(0.14, 0.14), "shape": "sphere", "radius": 0.5,
-			"dir": Vector3.UP, "spread": 40.0, "vel": Vector2(0.5, 1.6), "gravity": Vector3(0, 0.4, 0), "scale": Vector2(0.5, 1.2),
-			"colors": Vfx.ramp([[0.0, Color(1.0, 0.95, 0.6, 1.0)], [1.0, Color(1.0, 0.6, 0.2, 0.0)]]), "pos": Vector3(0, 1.0, 0), "local": true})
+		if Efk.on():
+			Efk.play(self, Efk.HOLYFIRE, Vector3.ONE, duration)
+		else:
+			_pt = Vfx.emitter(self, {"tex": Vfx.tex("flame"), "amount": 22, "life": 0.8, "size": Vector2(0.7, 1.1),
+				"shape": "sphere", "radius": 0.45, "dir": Vector3.UP, "spread": 20.0, "vel": Vector2(0.5, 1.4),
+				"gravity": Vector3(0, 1.6, 0), "scale": Vector2(0.7, 1.2), "scale_curve": Vfx.curve([[0, 0.6], [0.3, 1.0], [1, 0.2]]),
+				"colors": Vfx.ramp([[0.0, Color(1, 1, 1, 0.0)], [0.12, Color(1.0, 0.97, 0.8, 0.9)], [0.45, Color(1.0, 0.7, 0.25, 0.8)],
+					[1.0, Color(0.9, 0.3, 0.05, 0.0)]]), "pos": Vector3(0, 0.9, 0), "local": true})
+			Vfx.emitter(self, {"tex": Vfx.tex("spark"), "amount": 14, "life": 1.2, "size": Vector2(0.14, 0.14), "shape": "sphere", "radius": 0.5,
+				"dir": Vector3.UP, "spread": 40.0, "vel": Vector2(0.5, 1.6), "gravity": Vector3(0, 0.4, 0), "scale": Vector2(0.5, 1.2),
+				"colors": Vfx.ramp([[0.0, Color(1.0, 0.95, 0.6, 1.0)], [1.0, Color(1.0, 0.6, 0.2, 0.0)]]), "pos": Vector3(0, 1.0, 0), "local": true})
 		Vfx.glow(self, Color(1.0, 0.7, 0.3), 1.6, 4.0, 1.0, 0.25, duration)
 		Sfx.play_at("ab_fire", global_position, 2.0, 0.8)
 

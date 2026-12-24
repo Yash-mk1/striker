@@ -17,7 +17,7 @@ func _wait(n: int) -> void:
 
 
 func _wall(new_look: bool, at: Vector3, seconds := 8.0) -> Node3D:
-	Settings.new_firewall = new_look
+	Settings.new_fx = new_look
 	var w := AbilityWorld.FireWall.new()
 	w.authority = false
 	w.spec = {"pos": at, "yaw": PI, "length": 12.0, "height": 4.5, "duration": seconds, "travel": 24.0, "dps": 0.0, "heal": 0.0}
@@ -36,7 +36,6 @@ func _cost() -> Array:
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
-	var keep := Settings.new_firewall
 	var we := WorldEnvironment.new()
 	we.environment = Environment.new()
 	we.environment.background_mode = Environment.BG_COLOR
@@ -60,6 +59,11 @@ func _ready() -> void:
 	cam = Camera3D.new()
 	cam.fov = 70
 	add_child(cam)
+	_run()
+
+
+func _run() -> void:
+	var keep := Settings.new_fx
 	print("Effekseer ", Efk.available(), ", ", RenderingServer.get_current_rendering_method())
 	cam.look_at_from_position(Vector3(0, 1.7, 7.5), Vector3(0, 2.3, -4), Vector3.UP)
 	await _wait(10)
@@ -104,5 +108,5 @@ func _ready() -> void:
 	cam.look_at_from_position(Vector3(0, 1.7, 7.5), Vector3(0, 2.3, -4), Vector3.UP)
 	await _wait(480 - 14 - 110 - 12 - 6 - 12)
 	await _snap("4_dying")
-	Settings.new_firewall = keep
+	Settings.new_fx = keep
 	get_tree().quit()

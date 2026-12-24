@@ -198,10 +198,20 @@ Ten buyable guns. Prices in credits; damage is body / head per bullet at close r
   outfit colours, hair and headgear, and glowing team armbands (blue = yours, red = enemy). All are the same height
   with the same hitboxes, 8.6k to 10k triangles and 4 draw calls each. See `tools/characters/README.md`.
 - **First-person arms** match your agent's body and colours, with gloves.
-- **New Firewall, on trial** (Settings > Graphics > "Test: new Firewall for Blaze", off by default): the same wall drawn with
-  [Effekseer](https://effekseer.github.io) (`addons/effekseer`, MIT, v1.80.7: Android arm64, Windows, Linux) through `scripts/fx/efk.gd`.
-  The effects are `assets/effects/firewall/*.efkefc`: open them in the Effekseer editor to change them. `tools/effects/make_firewall.py`
-  paints the textures and writes the first version. Old and new side by side: `tests/firewall_compare.tscn`.
+- **Ability effects with Effekseer** (Settings > Graphics > "New ability effects", on by default; off = the older particles): Firewall,
+  the burning ground of Flames, Molotov and Artillery Strike, the blast of Artillery Strike and Cataclysm, Blight Field and Blessing of
+  the Holyfire. Drawn by [Effekseer](https://effekseer.github.io) (`addons/effekseer`, MIT, v1.80.7: Android arm64, Windows, Linux)
+  through `scripts/fx/efk.gd`. The effects are `assets/effects/*/*.efkefc`: open them in the Effekseer editor to change them.
+  `tools/effects/make_firewall.py` and `make_abilities.py` paint the textures and write the first versions. Old and new side by side:
+  `tests/firewall_compare.tscn`, `tests/effects_compare.tscn`.
+- **SAVE WITH GOOGLE** (Settings > Profile): ties the guest account to a Google one, so CB and skins survive an uninstall or a new
+  phone. The sign-in runs in the phone's browser and comes back to `http://127.0.0.1:47811/ironx` inside the game
+  (`scripts/core/google_link.gd`, OAuth with PKCE; `Online.link_google` / `load_google`). Supabase needs: the Google provider with a
+  "Web application" key (its client secret lives only there, never in this repo), manual linking on, and that address in the redirect list.
+- **PREPARE GAME** (`scripts/ui/prepare_game.gd`): on a phone the menu asks once per version; YES builds both maps and plays every
+  effect once, so the graphics driver has compiled its shaders before the first match. Also a button in Settings > Graphics.
+- **Baked shaders**: the GitHub build exports on a software Vulkan device with `shader_baker/enabled`, so the engine's and the
+  materials' shaders are in the APK already compiled (about 5 MB). If that export fails, the plain one is used.
 - **Enemy outline** (Settings > Graphics: Off / Red / Yellow / Purple, Red by default): a thin rim, about the same
   width at any distance, on living enemies only. Walls and cover hide it like the body; smoke and fire walls between
   you and the enemy switch it off. It costs 4 extra draw calls per visible enemy (`shaders/enemy_outline.gdshader`).

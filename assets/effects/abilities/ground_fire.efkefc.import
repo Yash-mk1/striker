@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://vmbpi4b6be7g"
+path="res://.godot/imported/ground_fire.efkefc-8cf24ade4e34534cc7e689d8bb08c4f2.res"
+
+[deps]
+
+source_file="res://assets/effects/abilities/ground_fire.efkefc"
+dest_files=["res://.godot/imported/ground_fire.efkefc-8cf24ade4e34534cc7e689d8bb08c4f2.res"]
+
+[params]
+
+scale=1.0
+data_type=0
+compress=true

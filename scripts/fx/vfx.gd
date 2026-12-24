@@ -308,6 +308,10 @@ static func fire_patch(parent: Node3D, radius: float, life: float) -> void:
 	scorch.create_tween().tween_property(scorch.material_override, "albedo_color:a", 1.0, 0.8)
 	var floor_glow := ground_quad(parent, tex("fire_floor"), radius * 1.02, Color(1.0, 0.62, 0.35, 0.8), true, 0.045)
 	floor_glow.add_child(Pulse.new(floor_glow.material_override, 0.8, 0.2, 7.0))
+	glow(parent, Color(1.0, 0.55, 0.2), 2.6, radius * 1.6, 1.0, 0.28, life)
+	if Efk.on():
+		Efk.play(parent, Efk.GROUND_FIRE, Vector3.ONE * (radius / Efk.FIRE_RADIUS), life)
+		return
 	var n_flames := clampi(int(radius * 14.0), 28, 80)
 	var flame_colors := ramp([[0.0, Color(1.0, 1.0, 1.0, 0.0)], [0.12, Color(1.0, 0.95, 0.8, 0.95)],
 		[0.45, Color(1.0, 0.55, 0.2, 0.85)], [0.8, Color(0.55, 0.1, 0.02, 0.4)], [1.0, Color(0.2, 0.02, 0.0, 0.0)]])
@@ -332,7 +336,6 @@ static func fire_patch(parent: Node3D, radius: float, life: float) -> void:
 		"scale_curve": curve([[0, 0.5], [1, 1.5]]),
 		"colors": ramp([[0.0, Color(0.1, 0.09, 0.09, 0.0)], [0.2, Color(0.12, 0.11, 0.1, 0.4)], [1.0, Color(0.2, 0.19, 0.19, 0.0)]]),
 		"pos": Vector3(0, 1.2, 0)})
-	glow(parent, Color(1.0, 0.55, 0.2), 2.6, radius * 1.6, 1.0, 0.28, life)
 
 
 ## Cracked ice, growing crystals, cold mist and drifting sparkles.
@@ -408,6 +411,11 @@ static func toxic_patch(parent: Node3D, radius: float, life: float) -> void:
 	var sheet := ground_quad(parent, tex("fire_floor"), radius * 1.02, Color(0.3, 0.75, 0.12, 0.0), false, 0.04)
 	sheet.add_child(Pulse.new(sheet.material_override, 0.5, 0.1, 3.0))
 	ground_quad(parent, tex("ring"), radius, Color(0.4, 0.8, 0.2, 0.35), false, 0.06)
+	glow(parent, Color(0.5, 1.0, 0.3), 0.9, radius * 1.2, 1.0, 0.05, life)
+	if Efk.on():
+		var k := radius / Efk.BLIGHT_RADIUS
+		Efk.play(parent, Efk.BLIGHT, Vector3(k, lerpf(1.0, k, 0.25), k), life)
+		return
 	emitter(parent, {"tex": tex("toxic"), "additive": false, "amount": clampi(int(radius * 3.0), 14, 40), "life": 3.2,
 		"size": Vector2(2.2, 2.2), "shape": "disc", "radius": radius * 0.9, "dir": Vector3.UP, "spread": 5.0,
 		"vel": Vector2(0.1, 0.4), "scale": Vector2(0.8, 1.5), "spin": 15.0, "scale_curve": curve([[0, 0.5], [1, 1.3]]),
@@ -418,7 +426,6 @@ static func toxic_patch(parent: Node3D, radius: float, life: float) -> void:
 		"gravity": Vector3(0, 0.2, 0), "scale": Vector2(0.5, 1.4),
 		"colors": ramp([[0.0, Color(0.7, 1.0, 0.4, 0.0)], [0.2, Color(0.8, 1.0, 0.5, 0.9)], [1.0, Color(0.6, 1.0, 0.3, 0.0)]]),
 		"pos": Vector3(0, 0.1, 0)})
-	glow(parent, Color(0.5, 1.0, 0.3), 0.9, radius * 1.2, 1.0, 0.05, life)
 
 
 ## Billowing edge for a smoke ball: soft puffs that roll over the surface.
@@ -432,8 +439,7 @@ static func smoke_billow(parent: Node3D, radius: float, color: Color) -> CPUPart
 		"pos": Vector3(0, radius * 0.55, 0)})
 
 
-## Blast: fireball, smoke, sparks, a shock ring and a flash. `scale` is the blast radius in metres.
-static func explosion(parent: Node3D, scale: float, hot := Color(1.0, 0.6, 0.2), flash := true) -> void:
+static func _blast_particles(parent: Node3D, scale: float, hot: Color) -> void:
 	emitter(parent, {"tex": tex("flame"), "amount": 26, "life": 0.9, "size": Vector2(1.4, 2.0), "one_shot": true, "burst": 0.95,
 		"shape": "sphere", "radius": scale * 0.25, "dir": Vector3.UP, "spread": 70.0, "vel": Vector2(scale * 0.8, scale * 2.2),
 		"gravity": Vector3(0, 2.0, 0), "scale": Vector2(0.9, 1.7), "damping": 1.2,
@@ -451,6 +457,14 @@ static func explosion(parent: Node3D, scale: float, hot := Color(1.0, 0.6, 0.2),
 		"gravity": Vector3(0, -9.0, 0), "scale": Vector2(0.4, 1.3), "damping": 0.5,
 		"colors": ramp([[0.0, Color(1.0, 0.95, 0.7, 1.0)], [0.5, Color(hot, 0.9)], [1.0, Color(1.0, 0.3, 0.1, 0.0)]]),
 		"pos": Vector3(0, 0.3, 0)})
+
+
+## Blast: fireball, smoke, sparks, a shock ring and a flash. `scale` is the blast radius in metres.
+static func explosion(parent: Node3D, scale: float, hot := Color(1.0, 0.6, 0.2), flash := true) -> void:
+	if Efk.on():
+		Efk.play(parent, Efk.BLAST, Vector3.ONE * (scale / Efk.BLAST_RADIUS))
+	else:
+		_blast_particles(parent, scale, hot)
 	shock_ring(parent, scale, Color(1.0, 0.85, 0.6, 0.9), 0.5, 0.12)
 	shock_ring(parent, scale * 1.35, Color(hot, 0.5), 0.8, 0.1, 0.4)
 	if flash:

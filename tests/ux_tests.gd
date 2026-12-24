@@ -660,6 +660,40 @@ func _intro_tests() -> void:
 	while get_tree().root.get_node_or_null("LoadingScreen") != null and Time.get_ticks_msec() - t0 < 40000:
 		await get_tree().process_frame
 	check(get_tree().root.get_node_or_null("LoadingScreen") == null, "and lifts after the menu has drawn")
+	# Changing your name in Settings shows on the menu at once.
+	var menu := get_tree().current_scene
+	var was := Settings.player_name
+	var set_scr: SettingsScreen = menu.open_settings()
+	await _wait(2)
+	Settings.player_name = "Tester One"
+	set_scr._close()
+	await _wait(3)
+	check((menu.find_child("PlayerName", true, false) as Label).text == "Tester One", "a new name shows on the menu as soon as Settings closes")
+	Settings.player_name = was
+	Settings.save_settings()
+	menu._refresh_name()
+	# "Get everything ready?": asked once per version, never on a computer by itself.
+	var kept := Settings.prepared_version
+	Settings.prepared_version = ""
+	check(not PrepareGame.wanted(), "the prepare question stays off on a computer")
+	PrepareGame.forced = true
+	check(PrepareGame.wanted(), "a phone that wasn't prepared for this version is asked")
+	var closed := [false]
+	var ask := PrepareGame.ask(get_tree(), func(): closed[0] = true)
+	await _wait(2)
+	(ask.find_child("NotNow", true, false) as Button).pressed.emit()
+	await _wait(2)
+	check(closed[0] and not PrepareGame.wanted() and not is_instance_valid(ask), "NOT NOW closes it and it isn't asked again for this version")
+	var setup_was := GameData.match_setup
+	var run := PrepareGame.start(get_tree())
+	var t1 := Time.get_ticks_msec()
+	while is_instance_valid(run) and Time.get_ticks_msec() - t1 < 120000:
+		await get_tree().process_frame
+	check(not is_instance_valid(run) and in_menu.call() and not PrepareGame.running, "PREPARE goes through both maps and comes back to the menu (%d ms)" % PrepareGame.last_ms)
+	check(GameData.match_setup == setup_was and not AudioServer.is_bus_mute(0), "and leaves your match settings and sound as they were")
+	PrepareGame.forced = false
+	Settings.prepared_version = kept
+	Settings.save_settings()
 	check(Sfx.theme_playing(), "the theme carries on in the menu")
 	get_tree().change_scene_to_file("res://scenes/range.tscn")
 	await _wait(60)

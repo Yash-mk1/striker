@@ -233,6 +233,13 @@ func _video_tab() -> Control:
 		ob.pressed.connect(func(): Settings.enemy_outline = ov)
 		ol_row.add_child(ob)
 	v.add_child(ol_row)
+	if not get_tree() or get_tree().current_scene == null or get_tree().current_scene.scene_file_path == PrepareGame.MENU:
+		var prep := _btn("PREPARE GAME  (loads both maps and all effects once: faster, smoother first matches)", Color(0.25, 0.45, 0.7))
+		prep.name = "PrepareGame"
+		prep.pressed.connect(func():
+			Settings.save_settings()
+			PrepareGame.start(get_tree()))
+		v.add_child(prep)
 	var aq := CheckButton.new()
 	aq.text = "Auto quality: lower resolution/shadows if the game slows down (heat, big fights)"
 	aq.button_pressed = Settings.auto_quality
@@ -255,11 +262,11 @@ func _video_tab() -> Control:
 	v.add_child(mb)
 	if Efk.available():
 		var fw := CheckButton.new()
-		fw.name = "NewFirewall"
-		fw.text = "Test: new Firewall for Blaze (from the next cast)"
-		fw.button_pressed = Settings.new_firewall
+		fw.name = "NewEffects"
+		fw.text = "New ability effects (turn off if fights slow down)"
+		fw.button_pressed = Settings.new_fx
 		fw.add_theme_font_size_override("font_size", 20)
-		fw.toggled.connect(func(on): Settings.new_firewall = on)
+		fw.toggled.connect(func(on): Settings.new_fx = on)
 		v.add_child(fw)
 	var fps := CheckButton.new()
 	fps.text = "Show FPS counter (move it in Edit button layout)"
@@ -398,6 +405,76 @@ func _choice_row(title: String, ids: Array, labels: Dictionary, current: String,
 	return row
 
 
+## Guest or saved to Google, and the way from one to the other.
+func _account_box() -> Control:
+	var box := VBoxContainer.new()
+	box.name = "Account"
+	box.add_theme_constant_override("separation", 10)
+	var head := Label.new()
+	head.text = "Your progress (CB and skins)"
+	head.add_theme_font_size_override("font_size", 22)
+	box.add_child(head)
+	var state := Label.new()
+	state.name = "State"
+	state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	state.add_theme_font_size_override("font_size", 18)
+	state.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
+	box.add_child(state)
+	var save := _btn("SAVE WITH GOOGLE", Color(0.26, 0.52, 0.96))
+	save.name = "Google"
+	save.custom_minimum_size = Vector2(420, 56)
+	save.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.add_child(save)
+	var row := HBoxContainer.new()
+	row.name = "Ask"
+	row.visible = false
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	var yes := _btn("LOAD IT", Color(0.25, 0.7, 0.45))
+	yes.name = "Load"
+	var no := _btn("KEEP THIS PHONE'S", Color(0.3, 0.32, 0.38))
+	no.name = "Keep"
+	for b in [yes, no]:
+		b.custom_minimum_size = Vector2(230, 56)
+		row.add_child(b)
+	var show_state := func():
+		var mail := Online.email()
+		save.visible = mail == ""
+		save.text = "SAVE WITH GOOGLE"
+		row.visible = false
+		state.text = "Saved to %s. On another phone, tap SAVE WITH GOOGLE and pick this account." % mail if mail != "" else \
+			"You are a guest: your CB and skins are lost if you uninstall IRONX or change phones. Save them to your Google account."
+	show_state.call()
+	# (the screen can be closed while the browser is open: Online finishes by itself, only the texts are skipped)
+	var finish := func(r: Dictionary):
+		if not is_instance_valid(box):
+			return
+		show_state.call()
+		if r.has("error"):
+			state.text = str(r.error)
+		elif r.get("exists", false):
+			save.visible = false
+			row.visible = true
+			state.text = "That Google account already has IRONX progress. Load it here? This phone's own %s CB and skins will be left behind." % ShopPanel.number(Crates.coins())
+	save.pressed.connect(func():
+		if Online.linking:
+			Online.cancel_link()
+			return
+		save.text = "CANCEL"
+		state.text = "Finish in your browser, then come back here."
+		var r: Dictionary = await Online.link_google()
+		finish.call(r))
+	yes.pressed.connect(func():
+		row.visible = false
+		save.visible = true
+		save.text = "CANCEL"
+		state.text = "Pick the same Google account in your browser, then come back here."
+		var r: Dictionary = await Online.load_google()
+		finish.call(r))
+	no.pressed.connect(show_state)
+	return box
+
+
 func _profile_tab() -> Control:
 	var v := _page("Profile")
 	var l := Label.new()
@@ -411,6 +488,7 @@ func _profile_tab() -> Control:
 	name_edit.add_theme_font_size_override("font_size", 22)
 	name_edit.text_changed.connect(func(t): if t.strip_edges() != "": Settings.player_name = t.strip_edges())
 	v.add_child(name_edit)
+	v.add_child(_account_box())
 	var ver := Label.new()
 	ver.text = "IRONX version %s" % ProjectSettings.get_setting("application/config/version", "?")
 	ver.add_theme_font_size_override("font_size", 18)

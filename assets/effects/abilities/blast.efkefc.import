@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://cxnuigsby5t7d"
+path="res://.godot/imported/blast.efkefc-34c0fa6661ce7a200b0e93b824544869.res"
+
+[deps]
+
+source_file="res://assets/effects/abilities/blast.efkefc"
+dest_files=["res://.godot/imported/blast.efkefc-34c0fa6661ce7a200b0e93b824544869.res"]
+
+[params]
+
+scale=1.0
+data_type=0
+compress=true

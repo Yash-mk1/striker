@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://dkbkd4k18svae"
+path="res://.godot/imported/holyfire.efkefc-c3436be511a3b0885a2647b3dfa93051.res"
+
+[deps]
+
+source_file="res://assets/effects/abilities/holyfire.efkefc"
+dest_files=["res://.godot/imported/holyfire.efkefc-c3436be511a3b0885a2647b3dfa93051.res"]
+
+[params]
+
+scale=1.0
+data_type=0
+compress=true

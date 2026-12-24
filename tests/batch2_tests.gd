@@ -420,18 +420,19 @@ func _phoenix_tests() -> void:
 	check(bot.health.health < bhp, "enemies in the fire are burned (%d -> %d)" % [bhp, bot.health.health])
 	bot.global_position -= Vector3(0, 0, 3)
 	await _reset_world()
-	# The Effekseer look on trial (Settings.new_firewall) changes the picture only.
+	# The Effekseer look (Settings.new_fx) changes the picture only.
 	check(Efk.available(), "the Effekseer plugin and the Firewall effect load")
 	var counts := []
 	for look in [false, true]:
-		Settings.new_firewall = look
+		Settings.new_fx = look
 		var fw: AbilityWorld.FireWall = w.spawn({"kind": "firewall", "pos": bot.global_position + Vector3(-3, 0, 3), "yaw": PI * 0.5, "length": 12.0, "height": 4.5,
 			"duration": 0.6, "dps": 0.0, "heal": 0.0, "team": -1, "caster": -1, "label": "Firewall"})
 		await _wait(5)
 		counts.append([fw._blockers.size(), fw._slabs.filter(func(x): return x.visible).size(), fw._efk.filter(func(x): return x[2]).size()])
 		await _wait(_secs(0.8))
 		check(not is_instance_valid(fw), "%s Firewall goes out on time" % ["today's", "the new"][int(look)])
-	Settings.new_firewall = false
+	Settings.new_fx = true
+	check(Efk.ALL.all(func(x): return load(x) != null), "all %d Effekseer effects load" % Efk.ALL.size())
 	check(counts[0][0] == counts[1][0] and counts[0][1] == counts[1][1] and counts[0][2] == 0 and counts[1][2] == 6,
 		"both looks block the view the same (%s)" % [counts])
 	await _reset_world()

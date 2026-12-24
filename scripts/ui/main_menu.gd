@@ -37,7 +37,10 @@ func _ready() -> void:
 	_side = str(last.get("side", _side))
 	_diff = str(last.get("diff", _diff))
 	_map = str(last.get("map", _map))
-	_offer_tutorial.call_deferred()
+	if PrepareGame.wanted():
+		_offer_prepare.call_deferred()
+	else:
+		_offer_tutorial.call_deferred()
 	_stage = LobbyStage.new()
 	_stage.empty_text = "PRESS PLAY"
 	add_child(_stage)
@@ -109,6 +112,7 @@ func _header() -> Control:
 	who.alignment = BoxContainer.ALIGNMENT_CENTER
 	who.add_theme_constant_override("separation", -3)
 	var nm := Label.new()
+	nm.name = "PlayerName"
 	nm.text = Settings.player_name
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	nm.add_theme_font_size_override("font_size", 18)
@@ -132,7 +136,7 @@ func _header() -> Control:
 	gear.name = "SettingsButton"
 	gear.custom_minimum_size = Vector2(50, 50)
 	_skin(gear, _box(Color(1, 1, 1, 0.1), 10), _box(Color(1, 1, 1, 0.24), 10))
-	gear.pressed.connect(func(): SettingsScreen.open(self))
+	gear.pressed.connect(open_settings)
 	var g := ModeGlyph.new("gear")
 	g.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 13)
 	gear.add_child(g)
@@ -154,6 +158,24 @@ func _shop_icon(b: Button) -> void:
 	g.offset_top = -12
 	g.offset_bottom = 12
 	b.add_child(g)
+
+
+func open_settings() -> SettingsScreen:
+	var s := SettingsScreen.open(self)
+	s.tree_exited.connect(_refresh_name)
+	return s
+
+
+## The name can be changed in Settings while this menu is up: the corner and the stage show it at once.
+func _refresh_name() -> void:
+	if not is_inside_tree():
+		return
+	var nm := find_child("PlayerName", true, false) as Label
+	if nm == null or nm.text == Settings.player_name:
+		return
+	nm.text = Settings.player_name
+	_refresh_stage()
+	Online.sync()
 
 
 func open_shop() -> ShopPanel:
@@ -547,6 +569,15 @@ func open_tutorial() -> void:
 	Net.leave()
 	GameData.start_tutorial = true
 	LoadingScreen.go(get_tree(), "res://scenes/range.tscn")
+
+
+## A new version on this phone: offer to get everything ready (waits for the opening screen to lift). NOT NOW goes on
+## to the tutorial offer; after YES this menu opens afresh and makes that offer itself.
+func _offer_prepare() -> void:
+	while is_inside_tree() and get_tree().root.get_node_or_null("LoadingScreen") != null:
+		await get_tree().process_frame
+	if is_inside_tree() and PrepareGame.wanted() and get_tree().root.get_node_or_null("PrepareGame") == null:
+		PrepareGame.ask(get_tree(), func(): if is_inside_tree(): _offer_tutorial())
 
 
 ## First launch: offer the tutorial once.

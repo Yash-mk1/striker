@@ -87,10 +87,18 @@ jobs:
           sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/" export_presets.cfg
           sed -i "s/^version\/name=.*/version\/name=\"0.2.${{ github.run_number }}\"/" export_presets.cfg
           sed -i "s/^config\/version=.*/config\/version=\"0.2.${{ github.run_number }}\"/" project.godot
-          if [ "$BUILD_KIND" = "release" ]; then
-            ./godot --headless --export-release "Android" build/IRONX.apk
+          # Shader baking (shader_baker/enabled in export_presets.cfg) compiles the shaders here instead of on the phone.
+          # It needs a Vulkan device, so the export runs on Mesa's software one. If that fails or hangs, the plain
+          # export makes the same APK without them.
+          (sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers) > /dev/null || true
+          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -1)
+          timeout -k 20 900 xvfb-run -a ./godot --editor --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy \
+            --export-$BUILD_KIND "Android" build/IRONX.apk || echo "::warning::Export with baked shaders failed, using the plain export."
+          if unzip -tq build/IRONX.apk > /dev/null 2>&1; then
+            echo "Baked shader files in the APK: $(unzip -Z1 build/IRONX.apk | grep -c 'shader_cache/' || true)"
           else
-            ./godot --headless --export-debug "Android" build/IRONX.apk
+            rm -f build/IRONX.apk
+            ./godot --headless --export-$BUILD_KIND "Android" build/IRONX.apk
           fi
           ls -lh build
 
