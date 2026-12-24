@@ -609,6 +609,11 @@ static func warm_up(cam: Camera3D) -> void:
 		mi.position = Vector3(0.03 * i, 0, 0)
 		holder.add_child(mi)
 		i += 1
+	if Efk.on():
+		for path in [Efk.FIREWALL, Efk.FIREWALL_END]:
+			var fx := Efk.emitter(holder, path, Vector3.ZERO)
+			fx.scale = Vector3.ONE * 0.004
+			fx.call("play")
 	var t := cam.get_tree().create_timer(0.35)
 	t.timeout.connect(func():
 		if is_instance_valid(holder):

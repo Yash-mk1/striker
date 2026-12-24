@@ -1,7 +1,7 @@
 class_name ModeGlyph
 extends Control
 ## The little drawing of a game mode (play card, mode picker): a bolt, crossed sights, a flame, a skull, an open book.
-## Also the header's gear, the shop's crate and its coin.
+## Also the header's gear, the shop's crate and the Core Bits currency.
 
 var id := "":
 	set(v):
@@ -53,10 +53,15 @@ func _draw() -> void:
 			draw_polyline(_pts(c, s, [-0.88, -0.2, -0.62, -0.78, 0.62, -0.78, 0.88, -0.2, -0.88, -0.2]), color, line, true)
 			draw_polyline(_pts(c, s, [-0.78, -0.2, -0.78, 0.76, 0.78, 0.76, 0.78, -0.2]), color, line, true)
 			draw_rect(Rect2(c + Vector2(-0.17, -0.34) * s, Vector2(0.34, 0.46) * s), color)
-		"coin":
-			draw_circle(c, s * 0.92, color)
-			draw_arc(c, s * 0.68, 0, TAU, 32, Color(0.36, 0.22, 0.02, color.a), w, true)
-			draw_colored_polygon(_pts(c, s, [0.0, -0.42, 0.3, 0.0, 0.0, 0.42, -0.3, 0.0]), Color(0.36, 0.22, 0.02, color.a))
+		"corebit":                      # a Core Bit: a hexagonal cell with a bright core
+			var hex := func(k: float) -> PackedVector2Array:
+				var o := PackedVector2Array()
+				for i in 7:
+					o.append(c + Vector2.from_angle(TAU * i / 6.0 - PI / 2.0) * s * k)
+				return o
+			draw_colored_polygon(hex.call(0.98).slice(0, 6), color)
+			draw_colored_polygon(hex.call(0.72).slice(0, 6), Color(0.2, 0.11, 0.02, color.a))
+			draw_colored_polygon(hex.call(0.46).slice(0, 6), color.lightened(0.45))
 		"gear":
 			for k in 8:
 				var d := Vector2.from_angle(TAU * k / 8.0)

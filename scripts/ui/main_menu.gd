@@ -123,6 +123,8 @@ func _header() -> Control:
 	who.add_child(lvl)
 	_purse = ShopPanel.coin_pill(20)
 	row.add_child(_purse)
+	if not Online.changed.is_connected(_refresh_purse):
+		Online.changed.connect(_refresh_purse)
 	row.add_child(_gap(16))
 	row.add_child(who)
 	row.add_child(_gap(10))
@@ -156,10 +158,13 @@ func _shop_icon(b: Button) -> void:
 
 func open_shop() -> ShopPanel:
 	var s := ShopPanel.open(self)
-	s.tree_exited.connect(func():
-		if is_inside_tree() and is_instance_valid(_purse):
-			(_purse.get_node("Coins") as Label).text = ShopPanel.number(Crates.coins()))
+	s.tree_exited.connect(_refresh_purse)
 	return s
+
+
+func _refresh_purse() -> void:
+	if is_inside_tree() and is_instance_valid(_purse):
+		(_purse.get_node("Coins") as Label).text = ShopPanel.number(Crates.coins())
 
 
 func _gap(w: int) -> Control:

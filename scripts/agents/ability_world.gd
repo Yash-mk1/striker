@@ -1962,13 +1962,24 @@ class FireWall extends Effect:
 	var _blockers: Array = []
 	var _segments: Array = []     # per piece: [distance along the line, [its nodes], its vision blocker]
 	var _slabs: Array = []        # the opaque body of each piece (shown as the fire reaches it)
+	var _efk: Array = []          # Effekseer pieces: [distance along the line, emitter, playing] (Efk.on())
 	var reach := 0.0              # how far the fire has raced out so far
 
 	func build() -> void:
 		rotation.y = float(spec.yaw)
 		var length := float(spec.length)
 		var n := maxi(int(ceil(length / 1.5)), 1)
-		var col := Color(1.0, 0.38, 0.06)
+		var efk := Efk.on()
+		if efk:
+			var pieces := maxi(roundi(length / Efk.FIREWALL_PIECE), 1)
+			for i in pieces:
+				var e := Efk.emitter(self, Efk.FIREWALL, Vector3(0, 0, (i + 0.5) * length / pieces))
+				e.scale = Vector3(1.0, float(spec.height) / 4.5, length / pieces / Efk.FIREWALL_PIECE)
+				_efk.append([i * length / pieces, e, false])
+			for at in [0.0, length]:
+				var e := Efk.emitter(self, Efk.FIREWALL_END, Vector3(0, 0, at))
+				e.scale.y = float(spec.height) / 4.5
+				_efk.append([at, e, false])
 		for i in n:
 			var z := (i + 0.5) * length / n
 			# Vision blocker (like smoke): bullets and movement pass.
@@ -1989,9 +2000,11 @@ class FireWall extends Effect:
 			var slab := MeshInstance3D.new()
 			var bm := BoxMesh.new()
 			bm.size = Vector3(0.45, float(spec.height), seg_len + 0.04)
+			if efk:
+				bm.size = Vector3(0.4, float(spec.height) - 0.35, seg_len + (0.0 if i in [0, n - 1] else 0.04))   # its edges stay inside the flames
 			slab.mesh = bm
 			slab.material_override = AbilityWorld.fire_slab_material()
-			slab.position = Vector3(0, float(spec.height) * 0.5, z)
+			slab.position = Vector3(0, bm.size.y * 0.5, z)
 			slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(slab)
 			_slabs.append(slab)
@@ -1999,22 +2012,23 @@ class FireWall extends Effect:
 			parts.position = Vector3(0, 0, z)
 			add_child(parts)
 			var h := float(spec.height)
-			Vfx.emitter(parts, {"tex": Vfx.tex("flame"), "amount": 20, "life": 0.85, "size": Vector2(1.1, h * 0.8),
-				"shape": "box", "extents": Vector3(0.28, 0.05, seg_len * 0.55), "dir": Vector3.UP, "spread": 6.0,
-				"vel": Vector2(0.8, 1.8), "gravity": Vector3(0, 1.5, 0), "scale": Vector2(0.8, 1.3),
-				"scale_curve": Vfx.curve([[0, 0.6], [0.3, 1.0], [1, 0.25]]),
-				"colors": Vfx.ramp([[0.0, Color(1, 1, 1, 0.0)], [0.12, Color(1.0, 0.95, 0.8, 0.95)], [0.45, Color(1.0, 0.55, 0.2, 0.85)],
-					[0.8, Color(0.55, 0.1, 0.02, 0.4)], [1.0, Color(0.2, 0.02, 0.0, 0.0)]]), "pos": Vector3(0, 0.05, 0)})
-			Vfx.emitter(parts, {"tex": Vfx.tex("spark"), "amount": 5, "life": 1.3, "size": Vector2(0.16, 0.16),
-				"shape": "box", "extents": Vector3(0.25, 0.1, seg_len * 0.5), "dir": Vector3.UP, "spread": 30.0, "vel": Vector2(1.5, 3.5),
-				"gravity": Vector3(0, -1.0, 0), "scale": Vector2(0.5, 1.2), "damping": 0.4,
-				"colors": Vfx.ramp([[0.0, Color(1.0, 0.9, 0.5, 1.0)], [0.6, Color(1.0, 0.5, 0.15, 0.9)], [1.0, Color(1.0, 0.2, 0.05, 0.0)]]),
-				"pos": Vector3(0, 0.3, 0)})
-			Vfx.emitter(parts, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 3, "life": 2.0, "size": Vector2(1.2, 1.2),
-				"shape": "box", "extents": Vector3(0.2, 0.05, seg_len * 0.4), "dir": Vector3.UP, "spread": 8.0, "vel": Vector2(0.5, 1.0),
-				"gravity": Vector3(0, 0.5, 0), "scale": Vector2(0.8, 1.4), "spin": 20.0, "scale_curve": Vfx.curve([[0, 0.5], [1, 1.4]]),
-				"colors": Vfx.ramp([[0.0, Color(0.1, 0.09, 0.09, 0.0)], [0.25, Color(0.12, 0.11, 0.1, 0.3)], [1.0, Color(0.2, 0.19, 0.19, 0.0)]]),
-				"pos": Vector3(0, h * 0.7, 0)})
+			if not efk:
+				Vfx.emitter(parts, {"tex": Vfx.tex("flame"), "amount": 20, "life": 0.85, "size": Vector2(1.1, h * 0.8),
+					"shape": "box", "extents": Vector3(0.28, 0.05, seg_len * 0.55), "dir": Vector3.UP, "spread": 6.0,
+					"vel": Vector2(0.8, 1.8), "gravity": Vector3(0, 1.5, 0), "scale": Vector2(0.8, 1.3),
+					"scale_curve": Vfx.curve([[0, 0.6], [0.3, 1.0], [1, 0.25]]),
+					"colors": Vfx.ramp([[0.0, Color(1, 1, 1, 0.0)], [0.12, Color(1.0, 0.95, 0.8, 0.95)], [0.45, Color(1.0, 0.55, 0.2, 0.85)],
+						[0.8, Color(0.55, 0.1, 0.02, 0.4)], [1.0, Color(0.2, 0.02, 0.0, 0.0)]]), "pos": Vector3(0, 0.05, 0)})
+				Vfx.emitter(parts, {"tex": Vfx.tex("spark"), "amount": 5, "life": 1.3, "size": Vector2(0.16, 0.16),
+					"shape": "box", "extents": Vector3(0.25, 0.1, seg_len * 0.5), "dir": Vector3.UP, "spread": 30.0, "vel": Vector2(1.5, 3.5),
+					"gravity": Vector3(0, -1.0, 0), "scale": Vector2(0.5, 1.2), "damping": 0.4,
+					"colors": Vfx.ramp([[0.0, Color(1.0, 0.9, 0.5, 1.0)], [0.6, Color(1.0, 0.5, 0.15, 0.9)], [1.0, Color(1.0, 0.2, 0.05, 0.0)]]),
+					"pos": Vector3(0, 0.3, 0)})
+				Vfx.emitter(parts, {"tex": Vfx.tex("smoke"), "additive": false, "amount": 3, "life": 2.0, "size": Vector2(1.2, 1.2),
+					"shape": "box", "extents": Vector3(0.2, 0.05, seg_len * 0.4), "dir": Vector3.UP, "spread": 8.0, "vel": Vector2(0.5, 1.0),
+					"gravity": Vector3(0, 0.5, 0), "scale": Vector2(0.8, 1.4), "spin": 20.0, "scale_curve": Vfx.curve([[0, 0.5], [1, 1.4]]),
+					"colors": Vfx.ramp([[0.0, Color(0.1, 0.09, 0.09, 0.0)], [0.25, Color(0.12, 0.11, 0.1, 0.3)], [1.0, Color(0.2, 0.19, 0.19, 0.0)]]),
+					"pos": Vector3(0, h * 0.7, 0)})
 			if i % 3 == 0:
 				Vfx.glow(parts, Color(1.0, 0.55, 0.2), 2.0, 5.0, h * 0.5, 0.3, duration)
 			var glow := Vfx.ground_quad(self, Vfx.tex("fire_floor"), 1.0, Color(1.0, 0.6, 0.3, 0.7), true, 0.04)
@@ -2029,6 +2043,12 @@ class FireWall extends Effect:
 	func _grow() -> void:
 		var speed := float(spec.get("travel", 0.0))
 		reach = float(spec.length) if speed <= 0.0 else minf(t * speed, float(spec.length))
+		for e in _efk:
+			if not e[2] and reach >= float(e[0]):
+				e[2] = true
+				e[1].call("play")
+			elif e[2] and duration - t < 0.35 and is_instance_valid(e[1]):
+				e[1].call("stop_root")
 		for seg in _segments:
 			var lit: bool = reach >= float(seg[0])
 			for node in seg[1]:

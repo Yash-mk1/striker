@@ -253,6 +253,14 @@ func _video_tab() -> Control:
 	mb.add_theme_font_size_override("font_size", 20)
 	mb.toggled.connect(func(on): Settings.map_batching = on)
 	v.add_child(mb)
+	if Efk.available():
+		var fw := CheckButton.new()
+		fw.name = "NewFirewall"
+		fw.text = "Test: new Firewall for Blaze (from the next cast)"
+		fw.button_pressed = Settings.new_firewall
+		fw.add_theme_font_size_override("font_size", 20)
+		fw.toggled.connect(func(on): Settings.new_firewall = on)
+		v.add_child(fw)
 	var fps := CheckButton.new()
 	fps.text = "Show FPS counter (move it in Edit button layout)"
 	fps.button_pressed = Settings.show_fps

@@ -198,6 +198,10 @@ Ten buyable guns. Prices in credits; damage is body / head per bullet at close r
   outfit colours, hair and headgear, and glowing team armbands (blue = yours, red = enemy). All are the same height
   with the same hitboxes, 8.6k to 10k triangles and 4 draw calls each. See `tools/characters/README.md`.
 - **First-person arms** match your agent's body and colours, with gloves.
+- **New Firewall, on trial** (Settings > Graphics > "Test: new Firewall for Blaze", off by default): the same wall drawn with
+  [Effekseer](https://effekseer.github.io) (`addons/effekseer`, MIT, v1.80.7: Android arm64, Windows, Linux) through `scripts/fx/efk.gd`.
+  The effects are `assets/effects/firewall/*.efkefc`: open them in the Effekseer editor to change them. `tools/effects/make_firewall.py`
+  paints the textures and writes the first version. Old and new side by side: `tests/firewall_compare.tscn`.
 - **Enemy outline** (Settings > Graphics: Off / Red / Yellow / Purple, Red by default): a thin rim, about the same
   width at any distance, on living enemies only. Walls and cover hide it like the body; smoke and fire walls between
   you and the enemy switch it off. It costs 4 extra draw calls per visible enemy (`shaders/enemy_outline.gdshader`).

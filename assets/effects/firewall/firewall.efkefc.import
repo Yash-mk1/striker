@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://fydj2usrbcdj"
+path="res://.godot/imported/firewall.efkefc-080565ff205825bf49b56fb58a00cfb8.res"
+
+[deps]
+
+source_file="res://assets/effects/firewall/firewall.efkefc"
+dest_files=["res://.godot/imported/firewall.efkefc-080565ff205825bf49b56fb58a00cfb8.res"]
+
+[params]
+
+scale=1.0
+data_type=0
+compress=true

@@ -1164,11 +1164,11 @@ func _crate_tests() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Crates.path))
 	Crates.load_file()
 	check(Crates.owns("raptor", "marine") and not Crates.owns("kestrel", "marine"), "a finish you already used stays yours")
-	check(Crates.coins() == Crates.WELCOME_COINS, "you start with %d coins" % Crates.WELCOME_COINS)
+	check(Crates.coins() == Crates.WELCOME_COINS, "you start with %d Core Bits" % Crates.WELCOME_COINS)
 	Career.data().xp = 700
-	check(Crates.coins() == 1700 and Crates.coins() == 1700, "XP pays out as coins, once")
+	check(Crates.coins() == 1700 and Crates.coins() == 1700, "XP pays out as Core Bits, once")
 	Career.reset()
-	check(Crates.coins() == 1700, "resetting your Career keeps the coins")
+	check(Crates.coins() == 1700, "resetting your Career keeps the Core Bits")
 	# What each crate can drop: its own rarity and the ones below
 	var allowed := {"common": ["common"], "rare": ["common", "rare"], "epic": ["common", "rare", "epic"], "legendary": Crates.TIERS}
 	var rng := RandomNumberGenerator.new()
@@ -1204,7 +1204,7 @@ func _crate_tests() -> void:
 	check(not Crates.can_open("common") and Crates.open("common").is_empty(), "nothing left: the crate can't be bought")
 	check(is_equal_approx(float(Crates.odds("rare").get("rare", 0)), 100.0), "a finished rarity gives its share to the others")
 	Crates._d.coins = 10
-	check(Crates.open("epic").is_empty() and Crates._d.coins == 10, "too few coins: nothing happens")
+	check(Crates.open("epic").is_empty() and Crates._d.coins == 10, "too few Core Bits: nothing happens")
 	# The screen
 	Crates._d.coins = 3500
 	Crates.save_file()
@@ -1216,6 +1216,7 @@ func _crate_tests() -> void:
 	await _wait(3)
 	shop.show_crate("legendary")
 	check(shop.find_child("Odds_legendary", true, false) != null and shop.find_child("Odds_common", true, false) != null, "the crate shows its chances")
+	check(" CB" in (shop.find_child("OpenButton", true, false) as Button).text, "prices are in CB (Core Bits)")
 	shop.open_crate()
 	shop.open_crate()                                  # a second tap while it opens
 	check(int(Crates._d.coins) == 0, "a double tap pays once")

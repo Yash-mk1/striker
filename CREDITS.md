@@ -21,3 +21,11 @@ Weapon models (Creative Commons Attribution 4.0, https://creativecommons.org/lic
 ## Agent voice lines
 
 The lock-in lines are text-to-speech generated with ElevenLabs (free tier, stock library voices, used in a private non-commercial project) and then trimmed and loudness-normalised in-house. Earlier placeholder lines were synthesized with Kokoro-82M (Apache-2.0). No recorded voice actors or third-party samples are used.
+
+## Ability icons
+
+All 32 were drawn for IRONX (`tools/icons/make_original_icons.py`). No icon library is used.
+
+## Effekseer
+
+`addons/effekseer` is EffekseerForGodot4 (MIT, Copyright (c) 2020 Effekseer; licence text in `addons/effekseer/LICENSE.txt`). The Firewall effect and its textures were made for IRONX.

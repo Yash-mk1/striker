@@ -751,7 +751,7 @@ func _draw_xp(sz: Vector2, u: float) -> void:
 	var gold := Color(1, 0.82, 0.35)
 	var lv := int(info[0])
 	var up := int(r.level_after) > int(r.level_before)
-	_text(Vector2(x, y), "+%d XP  +%d COINS" % [int(r.xp), int(r.xp)], int(26 * u), gold)
+	_text(Vector2(x, y), "+%d XP" % int(r.xp), int(26 * u), gold)
 	_text(Vector2(x, y), ("LEVEL UP!  " if up else "") + "LEVEL %d" % lv, int(18 * u),
 		Color(0.5, 1.0, 0.7) if up else Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, w)
 	var bar := Rect2(x, y + 14 * u, w, 10 * u)
@@ -759,6 +759,7 @@ func _draw_xp(sz: Vector2, u: float) -> void:
 	draw_rect(Rect2(bar.position, Vector2(w * float(info[1]) / float(info[2]), bar.size.y)), gold)
 	_text(Vector2(x, y + 42 * u), "%s  •  %d / %d to level %d" % [Career.title_for(lv), int(info[1]), int(info[2]), lv + 1],
 		int(14 * u), Color(1, 1, 1, 0.6))
+	_text(Vector2(x, y + 70 * u), "+%s CB" % ShopPanel.number(int(r.xp)), int(20 * u), gold)      # as many as XP (Crates)
 	var ach: Array = r.get("achievements", [])
 	if not ach.is_empty():
-		_text(Vector2(x, y + 66 * u), "UNLOCKED: " + ", ".join(ach), int(15 * u), Color(0.6, 0.85, 1.0), HORIZONTAL_ALIGNMENT_LEFT, w)
+		_text(Vector2(x, y + 94 * u), "UNLOCKED: " + ", ".join(ach), int(15 * u), Color(0.6, 0.85, 1.0), HORIZONTAL_ALIGNMENT_LEFT, w)

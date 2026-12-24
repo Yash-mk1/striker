@@ -110,5 +110,7 @@ func summary_for_me(info: Dictionary) -> Dictionary:
 func _on_match_ended(info: Dictionary) -> void:
 	if not result.is_empty() or _me() == null:
 		return
-	result = Career.record_match(summary_for_me(info))
+	var mine := summary_for_me(info)
+	result = Career.record_match(mine)
+	Online.add_match(mine, int(result.xp))
 	recorded.emit(result)

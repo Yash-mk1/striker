@@ -1,8 +1,8 @@
 class_name ShopPanel
 extends Control
-## SHOP (lobby header): four skin crates. Tap one to see it turn, what it can drop and the chances; OPEN pays with coins
+## SHOP (lobby header): four skin crates. Tap one to see it turn, what it can drop and the chances; OPEN pays with Core Bits
 ## and plays the opening: the crate shakes, the lid swings up, and the gun rises out wearing its new skin.
-## One crate = one skin for one gun. The drop is saved before the animation (see Crates).
+## One crate = one skin for one gun. The drop is saved before the animation (see Online).
 
 const YELLOW := Color(1.0, 0.9, 0.12)
 const INK := Color(0.05, 0.06, 0.09)
@@ -11,6 +11,7 @@ const GOLD := Color(1, 0.82, 0.35)
 var crate := "common"
 var drop: Dictionary = {}              # what the last crate gave (while its reveal is on screen)
 var _busy := false
+var _note := ""                        # why the last try to open failed
 var _vp: SubViewport
 var _turn: Node3D                      # turns slowly
 var _crate_node: Node3D
@@ -75,13 +76,13 @@ static func button(text: String, h: int, font: int, bg: Color, ink := Color.WHIT
 	return b
 
 
-## Coin glyph + balance, also used in the lobby header.
+## Core Bits: glyph + balance, also used in the lobby header.
 static func coin_pill(font := 20) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.name = "CoinPill"
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_theme_constant_override("separation", 7)
-	var g := ModeGlyph.new("coin", GOLD)
+	var g := ModeGlyph.new("corebit", GOLD)
 	g.custom_minimum_size = Vector2(font + 4, font + 4)
 	g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(g)
@@ -176,6 +177,14 @@ func _ready() -> void:
 		row.add_child(c)
 		_cards[id] = c
 	show_crate(crate)
+	Online.changed.connect(_on_online)
+	Online.sync()
+
+
+## The server answered: new balance or skins. Not in the middle of an opening.
+func _on_online() -> void:
+	if not _busy and drop.is_empty():
+		_refresh()
 
 
 func _card(id: String) -> Button:
@@ -203,7 +212,7 @@ func _card(id: String) -> Button:
 	var price := HBoxContainer.new()
 	price.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	price.add_theme_constant_override("separation", 6)
-	var g := ModeGlyph.new("coin", GOLD)
+	var g := ModeGlyph.new("corebit", GOLD)
 	g.custom_minimum_size = Vector2(20, 20)
 	g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	price.add_child(g)
@@ -219,6 +228,7 @@ func show_crate(id: String) -> void:
 	if _busy:
 		return
 	crate = id
+	_note = ""
 	drop = {}
 	if _tw:
 		_tw.kill()
@@ -279,13 +289,17 @@ func _fill_crate() -> void:
 	elif odds.is_empty():
 		b.text = "YOU OWN IT ALL"
 	elif short > 0:
-		b.text = "%s MORE COINS" % number(short)
+		b.text = "%s MORE CB" % number(short)
 	else:
-		b.text = "OPEN  •  %s COINS" % number(price)
+		b.text = "OPEN  •  %s CB" % number(price)
 	b.disabled = _busy or not Crates.can_open(crate)
 	b.pressed.connect(open_crate)
 	_info.add_child(b)
-	var tip := label("Coins come from playing: every match pays as many as its XP.", 14, Color(1, 1, 1, 0.5))
+	var tip := label("Earn CB by playing: every match pays as many as its XP.", 14, Color(1, 1, 1, 0.5))
+	tip.name = "Tip"
+	if _note != "" and not _busy:
+		tip.text = _note
+		tip.add_theme_color_override("font_color", Color(1.0, 0.62, 0.45))
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_info.add_child(tip)
 
@@ -312,10 +326,28 @@ func _fill_drop() -> void:
 # ------------------------------------------------------------------ opening
 
 func open_crate() -> void:
-	if _busy:
+	if _busy or not Crates.can_open(crate):
 		return
-	var got := Crates.open(crate)
-	if got.is_empty():
+	_note = ""
+	if Online.enabled:
+		_busy = true
+		_refresh()
+		Online.open_crate(crate, _opened)
+	else:
+		_opened(Crates.open(crate))
+
+
+## The crate is paid and `got` {gun, finish, tier} is yours: show it. Or {error}: say why not.
+func _opened(got: Dictionary) -> void:
+	if got.is_empty() or got.has("error"):
+		_busy = false
+		_note = str(got.get("error", ""))
+		_refresh()
+		return
+	if not GunSkins.FINISHES.has(got.finish) or GameData.weapon(got.gun).is_empty():
+		_busy = false
+		_note = "You won a skin this version doesn't have yet. Update IRONX to see it."
+		_refresh()
 		return
 	_busy = true
 	_refresh()

@@ -2,8 +2,10 @@ class_name Crates
 extends RefCounted
 ## Skin crates (lobby > SHOP). A crate holds ONE random skin for ONE gun. It can drop its own rarity and every rarity
 ## below it (Common: common only ... Legendary: all four), and never something you already own.
-## Coins come from playing: every match gives as many coins as XP. Nothing here costs real money.
-## Kept on this phone in user://crates.json: coins, which skins you own, crates opened.
+## The currency is Core Bits, written CB on screen ("coins" in the code and the save file). They come from playing: every match gives as many
+## as XP. Nothing here costs real money.
+## The server owns the balance and the skins (Online, server/schema.sql: same prices, odds and skins there). user://crates.json
+## is this phone's copy, so the lobby and your guns work without internet.
 
 const PATH := "user://crates.json"
 const VERSION := 1
@@ -16,7 +18,7 @@ const RARITY := {
 	"epic": {"name": "EPIC", "color": Color(0.76, 0.38, 1.0)},
 	"legendary": {"name": "LEGENDARY", "color": Color(1.0, 0.68, 0.2)},
 }
-## Price in coins (a full match gives roughly 300-800) and the drop chances in percent.
+## Price in Core Bits (a full match gives roughly 300-800) and the drop chances in percent.
 const CRATES := {
 	"common": {"price": 400, "odds": {"common": 100}},
 	"rare": {"price": 900, "odds": {"rare": 40, "common": 60}},
@@ -84,6 +86,16 @@ static func grant(gun: String, finish: String) -> void:
 	save_file()
 
 
+## The server's word on your balance and skins replaces this phone's.
+static func take_server(cb: int, owned: Dictionary, opened: int) -> void:
+	var d := data()
+	d.coins = cb
+	d.xp_paid = int(Career.data().xp)
+	d.opened = opened
+	d.owned = owned.duplicate(true)
+	save_file()
+
+
 ## Every [gun, finish] of a rarity you don't have yet.
 static func missing(tier: String) -> Array:
 	var out := []
@@ -114,7 +126,7 @@ static func can_open(crate: String) -> bool:
 	return coins() >= int(CRATES[crate].price) and not odds(crate).is_empty()
 
 
-## Pays for a crate and opens it. Returns {gun, finish, tier}, or {} when you can't. The skin is yours and saved
+## Pays for a crate and opens it on this phone alone (tests; the shop asks the server, Online.open_crate). Returns {gun, finish, tier}, or {} when you can't. The skin is yours and saved
 ## before the animation starts, so closing the game half-way loses nothing.
 static func open(crate: String, rng: RandomNumberGenerator = null) -> Dictionary:
 	if not can_open(crate):

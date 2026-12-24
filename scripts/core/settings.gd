@@ -16,6 +16,7 @@ var auto_quality: bool = true
 # Test switches for the two map optimisations whose cost differs from phone to phone (both off = as before the perf pass).
 var occlusion_culling: bool = false    # skip what is hidden behind walls (saves GPU work, costs CPU every frame)
 var map_batching: bool = false         # merge map props into fewer meshes (fewer draw calls; takes effect next match)
+var new_firewall := false             # Blaze's Firewall drawn with Effekseer (on trial, see Efk)
 var enemy_outline: int = 1             # 0 off, 1 red, 2 yellow, 3 purple (see AgentVisuals.OUTLINE_COLORS)
 var tutorial_done: bool = false          # drop resolution/shadows when the FPS dips (heat, busy fights)
 var buy_presets: Dictionary = {}       # tier -> preset, see BuyPresets (empty until the player defines them)
@@ -152,6 +153,7 @@ func load_settings() -> void:
 	auto_quality = cfg.get_value("video", "auto_quality", auto_quality)
 	occlusion_culling = bool(cfg.get_value("video", "occlusion_culling", occlusion_culling))
 	map_batching = bool(cfg.get_value("video", "map_batching", map_batching))
+	new_firewall = bool(cfg.get_value("video", "new_firewall", new_firewall))
 	enemy_outline = clampi(int(cfg.get_value("video", "enemy_outline", enemy_outline)), 0, 3)
 	tutorial_done = cfg.get_value("profile", "tutorial_done", tutorial_done)
 	show_fps = cfg.get_value("video", "show_fps", show_fps)
@@ -190,6 +192,7 @@ func save_settings() -> void:
 	cfg.set_value("video", "auto_quality", auto_quality)
 	cfg.set_value("video", "occlusion_culling", occlusion_culling)
 	cfg.set_value("video", "map_batching", map_batching)
+	cfg.set_value("video", "new_firewall", new_firewall)
 	cfg.set_value("video", "enemy_outline", enemy_outline)
 	cfg.set_value("profile", "tutorial_done", tutorial_done)
 	cfg.set_value("video", "show_fps", show_fps)

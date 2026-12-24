@@ -23,6 +23,7 @@ PlayerInput="*res://scripts/core/player_input.gd"
 Sfx="*res://scripts/core/sfx.gd"
 Events="*res://scripts/core/events.gd"
 Net="*res://scripts/net/net.gd"
+Online="*res://scripts/core/online.gd"
 Back="*res://scripts/core/back.gd"
 
 [debug]
@@ -70,6 +71,10 @@ move_right={
 3d_physics/layer_2="player_body"
 3d_physics/layer_3="hitbox"
 3d_physics/layer_4="bot_body"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/effekseer/plugin.cfg")
 
 [physics]
 
